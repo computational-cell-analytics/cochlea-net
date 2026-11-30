@@ -3,7 +3,7 @@ import os
 from glob import glob
 
 import pandas as pd
-from flamingo_tools.json_util import update_json
+from flamingo_tools.json_util import check_new_key, update_json
 from flamingo_tools.validation import (
     _parse_annotation_path, compute_scores_for_annotated_slice, compute_scores_from_counts,
     fetch_data_for_evaluation,
@@ -57,10 +57,19 @@ COMPONENT_DICT = {
         "M_LR_000227_L": [1],
         "M_LR_000227_R": [1],
     },
+    "IHC_v11b": {
+        "M_LR_000226_L": [1],
+        "M_LR_000226_R": [1],
+        "M_LR_000227_L": [1],
+        "M_LR_000227_R": [1],
+    },
 }
 
 
-def run_evaluation(root, annotation_folders, output_file, cache_folder, segmentation_name, exclude):
+def run_evaluation(root, annotation_folders, output_file, cache_folder, segmentation_name, exclude, overwrite=False):
+    version_key = "_".join(segmentation_name.split("_")[1:])
+    check_new_key(output_file, version_key, overwrite)
+
     results = {
         "annotator": [],
         "cochlea": [],
@@ -115,7 +124,6 @@ def run_evaluation(root, annotation_folders, output_file, cache_folder, segmenta
     print("F1-Score:", scores["f1-score"])
 
     if output_file is not None:
-        version_key = "_".join(segmentation_name.split("_")[1:])
         update_json({version_key: {
             "crops": table["name"].tolist(),
             "tp": [int(v) for v in table["tp"]],
@@ -134,13 +142,18 @@ def main():
     parser.add_argument("--segmentation_name", default="IHC_v4c")
     parser.add_argument("--cache_folder", default=None)
     parser.add_argument("--exclude", action="store_true")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="Replace an existing entry of IHC_3D.json. Without it, an existing entry is an error.")
     args = parser.parse_args()
 
     output_file = None
     if args.output_dir is not None:
         output_file = os.path.join(args.output_dir, "IHC_3D.json")
 
-    run_evaluation(args.input, args.folders, output_file, args.cache_folder, args.segmentation_name, args.exclude)
+    run_evaluation(
+        args.input, args.folders, output_file, args.cache_folder, args.segmentation_name, args.exclude,
+        overwrite=args.overwrite,
+    )
 
 
 if __name__ == "__main__":

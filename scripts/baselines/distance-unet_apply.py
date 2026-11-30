@@ -139,7 +139,7 @@ def main():
         else:
             raise ValueError("Choose either 'sgn' or 'ihc' as --seg_class.")
     # raise an error if a non-viable combination of model and output is provided
-    elif args.model is None or args.output is None or args.input:
+    elif args.model is None or args.output is None or args.input is None:
         raise ValueError("Provide all, a model, an input and an output directory, or none.")
     else:
         model_paths = [args.model]

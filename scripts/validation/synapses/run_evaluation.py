@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from elf.io import open_file
 
+from flamingo_tools.json_util import check_new_key
 from flamingo_tools.synapse_detection.detection_dataset import read_csv_points
 from flamingo_tools.validation import match_detections
 
@@ -165,10 +166,7 @@ def run_evaluation(
 ):
     # A silent overwrite once replaced the IHC v4 'v3' entry that Figure 2c compares with other
     # IHC v4 entries by an IHC v11 score.
-    if version_key in _existing_keys(output_file) and not overwrite:
-        raise ValueError(
-            f"{output_file} already has an entry '{version_key}'. Pass --overwrite to replace it."
-        )
+    check_new_key(output_file, version_key, overwrite)
 
     results = []
     for pred, gt in zip(pred_files, gt_files):
