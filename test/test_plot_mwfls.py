@@ -164,6 +164,81 @@ class TestPlotMwfls(unittest.TestCase):
         with self.assertRaises(ValueError):
             plot_mwfls.plot_intensity_check(tables, "SGN", "unused", cohorts=["mwfls", "fchrimson_gerbil"])
 
+    def test_plot_counts_by_cohort(self):
+        import matplotlib.pyplot as plt
+
+        plot_mwfls = self.plot_mwfls
+        _, tables = self._tables(plot_mwfls.COHORTS)
+        names = [plot_mwfls.COHORT_DICT[cohort]["label"] for cohort in plot_mwfls.COHORTS]
+        sizes = [len(plot_mwfls.cohort_cochleae(cohort)) for cohort in plot_mwfls.COHORTS]
+
+        def draw(**kwargs):
+            figures = []
+            with mock.patch.object(plot_mwfls, "save_panel", side_effect=lambda fig, *args: figures.append(fig)):
+                plot_mwfls.plot_counts_by_cohort(tables, "unused", **kwargs)
+            fig, = figures
+            fig.canvas.draw()
+            tick_labels = [[label.get_text() for label in ax.get_xticklabels()] for ax in fig.axes]
+            legend_labels = [[text.get_text() for text in legend.get_texts()] for legend in fig.legends]
+            plt.close(fig)
+            return tick_labels, legend_labels
+
+        tick_labels, legend_labels = draw()
+        self.assertEqual(legend_labels, [[f"{name} (n = {n})" for name, n in zip(names, sizes)]])
+        self.assertEqual(tick_labels, [[], [], []])
+
+        _, legend_labels = draw(show_n=False)
+        self.assertEqual(legend_labels, [names])
+
+        tick_labels, legend_labels = draw(cohort_labels="axis")
+        self.assertEqual(legend_labels, [])
+        self.assertEqual(tick_labels, [[f"{name}\nn = {n}" for name, n in zip(names, sizes)]] * 3)
+
+        with self.assertRaises(ValueError):
+            plot_mwfls.plot_counts_by_cohort(tables, "unused", cohort_labels="ticks")
+
+    def test_measurements_table(self):
+        plot_mwfls = self.plot_mwfls
+        _, tables = self._tables(["mwfls"])
+        table = plot_mwfls.measurements_table(tables)
+        cochleae, summary = table.iloc[:-1], table.iloc[-1]
+        indices = np.arange(len(cochleae))
+
+        self.assertEqual(table["sample"].tolist(), ["Mc01L", "Mc01R", "Mc02L", "Mc02R", "Mc03L", "Mc03R", "Summary"])
+        self.assertEqual(cochleae["SGN_count_mean"].tolist(), (100 + indices).tolist())
+        self.assertTrue(cochleae["SGN_count_sd"].isna().all())
+        self.assertTrue(cochleae["SGN_count_n"].isna().all())
+        # The first SGN of each cochlea has no intensity.
+        self.assertEqual(cochleae["SGN_intensity_n"].tolist(), (99 + indices).tolist())
+        np.testing.assert_allclose(cochleae["SGN_intensity_mean"], 50 + indices / 2)
+        self.assertEqual(cochleae["synapses_per_IHC_n"].tolist(), (10 + indices).tolist())
+        # The first cochlea has no synapses.
+        self.assertEqual(cochleae["synapse_intensity_n"].tolist(), ((10 + indices) * indices).tolist())
+        self.assertTrue(np.isnan(cochleae["synapse_intensity_mean"].iloc[0]))
+
+        self.assertEqual(summary["SGN_count_mean"], np.mean(100 + indices))
+        self.assertAlmostEqual(summary["SGN_count_sd"], np.std(100 + indices, ddof=1))
+        self.assertEqual(summary["SGN_count_n"], len(cochleae))
+        self.assertEqual(summary["synapse_intensity_n"], len(cochleae) - 1)
+        self.assertEqual(summary["synapse_intensity_mean"], np.mean(2.0 * indices[1:]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            save_path = os.path.join(tmp, "table")
+            plot_mwfls.write_measurements(tables, save_path)
+            self.assertEqual(len(pd.read_csv(f"{save_path}.tsv", sep="\t")), len(table))
+            formatted = pd.read_csv(f"{save_path}_formatted.tsv", sep="\t", dtype=str, keep_default_na=False,
+                                    encoding="utf-8")
+        self.assertEqual(formatted.columns.tolist(), [
+            "Sample", "SGN #", "SGN intensity", "IHC #", "IHC intensity", "Synapse #", "Synapse intensity",
+        ])
+        first, last = formatted.iloc[0], formatted.iloc[-1]
+        self.assertEqual(first["SGN #"], "100")
+        self.assertEqual(first["SGN intensity"], f"50 ± {np.std(np.arange(1, 100), ddof=1):.0f}")
+        self.assertEqual(first["IHC intensity"], "50 ± 0")
+        self.assertEqual(first["Synapse #"], "0.0 ± 0.0")
+        self.assertEqual(first["Synapse intensity"], "")
+        self.assertEqual(last["Synapse #"], f"2.5 ± {np.std(indices, ddof=1):.1f}")
+
     def test_cohort_colors_are_panel_colors(self):
         # util.COHORT_DICT holds the hex values, because util does not import panel_style.
         plot_mwfls = self.plot_mwfls

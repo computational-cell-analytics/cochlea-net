@@ -58,6 +58,19 @@ SYNAPSE_INTENSITY = "net_signal"
 # The axis title of cochlea_value.
 COUNT_LABELS = {"SGN": "SGN count", "IHC": "IHC count", "synapse": "Synapses per IHC"}
 
+# The sample IDs of the MWfLS manuscript. A cochlea gets the ID of its animal and its side, e.g. Mc01L.
+SAMPLE_IDS = {"M_AMD_000126": "Mc01", "M_AMD_000127": "Mc02", "M_AMD_000137": "Mc03"}
+# The value columns of the manuscript table (Table 3) in its order: the key of measurements_table, and the
+# header and the number of decimals of format_measurements_table.
+TABLE_COLUMNS = {
+    "SGN_count": ("SGN #", 0),
+    "SGN_intensity": ("SGN intensity", 0),
+    "IHC_count": ("IHC #", 0),
+    "IHC_intensity": ("IHC intensity", 0),
+    "synapses_per_IHC": ("Synapse #", 1),
+    "synapse_intensity": ("Synapse intensity", 0),
+}
+
 COHORT_MARKERS = {
     "idisco": "o",
     "mwfls": "s",
@@ -156,10 +169,16 @@ def _cohort_positions(cohorts) -> list:
     return list(range(1, len(cohorts) + 1))
 
 
-def _set_cohort_xaxis(ax, cohorts, n_cochleae=None):
-    """Put the cohorts at their positions, with the number of cochleae below the cohort label if given."""
+def _set_cohort_xaxis(ax, cohorts, n_cochleae=None, show_labels: bool = True):
+    """Put the cohorts at their positions, with the number of cochleae below the cohort label if given.
+
+    Without show_labels, the x axis has no ticks, e.g. because a legend names the cohorts.
+    """
     positions = _cohort_positions(cohorts)
     ax.set_xlim(positions[0] - 0.6, positions[-1] + 0.6)
+    if not show_labels:
+        ax.set_xticks([])
+        return
     ax.set_xticks(positions)
     labels = [COHORT_DICT[cohort]["label"] for cohort in cohorts]
     if n_cochleae is not None:
@@ -169,6 +188,28 @@ def _set_cohort_xaxis(ax, cohorts, n_cochleae=None):
 
 def _cohort_marker(cohort: str) -> str:
     return COHORT_MARKERS.get(cohort, "o")
+
+
+def _cohort_legend(fig, cohorts, n_cochleae=None):
+    """Add one legend below all axes with the symbol and the color of each cohort.
+
+    Args:
+        fig: The figure, with constrained layout.
+        cohorts: Keys of COHORT_DICT.
+        n_cochleae: The number of cochleae per cohort. If given, the labels show it.
+
+    Returns:
+        The legend.
+    """
+    handles = [
+        Line2D([], [], linestyle="none", marker=_cohort_marker(cohort), color=COHORT_DICT[cohort]["color"],
+               markersize=MARKER_SIZE, markeredgewidth=0)
+        for cohort in cohorts
+    ]
+    labels = [COHORT_DICT[cohort]["label"] for cohort in cohorts]
+    if n_cochleae is not None:
+        labels = [f"{label} (n = {n})" for label, n in zip(labels, n_cochleae)]
+    return fig.legend(handles, labels, loc="outside lower center", ncol=len(cohorts))
 
 
 def _draw_cohort_points(ax, values, position: float, cohort: str, outliers=()):
@@ -218,8 +259,104 @@ def cohort_values(tables: dict, structure: str, cohort: str, remove_outliers: bo
     return values, outliers
 
 
+def sample_id(cochlea: str) -> str:
+    """Return the manuscript sample ID of a MWfLS cochlea, e.g. "Mc01L" for "M_AMD_000126_L"."""
+    animal, side = cochlea.rsplit("_", 1)
+    return SAMPLE_IDS[animal] + side
+
+
+def _describe(values) -> dict:
+    """Return the mean, the sample SD and the number of the values that are not NaN."""
+    values = pd.Series(values, dtype=float).dropna()
+    return {"mean": values.mean(), "sd": values.std(ddof=1), "n": len(values)}
+
+
+def measurements_table(tables: dict) -> pd.DataFrame:
+    """Summarize the counts and the stain intensities of the MWfLS cochleae for the manuscript table.
+
+    A cochlea row gives the SGN and IHC counts, and the mean, the sample SD and the number of values of
+    the SGN, IHC and synapse intensities (the 'intensity' column of load_tables) and of the synapses per
+    IHC. Instances without an intensity are left out. The row "Summary" gives the mean and the sample SD
+    of the cochlea means over the cochleae, the cochleae of OUTLIER_DICT included.
+
+    Args:
+        tables: Output of load_tables with the intensity of all three structures.
+
+    Returns:
+        One row per cochlea in the order of the sample IDs, and the row "Summary". The columns are
+        'sample', 'cochlea' and '<key>_mean', '<key>_sd' and '<key>_n' for each key of TABLE_COLUMNS.
+        The counts of a cochlea row have no SD and no n.
+    """
+    def flatten(cells):
+        return {f"{key}_{stat}": value for key, cell in cells.items() for stat, value in cell.items()}
+
+    rows = []
+    for name in sorted(cohort_cochleae("mwfls"), key=sample_id):
+        cells = {
+            "SGN_count": {"mean": cochlea_value(tables, "SGN", name)},
+            "SGN_intensity": _describe(tables["SGN"][name]["intensity"]),
+            "IHC_count": {"mean": cochlea_value(tables, "IHC", name)},
+            "IHC_intensity": _describe(tables["IHC"][name]["intensity"]),
+            "synapses_per_IHC": _describe(tables["IHC"][name]["syn_per_IHC"]),
+            "synapse_intensity": _describe(tables["synapse"][name]["intensity"]),
+        }
+        rows.append({"sample": sample_id(name), "cochlea": name, **flatten(cells)})
+
+    columns = ["sample", "cochlea", *(f"{key}_{stat}" for key in TABLE_COLUMNS for stat in ("mean", "sd", "n"))]
+    cochleae = pd.DataFrame(rows, columns=columns)
+    summary = {key: _describe(cochleae[f"{key}_mean"]) for key in TABLE_COLUMNS}
+    rows.append({"sample": "Summary", "cochlea": "", **flatten(summary)})
+    return pd.DataFrame(rows, columns=columns).astype({f"{key}_n": "Int64" for key in TABLE_COLUMNS})
+
+
+def _format_cell(mean, sd, decimals: int) -> str:
+    if pd.isna(mean):
+        return ""
+    text = f"{mean:.{decimals}f}"
+    return text if pd.isna(sd) else f"{text} ± {sd:.{decimals}f}"
+
+
+def format_measurements_table(table: pd.DataFrame) -> pd.DataFrame:
+    """Format the output of measurements_table in the layout of the manuscript table.
+
+    A cell shows "mean +/- SD" (with the plus-minus sign) and the decimals of TABLE_COLUMNS. A cell
+    without an SD shows only the mean. A cell without a mean is empty.
+    """
+    formatted = {"Sample": table["sample"]}
+    for key, (header, decimals) in TABLE_COLUMNS.items():
+        formatted[header] = [
+            _format_cell(mean, sd, decimals) for mean, sd in zip(table[f"{key}_mean"], table[f"{key}_sd"])
+        ]
+    return pd.DataFrame(formatted)
+
+
+def write_measurements(tables: dict, save_path: str) -> pd.DataFrame:
+    """Write the manuscript table of the MWfLS cochleae, see measurements_table.
+
+    Args:
+        tables: Output of load_tables with the intensity of all three structures.
+        save_path: Output path without an extension. The numeric table goes to '<save_path>.tsv' and
+            the output of format_measurements_table to '<save_path>_formatted.tsv', both in UTF-8.
+
+    Returns:
+        The formatted table.
+    """
+    table = measurements_table(tables)
+    formatted = format_measurements_table(table)
+    table.to_csv(f"{save_path}.tsv", sep="\t", index=False, encoding="utf-8")
+    formatted.to_csv(f"{save_path}_formatted.tsv", sep="\t", index=False, encoding="utf-8")
+    return formatted
+
+
 @style()
-def plot_counts_by_cohort(tables: dict, save_path: str, plot: bool = False, remove_outliers: bool = False):
+def plot_counts_by_cohort(
+    tables: dict,
+    save_path: str,
+    plot: bool = False,
+    remove_outliers: bool = False,
+    cohort_labels: str = "legend",
+    show_n: bool = True,
+):
     """Compare the cohorts in the SGN count, the IHC count and the mean number of synapses per IHC.
 
     Each point is one cochlea, with the mean and the sample SD of the cohort. The SGN and IHC
@@ -231,8 +368,13 @@ def plot_counts_by_cohort(tables: dict, save_path: str, plot: bool = False, remo
         plot: Show interactive plot.
         remove_outliers: Draw the cochleae of OUTLIER_DICT as an outlier cross and leave them out
             of the mean and the SD.
+        cohort_labels: "legend" names the cohorts in one legend below the three axes. "axis" names
+            them in the x tick labels of each axis.
+        show_n: Show the number of cochleae of each cohort in the legend or below the tick label.
     """
-    n_cochleae = [len(cohort_cochleae(cohort)) for cohort in COHORTS]
+    if cohort_labels not in ("legend", "axis"):
+        raise ValueError(f"cohort_labels must be 'legend' or 'axis', got '{cohort_labels}'.")
+    n_cochleae = [len(cohort_cochleae(cohort)) for cohort in COHORTS] if show_n else None
     fig, axes = new_panel(*PANEL_SIZES["cohort_counts"], ncols=3)
     panels = [
         ("SGN", "SGN", (4000, 12000), range(4000, 12001, 2000)),
@@ -240,7 +382,7 @@ def plot_counts_by_cohort(tables: dict, save_path: str, plot: bool = False, remo
         ("synapse", "Synapses per IHC", (-0.5, 20), range(0, 21, 5)),
     ]
     for ax, (structure, title, ylim, y_ticks) in zip(axes, panels):
-        _set_cohort_xaxis(ax, COHORTS, n_cochleae)
+        _set_cohort_xaxis(ax, COHORTS, n_cochleae, show_labels=cohort_labels == "axis")
         ax.set_yticks(list(y_ticks))
         ax.set_ylim(*ylim)
         ax.set_title(title)
@@ -252,6 +394,8 @@ def plot_counts_by_cohort(tables: dict, save_path: str, plot: bool = False, remo
 
     axes[0].set_ylabel("Count per cochlea")
     axes[2].set_ylabel("Mean per cochlea")
+    if cohort_labels == "legend":
+        _cohort_legend(fig, COHORTS, n_cochleae)
     save_panel(fig, save_path, plot)
 
 
@@ -581,6 +725,10 @@ def main():
 
     tables = load_tables(intensity=args.intensity)
     print_cohort_averages(tables)
+    if set(args.intensity) == {"SGN", "IHC", "synapse"}:
+        formatted = write_measurements(tables, out("table_03_measurements"))
+        print("\nTable 3, MWfLS cochleae (mean +/- SD)")
+        print(formatted.to_string(index=False))
     # The SGN and IHC intensity panels leave out the instances without a measure. The count and
     # synapse panels keep them.
     measured = {
