@@ -80,7 +80,7 @@ VALUE_DICT = {
             "IHC_v11": {"count": 511},
         },
         "SGN": {
-            "SGN_v2": {"count": 1665},
+            "SGN_v2": {"count": 1494},
             "SGN_v3": {"count": 6934},
         },
     },
