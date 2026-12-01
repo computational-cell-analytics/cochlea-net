@@ -14,7 +14,7 @@ from skimage.segmentation import relabel_sequential
 
 from flamingo_tools.export_data_utils import parse_crop_file
 from flamingo_tools.postprocessing.ihc_morphology import correct_ihc_row, ihc_row_reference
-from flamingo_tools.postprocessing.label_components import refine_ihc_row
+from flamingo_tools.postprocessing.label_components import linked_row_path, refine_ihc_row
 from flamingo_tools.s3_utils import get_s3_path
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -139,10 +139,10 @@ def volume_shape(cochlea, segmentation_name):
 def row_path(table, components):
     """The central path of an IHC row in um, in (x, y, z) order, sampled at 1 um.
 
-    It is the path of `refine_ihc_row`: one path per component, linked in the order of the list. One path through
-    all components can miss a part of a row with gaps (M_AMD_N142_R: by 435 um at one crop).
+    It is the path of `refine_ihc_row` (`linked_row_path`): one path per component, linked in the order of the
+    list. One path through all components can miss a part of a row with gaps (M_AMD_N142_R: by 435 um at one crop).
     """
-    return refine_ihc_row(table.copy(), components, merge_components=True)[1]
+    return linked_row_path(table, components)
 
 
 def row_variants(table, components, min_sizes):

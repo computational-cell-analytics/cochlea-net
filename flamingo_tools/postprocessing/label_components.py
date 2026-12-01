@@ -664,6 +664,37 @@ def ihc_row_path(centroids: np.ndarray) -> np.ndarray:
     return resample_path(centroids[nodes], 1.0)
 
 
+def linked_row_path(table: pd.DataFrame, component_list: List[int]) -> np.ndarray:
+    """Compute the central path of an IHC row with one or more components.
+
+    Each listed component gets its own path (`ihc_row_path`). The paths are linked end to start in the order
+    of the list, as in the tonotopic mapping (`_order_components`), and straight lines bridge the gaps. The
+    order is necessary: a component can pass closer to the middle of another component than to its end, for
+    example on the next turn of the spiral. One path through all components can miss a part of a row with
+    gaps.
+
+    Args:
+        table: Segmentation table with a 'component_labels' column.
+        component_list: The components that form the IHC row, in the order of the cochlea.
+
+    Returns:
+        The path in micrometers, in (x, y, z) order, resampled at 1 micrometer.
+
+    Raises:
+        ValueError: If a listed component holds less than 2 instances.
+    """
+    from flamingo_tools.postprocessing.cochlea_mapping import _order_components, resample_path
+
+    coords = table[["anchor_x", "anchor_y", "anchor_z"]].values
+    labels = table["component_labels"].values
+    for component in component_list:
+        n_instances = (labels == component).sum()
+        if n_instances < 2:
+            raise ValueError(f"Component {component} holds {n_instances} instances. A path needs at least 2.")
+    paths = _order_components([ihc_row_path(coords[labels == component]) for component in component_list])
+    return resample_path(np.concatenate(paths), 1.0)
+
+
 # The maximal distance in micrometers between a refined IHC row instance and the row path.
 DEFAULT_ROW_DEVIATION = 15.0
 
@@ -677,13 +708,10 @@ def refine_ihc_row(
     min_component_length: int = 50,
     merge_components: bool = False,
 ) -> Tuple[pd.DataFrame, np.ndarray, int]:
-    """Refine the IHC row, guided by the central path through the given components.
+    """Refine the IHC row, guided by the central path through the given components (`linked_row_path`).
 
-    Each listed component gets its own path (`ihc_row_path`). The paths are linked end to start in the order
-    of the list, as in the tonotopic mapping (`_order_components`), and straight lines bridge the gaps. The
-    order is necessary: a component can pass closer to the middle of another component than to its end, for
-    example on the next turn of the spiral. An instance joins the row if it has at least `min_size` pixels
-    and its center is within `max_path_deviation` micrometers of the path, also if it was in no component.
+    An instance joins the row if it has at least `min_size` pixels and its center is within
+    `max_path_deviation` micrometers of the path, also if it was in no component.
     An off-row instance past a row end stays in the row, because it is a path end.
 
     The row instances then form new components, with an edge between two instances at most
@@ -710,18 +738,10 @@ def refine_ihc_row(
     Raises:
         ValueError: If a listed component holds less than 2 instances.
     """
-    from flamingo_tools.postprocessing.cochlea_mapping import _order_components, resample_path
-
     coords = table[["anchor_x", "anchor_y", "anchor_z"]].values
-    labels = table["component_labels"].values
-    for component in component_list:
-        n_instances = (labels == component).sum()
-        if n_instances < 2:
-            raise ValueError(f"Component {component} holds {n_instances} instances. A path needs at least 2.")
     # ponytail: the path ends are row instances, so an off-row instance past a row end is never removed.
     # Upgrade: drop an end instance by its sideways deviation from the row, validated on the MWfLS cochleae.
-    paths = _order_components([ihc_row_path(coords[labels == component]) for component in component_list])
-    path = resample_path(np.concatenate(paths), 1.0)
+    path = linked_row_path(table, component_list)
     distances, position = cKDTree(path).query(coords)
     row = (table["n_pixels"].values >= min_size) & (distances <= max_path_deviation)
     if merge_components:
