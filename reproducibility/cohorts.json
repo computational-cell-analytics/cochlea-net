@@ -3,7 +3,8 @@
 	"description": "Cohort membership of every cochlea in the reproducibility parameter files. Cohorts are grouped into named axes: 'protocol' is the sample preparation and clearing protocol, 'group' is the experimental grouping. A cochlea has at most one cohort per axis and appears in at least one axis. A cochlea that no axis can classify is listed under the 'undefined' group. This file records membership only; plot labels and colors stay in scripts/figures/util.py, and component lists stay with the per-cochlea parameters.",
 	"rerun_of": {
 		"M_AMD_N163_L_v2": "M_AMD_N163_L",
-		"M_AMD_N163_R_v2": "M_AMD_N163_R"
+		"M_AMD_N163_R_v2": "M_AMD_N163_R",
+		"M_LR_000169_R_fused": "M_LR_000169_R"
 	},
 	"axes": {
 		"protocol": {
@@ -319,6 +320,7 @@
 					"M_LR_000151_R",
 					"M_LR_000167_R",
 					"M_LR_000169_R",
+					"M_LR_000169_R_fused",
 					"M_LR_000215_R"
 				],
 				"notes": {
@@ -334,6 +336,7 @@
 					"M_LR_000151_R": "Resized SGN object measures and annotation crops. Candidate ChReef pilot.",
 					"M_LR_000167_R": "Annotation and domain adaptation crops only.",
 					"M_LR_000169_R": "SGN v2 segmentation variance only.",
+					"M_LR_000169_R_fused": "Fused volume of M_LR_000169_R. The SGN test slices are in its frame, so the SGN_v3 test evaluation uses it.",
 					"M_LR_000215_R": "IHC domain adaptation on the CR channel."
 				}
 			}

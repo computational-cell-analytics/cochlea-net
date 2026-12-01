@@ -32,6 +32,21 @@ class TestUpdateJson(unittest.TestCase):
             self.assertEqual(data["AMD"], {"precision": 0.9})
             self.assertEqual(data["EK"], {"precision": 0.85})
 
+    def test_check_new_key(self):
+        from flamingo_tools.json_util import check_new_key, update_json
+
+        with TemporaryDirectory() as tmp_dir:
+            output_path = os.path.join(tmp_dir, "IHC_3D.json")
+            # Without a file, every key is new.
+            check_new_key(None, "v11")
+            check_new_key(output_path, "v11")
+
+            update_json({"v11": {"f1-score": 0.874}}, output_path)
+            check_new_key(output_path, "v11b")
+            check_new_key(output_path, "v11", overwrite=True)
+            with self.assertRaises(ValueError):
+                check_new_key(output_path, "v11")
+
 
 class TestLoadProcessingParams(unittest.TestCase):
     """Cover the reader of the shared processing parameter files."""

@@ -8,8 +8,9 @@ import numpy as np
 import pandas as pd
 from elf.io import open_file
 
+from flamingo_tools.json_util import check_new_key
 from flamingo_tools.synapse_detection.detection_dataset import read_csv_points
-from flamingo_tools.validation import match_detections
+from flamingo_tools.validation import compute_scores_from_counts, match_detections
 
 COCHLEA_DIR = "/mnt/vast-nhr/projects/nim00007/data/moser/cochlea-lightsheet"
 ANNOTATION_DIR = os.path.join(COCHLEA_DIR, "AnnotatedImageCrops/Synapses_2026-04")
@@ -165,10 +166,7 @@ def run_evaluation(
 ):
     # A silent overwrite once replaced the IHC v4 'v3' entry that Figure 2c compares with other
     # IHC v4 entries by an IHC v11 score.
-    if version_key in _existing_keys(output_file) and not overwrite:
-        raise ValueError(
-            f"{output_file} already has an entry '{version_key}'. Pass --overwrite to replace it."
-        )
+    check_new_key(output_file, version_key, overwrite)
 
     results = []
     for pred, gt in zip(pred_files, gt_files):
@@ -180,20 +178,14 @@ def run_evaluation(
         results.append(res)
     results = pd.concat(results)
 
-    tp = results.tp.sum()
-    fp = results.fp.sum()
-    fn = results.fn.sum()
-
-    precision = tp / (tp + fp)
-    recall = tp / (tp + fn)
-    f1_score = 2 * precision * recall / (precision + recall)
+    scores = compute_scores_from_counts(int(results.tp.sum()), int(results.fp.sum()), int(results.fn.sum()))
 
     print("All results:")
     print(results)
     print("Evaluation:")
-    print("Precision:", precision)
-    print("Recall:", recall)
-    print("F1-Score:", f1_score)
+    print("Precision:", scores["precision"])
+    print("Recall:", scores["recall"])
+    print("F1-Score:", scores["f1-score"])
 
     if output_file is not None and version_key is not None:
         data = _existing_keys(output_file)
@@ -202,9 +194,7 @@ def run_evaluation(
             "tp": [int(v) for v in results["tp"].tolist()],
             "fp": [int(v) for v in results["fp"].tolist()],
             "fn": [int(v) for v in results["fn"].tolist()],
-            "precision": round(float(precision), 3),
-            "recall": round(float(recall), 3),
-            "f1-score": round(float(f1_score), 3),
+            **scores,
         }
 
         out_dir = os.path.dirname(output_file)

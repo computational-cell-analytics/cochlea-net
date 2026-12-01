@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 
 def export_dictionary_as_json(
@@ -21,6 +21,28 @@ def export_dictionary_as_json(
             json.dump(param_dict, f, indent='\t', separators=(',', ': '))
     else:
         print(f"Skipping creation of {output_path}. Table already exists.")
+
+
+def check_new_key(output_path: Optional[str], key: str, overwrite: bool = False):
+    """Make sure that a new result does not replace an existing top-level key of a JSON file by accident.
+
+    Call it before a long computation whose result goes into the file. A missing file or a
+    missing output_path passes.
+
+    Args:
+        output_path: Path of the JSON file, or None if no file is written.
+        key: Top-level key that the result will get.
+        overwrite: Allow the replacement of an existing key.
+
+    Raises:
+        ValueError: If the file has the key and overwrite is False.
+    """
+    if overwrite or output_path is None or not os.path.isfile(output_path):
+        return
+    with open(output_path, "r") as f:
+        existing = json.load(f)
+    if key in existing:
+        raise ValueError(f"{output_path} already has an entry '{key}'. Pass --overwrite to replace it.")
 
 
 def update_json(
