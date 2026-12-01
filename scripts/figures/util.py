@@ -21,36 +21,44 @@ VALUE_DICT = {
         "IHC": {
             "IHC_v4c": {"count": 712},
             "IHC_v11": {"count": 654},
+            "IHC_v11b": {"count": 623},
         },
         "SGN": {
             "SGN_v2": {"count": 11153},
+            "SGN_v3": {"count": 11419},
         },
     },
     "M_LR_000226_R": {
         "IHC": {
             "IHC_v4c": {"count": 710},
             "IHC_v11": {"count": 633},
+            "IHC_v11b": {"count": 633},
         },
         "SGN": {
             "SGN_v2": {"count": 11398},
+            "SGN_v3": {"count": 11879},
         },
     },
     "M_LR_000227_L": {
         "IHC": {
             "IHC_v4c": {"count": 721},
             "IHC_v11": {"count": 615},
+            "IHC_v11b": {"count": 620},
         },
         "SGN": {
             "SGN_v2": {"count": 10333},
+            "SGN_v3": {"count": 10934},
         },
     },
     "M_LR_000227_R": {
         "IHC": {
             "IHC_v4c": {"count": 675},
             "IHC_v11": {"count": 635},
+            "IHC_v11b": {"count": 636},
         },
         "SGN": {
             "SGN_v2": {"count": 11820},
+            "SGN_v3": {"count": 12041},
         },
     },
     # PELCOfHC2longnoDCM
@@ -58,6 +66,7 @@ VALUE_DICT = {
         "IHC": {
             "IHC_v9": {"count": 665},
             "IHC_v11": {"count": 584},
+            "IHC_v11b": {"count": 589},
         },
         "SGN": {
             "SGN_v2": {"count": 11360},
@@ -68,6 +77,7 @@ VALUE_DICT = {
         "IHC": {
             "IHC_v9": {"count": 669},
             "IHC_v11": {"count": 704},
+            "IHC_v11b": {"count": 699},
         },
         "SGN": {
             "SGN_v2": {"count": 10751},
@@ -78,6 +88,7 @@ VALUE_DICT = {
         "IHC": {
             "IHC_v9": {"count": 617},
             "IHC_v11": {"count": 511},
+            "IHC_v11b": {"count": 540},
         },
         "SGN": {
             "SGN_v2": {"count": 1494},
@@ -88,6 +99,7 @@ VALUE_DICT = {
         "IHC": {
             "IHC_v9": {"count": 647},
             "IHC_v11": {"count": 525},
+            "IHC_v11b": {"count": 527},
         },
         "SGN": {
             "SGN_v2": {"count": 7860},
@@ -97,16 +109,20 @@ VALUE_DICT = {
     "M_AMD_000137_L": {
         "IHC": {
             "IHC_v11": {"count": 601},
+            "IHC_v11b": {"count": 602},
         },
         "SGN": {
+            "SGN_v2": {"count": 10495},
             "SGN_v3": {"count": 10944},
         },
     },
     "M_AMD_000137_R": {
         "IHC": {
             "IHC_v11": {"count": 671},
+            "IHC_v11b": {"count": 626},
         },
         "SGN": {
+            "SGN_v2": {"count": 10142},
             "SGN_v3": {"count": 10612},
         },
     },
@@ -805,54 +821,60 @@ COCHLEA_DICT = {
     # refined rows of 2026-11-10.
     "M_LR_000226_L": {
         "alias": "M_01L", "color": "#9C5027",
-        "SGN": {"SGN_v2": {"component": [1]}},
-        "IHC": {"IHC_v11": {"component": [1, 2]}, "IHC_v4c": {"component": [1, 3]}},
+        "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
+        "IHC": {
+            "IHC_v11": {"component": [1, 2]}, "IHC_v4c": {"component": [1, 3]}, "IHC_v11b": {"component": [1]},
+        },
     },
     "M_LR_000226_R": {
         "alias": "M_01R", "color": "#279C52",
-        "SGN": {"SGN_v2": {"component": [1]}},
-        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v4c": {"component": [1]}},
+        "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
+        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v4c": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
     "M_LR_000227_L": {
         "alias": "M_02L", "color": "#67279C",
-        "SGN": {"SGN_v2": {"component": [1]}},
-        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v4c": {"component": [1]}},
+        "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
+        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v4c": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
     "M_LR_000227_R": {
         "alias": "M_02R", "color": "#27339C",
-        "SGN": {"SGN_v2": {"component": [1]}},
-        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v4c": {"component": [1]}},
+        "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
+        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v4c": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
-    # MWfLS cochleae.
+    # MWfLS cochleae. The IHC_v11b row of M_AMD_000127_R is five components, which label_components
+    # did not merge.
     "M_AMD_000126_L": {
         "alias": "M_03L", "color": "#5B1CE8",
         "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
-        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}},
+        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
     "M_AMD_000126_R": {
         "alias": "M_03R", "color": "#1C1FE8",
         "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
-        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}},
+        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
     "M_AMD_000127_L": {
         "alias": "M_04L", "color": "#1C60E9",
         "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
-        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}},
+        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
     "M_AMD_000127_R": {
         "alias": "M_04R", "color": "#1CA0E8",
         "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
-        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}},
+        "IHC": {
+            "IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]},
+            "IHC_v11b": {"component": [1, 2, 3, 4, 5]},
+        },
     },
     "M_AMD_000137_L": {
         "alias": "M_05L", "color": "#1CCDE8",
-        "SGN": {"SGN_v3": {"component": [1]}},
-        "IHC": {"IHC_v11": {"component": [1]}},
+        "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
+        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
     "M_AMD_000137_R": {
         "alias": "M_05R", "color": "#1CE8C4",
-        "SGN": {"SGN_v3": {"component": [1]}},
-        "IHC": {"IHC_v11": {"component": [1]}},
+        "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
+        "IHC": {"IHC_v11": {"component": [1]}, "IHC_v11b": {"component": [1]}},
     },
     # Mouse cochleae for the OTOF gene therapy. These have no SGN segmentation. The components
     # match the component_list used to generate each
