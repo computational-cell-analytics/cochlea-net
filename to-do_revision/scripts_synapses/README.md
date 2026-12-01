@@ -55,6 +55,14 @@ v8 and v9. That tag also holds the one-off cluster jobs of the investigation:
 default of `train_synapse_detection.py` since 2026-10-28. One seed takes about 5.7 A100 hours.
 v11-2 `latest.pt` is the standard network.
 
+## v12
+
+`train_synapse_v12.sbatch` trains the three seeds `v12-1` to `v12-3` of the v11 recipe on
+`v12_train_data`: the v11 crops and the MWfLS crops with manual annotations, split by animal.
+`evaluate_synapse_v12.sbatch` selects the setting of each seed on the 5 val crops and scores the
+10 test crops per domain (test v11 and MWfLS test), with v11-2-latest and v3 as baselines. The data
+and the decision rules are in "v12" of [`../synapses.md`](../synapses.md).
+
 ## What the seed experiment found
 
 Full numbers in [`v3_training_dynamics_report.md`](v3_training_dynamics_report.md), on the six
@@ -88,6 +96,8 @@ prediction, because a silent CPU fallback is about 50x slower and never finishes
 | `train_synapse_v3-flow-1.sbatch` | v3 data with the v5 recipe (`--use_flow`) |
 | `train_synapse_v6-1.sbatch` | v6 data with the v3 recipe |
 | `train_synapse_v11.sbatch` | Three seeds of the v11 recipe, the training default |
+| `train_synapse_v12.sbatch` | Three seeds of the v11 recipe on the v12 data (with the MWfLS crops) |
+| `evaluate_synapse_v12.sbatch` | Gridsearch on the v12 val crops, test scores per domain |
 | `synapse_detect_v5-variation_F1val.sbatch` | Run the four v5 fold models over the six test crops |
 | `synapse_process_GLR000301R.sbatch` | Single-job prediction + detection + IHC matching, G301R |
 | `synapse_process_GLR000302R.sbatch` | The same for G302R |

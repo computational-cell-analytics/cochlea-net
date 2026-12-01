@@ -12,7 +12,7 @@ since 2026-10-28:
   outside the patch keeps its Gaussian;
 - a cosine learning rate schedule from 1e-4 to zero over 3e4 iterations. Use `latest.pt`;
 - the `train_val_split.json` of the data folder. For `v11`, the val crops are the consensus
-  crops apex1 and base1.
+  crops apex1 and base1. For `v12_train_data`, see "v12".
 
 The patch shape is 40 x 112 x 112 and the batch size is 32. One run takes about 5.7 A100 hours.
 `scripts_synapses/train_synapse_v11.sbatch` trains the three seeds v11-1 to v11-3. The training data
@@ -31,6 +31,54 @@ pass the flags.
 `synapse-detection-investigation` for v7 and v10, and commit `4da9e70` for the masks of v8 and
 v9. The tag also holds the full, dated record of the investigation. "Network variation" below is
 its summary.
+
+## v12
+
+v12 (2026-12-01) adds 12 of the 18 MWfLS crops with the manual annotations of 2026-11-30 (one
+annotator, Imaris spots on CTBP2) to the v11 data. On the 18 crops, v11-2 `latest.pt` has F1 0.50
+at (0.5, 1) with the IHC filter (v3: 0.62), against 0.907 on test v11. The gap is recall: 80 % of
+the missed synapses have a heatmap maximum below 0.05, so no threshold can close it. The crops must
+go into the training data. The val crops must also contain MWfLS crops, because the selected
+threshold follows the val data.
+
+The data folders are `$ROOT/training_data/synapses/v12_train_data` and `v12_test_data`, built by
+`scripts/training/2026-12_build_synapse_training_data_v12.py`:
+
+| Split | Folder | Crops | Points | Content |
+|---|---|---:|---:|---|
+| train | `v12_train_data` | 38 | 7996 | the 29 v11 train crops; MWfLS 126_R, 137_L, 137_R |
+| val | `v12_train_data` | 5 | 939 | consensus apex1, base1 (416); MWfLS 126_L (523) |
+| test | `v12_test_data` | 10 | 1730 | test v11 (733); MWfLS 127_L, 127_R (997) |
+
+- The MWfLS crops are split by animal, because the L and R ears of one animal share the stain and
+  the preparation. 127 is the test animal. 126_L is the MWfLS val ear, so the consensus and the
+  MWfLS val points have a similar weight in the gridsearch.
+- 137_L is a train crop, although its CTBP2 contrast is low (1.30 to 1.39). v3 and v11-2 find 8 of
+  its 340 points.
+- The manual annotations stay as they are, after a visual check of the v11 false positives.
+- Every crop has a standard name, `<cochlea>_crop_<part>_CTBP2` (for the v11 crops the
+  `Standardized` name of `doc/data/synapses_v5.tsv`). The images and labels are byte copies.
+  `doc/training_data_synapses_v12.tsv` maps each name to the original name. Each data folder has a
+  README, `crops.tsv` and `changes.tsv`.
+- The consensus labels are those of v11 (1,149 points). An older copy with 1,133 points exists;
+  the build script stops if the consensus point counts differ (val 416, test 733).
+
+Training: `scripts_synapses/train_synapse_v12.sbatch` (the v11 recipe, seeds v12-1 to v12-3).
+Evaluation: `scripts_synapses/evaluate_synapse_v12.sbatch` (rules 1 and 2 below).
+
+### The v12 decision rules
+
+The rules were fixed on 2026-12-01, before the results:
+
+1. Select the setting of each seed with the gridsearch on the 5 v12 val crops (TP, FP and FN
+   summed over the crops, IHC filter).
+2. Score the v12 test crops at (0.5, 1) and at the selected setting, and v11-2-latest and v3 at
+   (0.5, 1) on the same crops. Report test v11 and MWfLS test separately.
+3. v12 replaces v11-2 as the standard network if:
+   1. the seed mean of the MWfLS test F1 at (0.5, 1) is higher than the F1 of v11-2-latest;
+   2. the seed mean of the test v11 F1 at (0.5, 1) is at least 0.897 (v11-2-latest 0.907 - 0.01);
+   3. no seed has a test v11 F1 below 0.883 (the worst v11 seed).
+4. Choose the released seed by its val F1.
 
 ## Network application
 Potentially relevant for a new synapse network.
