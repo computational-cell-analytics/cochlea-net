@@ -1,4 +1,8 @@
-# Synapses
+# Synapse detection models
+
+This file records the training recipe, the decisions and the settings of every synapse detection
+model. The revision scripts and reports that it summarizes are at the tag `revision-record`, in the
+folder `to-do_revision/`.
 
 ## Network training
 
@@ -15,7 +19,8 @@ since 2026-10-28:
   crops apex1 and base1. For `v12_train_data`, see "v12".
 
 The patch shape is 40 x 112 x 112 and the batch size is 32. One run takes about 5.7 A100 hours.
-`scripts_synapses/train_synapse_v11.sbatch` trains the three seeds v11-1 to v11-3. The training data
+`scripts/synapse_marker_detection/train_synapse_detection.sbatch` trains one seed. The arguments
+`<WORK_DIR> v11 v11-<i> 42` give the seeds v11-1 to v11-3. The training data
 `training_data/synapses/training_data/v11` holds the 29 crops of `v7`, which is stated to equal
 `v5` and `v6`, and the two consensus val crops. The model, the loaders, the loss and the trainer
 are in `flamingo_tools/synapse_detection/training.py`. The raw input needs no normalization,
@@ -24,8 +29,8 @@ because the U-Net starts with an InstanceNorm (`TestModelNormalization`).
 **Retrain v3, v5 or v6-1 with `--legacy_recipe`.** It restores the unweighted mean squared error
 over every output channel as the validation metric, redrawn validation patches, no sampler
 without `--use_flow`, the old target and the plateau schedule over 1e5 iterations. Add
-`--use_flow` for the heatmap and flow model of v5. The archived scripts in `scripts_synapses/`
-pass the flags.
+`--use_flow` for the heatmap and flow model of v5. The training jobs of these runs pass the flags.
+They are in `to-do_revision/scripts_synapses/` at the tag `revision-record`.
 
 **Retrain v7 to v10 from the snapshot.** Their options are removed. Check out the tag
 `synapse-detection-investigation` for v7 and v10, and commit `4da9e70` for the masks of v8 and
@@ -63,8 +68,9 @@ The data folders are `$ROOT/training_data/synapses/v12_train_data` and `v12_test
 - The consensus labels are those of v11 (1,149 points). An older copy with 1,133 points exists;
   the build script stops if the consensus point counts differ (val 416, test 733).
 
-Training: `scripts_synapses/train_synapse_v12.sbatch` (the v11 recipe, seeds v12-1 to v12-3).
-Evaluation: `scripts_synapses/evaluate_synapse_v12.sbatch` (rules 1 and 2 below).
+Training: `scripts/synapse_marker_detection/train_synapse_v12.sbatch` (the v11 recipe, seeds v12-1
+to v12-3). Evaluation: `scripts/validation/synapses/evaluate_synapse_v12.sbatch` (rules 1 and 2
+below).
 
 ### The v12 decision rules
 
@@ -89,22 +95,24 @@ and `synapses_v3` in slurm-workflows) until the open items below are done. The d
 The `detect_synapses` template of slurm-workflows passes the threshold and keeps the default
 `min_distance`, so v3 also detects with `min_distance` 1 since 2026-10-28.
 
-An example script for cochlea `G_LR_000302_R` is `synapse_process_GLR000302R.sbatch`.
 The volume can be masked based on an IHC segmentation, which can be local or on the S3 bucket.
 `build_ihc_mask` dilates the segmentation by 4 voxels at `s4`, which is 64 voxels at full
 resolution, so the mask does not cut off synapses at the border of the IHC segmentation.
 
-**Prefer the three-stage slurm workflow over `marker_detection` for a whole cochlea.**
-`synapse_process_GLR000302R.sbatch` runs prediction, peak detection and matching in one 10 h
-job, and the `G_LR_000302_R` result it produced covers only part of the helix while looking
-complete. Whatever interrupted that run, the reason it went unnoticed is structural:
-`marker_detection` skips the prediction outright when `synapse_detection.tsv` already exists,
-so a rerun detects maxima in whatever the previous attempt left behind.
-`run_synapse_prediction_preprocess_slurm` / `run_synapse_prediction_slurm` /
-`run_synapse_detection_slurm` split the same work into a preprocessing job, a prediction array
-and a detection job. `to-do_revision/scripts_syn_gerbil/` wires them up for the wild-type
-gerbils, including the coverage check that catches a truncated prediction; read its README
-before applying the network to a new cochlea.
+**Use the three-stage workflow for a whole cochlea.** `run_synapse_prediction_preprocess_slurm`,
+`run_synapse_prediction_slurm` and `run_synapse_detection_slurm` split the work into a
+preprocessing job, a prediction array and a detection job. The slurm-workflows templates
+`mask_synapses`, `apply_synapses` and `detect_synapses` call them, and the detection job starts
+only if every array task succeeded. `marker_detection` runs the same stages in one job. It skips
+the prediction when `predictions.zarr` already holds a `prediction` array, so a rerun after an
+interrupted job detects the maxima in an incomplete prediction.
+
+**Check the coverage of a whole-cochlea result.** The first `G_LR_000302_R` result covered only
+part of the helix and still looked complete. For each IHC, compute the distance to the nearest
+detection, and plot it along the helix. A long stretch of IHCs without a near detection shows a
+missing part of the prediction. Poor CtBP2 contrast gives a similar pattern, so compare the stretch
+with the image. The revision scripts for this check (`check_coverage.py`, `verify_prediction.py`)
+are in `to-do_revision/scripts_syn_gerbil/` at the tag `revision-record`.
 
 
 ## Post-processing
@@ -205,6 +213,32 @@ F1 on the six consensus crops at (0.5, 2), from `reproducibility/model_accuracy/
 10. **Block shape and halo matter, the normalization does not.** Predict with
     `_PREDICTION_BLOCK_SHAPE` and `_PREDICTION_HALO`.
 
+### v3 seed replicates (Figure 2c)
+
+v3-1 to v3-7 repeat the v3 recipe on the v3 data and split (`--random_state 42`). The weight
+initialization and the patch order are not seeded, so the runs differ only in these. v3-1 to v3-4
+train for 1e5 iterations, v3-5 to v3-7 for 1e4. Scores on the six consensus crops at threshold 0.5,
+IHC v4:
+
+| Model | Checkpoint | Best val loss | Precision | Recall | F1 |
+|---|---|---:|---:|---:|---:|
+| v3 | not recorded | not recorded | 0.927 | 0.799 | 0.858 |
+| v3-1 | epoch 750 | 0.000124 | 0.950 | 0.664 | 0.782 |
+| v3-2 | epoch 380 | 0.000112 | 0.979 | 0.665 | 0.792 |
+| v3-3-best | epoch 848 | 0.000136 | 0.974 | 0.761 | 0.854 |
+| v3-4 | epoch 134 | 0.000146 | 0.973 | 0.789 | 0.872 |
+| v3-5-epoch71 | epoch 71, exported while the job ran | 0.000161 | 0.969 | 0.719 | 0.826 |
+| v3-6 | epoch 99 | 0.000143 | 0.967 | 0.746 | 0.842 |
+| v3-7 | epoch 43 | 0.000151 | 0.914 | 0.715 | 0.802 |
+
+- Figure 2c shows the five models with the best test F1: `v3-4`, `v3`, `v3-3-best`, `v3-6` and
+  `v3-5-epoch71` (`ACCURACY_MODEL_SETS` in `scripts/figures/paper_cochleanet_figures.py`). Their
+  F1 standard deviation (population) is 0.0155. This value depends on the selection: over all
+  eight models it is 0.0313.
+- v3-7 has no entry in `synapses.json`. Its scores come from the seed report at the tag.
+- The validation loss does not rank the detectors (Spearman rho 0.39, p = 0.38, n = 7). v3-2 has
+  the lowest loss and F1 0.792. v3-4 has a higher loss and the best F1.
+
 ### The v11 decision rules
 
 The rules were fixed before the results:
@@ -297,7 +331,7 @@ six consensus test crops.
 | v3_05t | v3 checkpoint | | | | | | | | old per-version pipeline at threshold 0.5 |
 | v3-1 … v3-4 | `v3` | heatmap | MSE / MSE | none | none | redrawn | 1e5 | `best.pt` (epochs 750, 380, 848, 134) | production, IHC v4 |
 | v3-3-best | v3-3 | | | | | | | `best.pt`, epoch 848 | production, IHC v4 |
-| v3-5, v3-6, v3-7 | `v3` | heatmap | MSE / MSE | none | none | redrawn | 1e4 | v3-5: epoch 71 (`v3-5-epoch71`); v3-6: best, epoch 99; v3-7: best, epoch 43 | production, IHC v4; v3-7 not scored |
+| v3-5, v3-6, v3-7 | `v3` | heatmap | MSE / MSE | none | none | redrawn | 1e4 | v3-5: epoch 71 (`v3-5-epoch71`); v3-6: best, epoch 99; v3-7: best, epoch 43 | production, IHC v4; v3-7 not in `synapses.json` |
 | v3-flow-1 | `v3` | heatmap + flow | MSE + 0.1 flow / MSE over 5 channels | `MinPointSampler(1)` | none | redrawn | 1e5 | best and latest | not scored |
 | v4 | `v4`, 20 crops | heatmap + flow | upstream, not recorded in detail | `MinPointSampler(1)`, probably applied | none | redrawn | 1e5 | not recorded | legacy pipeline, IHC v4, never rescored |
 | v5 | `v5`, 29 crops | heatmap + flow | MSE + 0.1 flow / MSE over 5 channels | `MinPointSampler(1)`; last 21 voxels per axis not trained | none | redrawn | 1e5 | `best.pt` | `v5`: legacy pipeline at 0.5, IHC v4; `v5-ihc11`: production, IHC v11 |
