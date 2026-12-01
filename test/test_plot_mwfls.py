@@ -1,6 +1,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import sys
 import tempfile
@@ -238,6 +239,146 @@ class TestPlotMwfls(unittest.TestCase):
         self.assertEqual(first["Synapse #"], "0.0 ± 0.0")
         self.assertEqual(first["Synapse intensity"], "")
         self.assertEqual(last["Synapse #"], f"2.5 ± {np.std(indices, ddof=1):.1f}")
+
+    def test_load_tables_versions(self):
+        plot_mwfls = self.plot_mwfls
+        name = plot_mwfls.cohort_cochleae("mwfls")[0]
+        versions = plot_mwfls.MODEL_VERSIONS["mwfls"]
+        read = []
+
+        def get_mapped_table(s3, cochlea, structure, version, stain):
+            read.append((cochlea, structure, version))
+            count = plot_mwfls.VALUE_DICT[cochlea][structure][version]["count"]
+            return pd.DataFrame({"label_id": np.arange(count)})
+
+        def get_synapse_table(s3, cochlea, source, ihc_ids, stain=None):
+            read.append((cochlea, "synapse", source))
+            return pd.DataFrame({"matched_ihc": [0, 0, 1]})
+
+        with mock.patch.object(plot_mwfls, "create_s3_target"), \
+                mock.patch.object(plot_mwfls, "cohort_cochleae", return_value=[name]), \
+                mock.patch.object(plot_mwfls, "get_mapped_table", side_effect=get_mapped_table), \
+                mock.patch.object(plot_mwfls, "get_synapse_table", side_effect=get_synapse_table), \
+                contextlib.redirect_stdout(io.StringIO()):
+            tables = plot_mwfls.load_tables(cohorts=["mwfls"], intensity=(), versions=versions)
+            self.assertEqual(read, [(name, structure, versions[structure]) for structure in ("SGN", "IHC", "synapse")])
+            self.assertEqual(tables["IHC"][name]["syn_per_IHC"].iloc[:2].tolist(), [2, 1])
+
+            # Without versions, the sources of Fig 2 and 3.
+            read.clear()
+            plot_mwfls.load_tables(cohorts=["mwfls"], intensity=())
+        synapse_entry = plot_mwfls.SYNAPSE_DICT[name]
+        self.assertEqual(read, [
+            (name, "SGN", plot_mwfls.SGN_VERSION["mwfls"]), (name, "IHC", synapse_entry["ihc_table_name"]),
+            (name, "synapse", synapse_entry["synapse_table_name"]),
+        ])
+
+    def test_model_versions_are_registered(self):
+        # load_tables checks each count against VALUE_DICT and reads the components from COCHLEA_DICT.
+        plot_mwfls = self.plot_mwfls
+        for versions in plot_mwfls.MODEL_VERSIONS.values():
+            for cohort in plot_mwfls.COHORTS:
+                for name in plot_mwfls.cohort_cochleae(cohort):
+                    for structure in ("SGN", "IHC"):
+                        version = versions[structure]
+                        self.assertIn(version, plot_mwfls.VALUE_DICT[name][structure], name)
+                        self.assertIn(version, plot_mwfls.COCHLEA_DICT[name][structure], name)
+            self.assertTrue(set(versions.values()) <= set(plot_mwfls.VERSION_LABELS))
+
+    def _write_accuracy(self, data_dir, crops_b=None):
+        """Write accuracy files with the two keys of each structure of ACCURACY_ENTRIES.
+
+        Both keys have the crops ["a", "b"], unless crops_b replaces the crops of the second key.
+        """
+        counts = {"tp": [8, 10], "fp": [2, 0], "fn": [0, 5]}
+        for file_name, keys in self.plot_mwfls.ACCURACY_ENTRIES.values():
+            entries = {}
+            for index, key in enumerate(keys.values()):
+                crops = crops_b if index == 1 and crops_b is not None else ["a", "b"]
+                entries[key] = {
+                    "crops": crops, **counts, "precision": 0.9, "recall": round(18 / 23, 3),
+                    "f1-score": round(36 / 43, 3),
+                }
+            with open(os.path.join(data_dir, file_name), "w") as f:
+                json.dump(entries, f)
+
+    def test_model_accuracy(self):
+        plot_mwfls = self.plot_mwfls
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_accuracy(tmp)
+            table = plot_mwfls.model_accuracy("SGN", tmp)
+            self.assertEqual(table["model"].tolist(), list(plot_mwfls.MODEL_VERSIONS))
+            self.assertEqual(table[["tp", "fp", "fn"]].values.tolist(), [[18, 2, 5]] * 2)
+            # The scores are rounded to 3 decimals, as in the accuracy files.
+            self.assertEqual(table["precision"].tolist(), [0.9] * 2)
+            self.assertEqual(table["f1-score"].tolist(), [round(36 / 43, 3)] * 2)
+
+            self._write_accuracy(tmp, crops_b=["a", "c"])
+            with self.assertRaises(ValueError):
+                plot_mwfls.model_accuracy("SGN", tmp)
+
+            # A stored score that the counts do not give.
+            path = os.path.join(tmp, plot_mwfls.ACCURACY_ENTRIES["IHC"][0])
+            self._write_accuracy(tmp)
+            with open(path) as f:
+                entries = json.load(f)
+            next(iter(entries.values()))["precision"] = 0.8
+            with open(path, "w") as f:
+                json.dump(entries, f)
+            with self.assertRaises(ValueError):
+                plot_mwfls.model_accuracy("IHC", tmp)
+
+            # A missing key names the available entries.
+            del entries[next(iter(entries))]
+            with open(path, "w") as f:
+                json.dump(entries, f)
+            with self.assertRaisesRegex(KeyError, "Available entries"):
+                plot_mwfls.model_accuracy("IHC", tmp)
+
+    def test_repository_model_accuracy(self):
+        # The accuracy files of the repository hold the keys of ACCURACY_ENTRIES on the same crops.
+        plot_mwfls = self.plot_mwfls
+        for structure in plot_mwfls.ACCURACY_ENTRIES:
+            table = plot_mwfls.model_accuracy(structure)
+            self.assertEqual(len(table), len(plot_mwfls.MODEL_VERSIONS))
+
+    def test_plot_counts_by_model(self):
+        import matplotlib.pyplot as plt
+
+        plot_mwfls = self.plot_mwfls
+        _, tables = self._tables(plot_mwfls.COHORTS)
+        tables_by_model = {model: tables for model in plot_mwfls.MODEL_VERSIONS}
+        n_cochleae = sum(len(plot_mwfls.cohort_cochleae(cohort)) for cohort in plot_mwfls.COHORTS)
+
+        for remove_outliers in (False, True):
+            figures = []
+            with mock.patch.object(plot_mwfls, "save_panel", side_effect=lambda fig, *args: figures.append(fig)):
+                plot_mwfls.plot_counts_by_model(tables_by_model, "unused", remove_outliers=remove_outliers)
+            fig, = figures
+            fig.canvas.draw()
+            axes = [ax for ax in fig.axes if ax.get_title()]
+            self.assertEqual(len(axes), 3)
+            for ax, structure in zip(axes, ("SGN", "IHC", "synapse")):
+                labels = [plot_mwfls.VERSION_LABELS[versions[structure]]
+                          for versions in plot_mwfls.MODEL_VERSIONS.values()]
+                self.assertEqual([label.get_text() for label in ax.get_xticklabels()], labels * 2)
+                # One gray line per cochlea joins its values, also for an outlier.
+                lines = [line for line in ax.get_lines() if line.get_gid() == "cochlea_pair"]
+                self.assertEqual(len(lines), n_cochleae)
+                self.assertTrue(all(len(line.get_xdata()) == len(plot_mwfls.MODEL_VERSIONS) for line in lines))
+            legend, = fig.legends
+            self.assertEqual(len(legend.get_texts()), len(plot_mwfls.COHORTS))
+            plt.close(fig)
+
+    def test_plot_model_accuracy(self):
+        plot_mwfls = self.plot_mwfls
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_accuracy(tmp)
+            table = plot_mwfls.plot_model_accuracy(os.path.join(tmp, "accuracy"), data_dir=tmp)
+            self.assertTrue(os.path.isfile(os.path.join(tmp, "accuracy.pdf")))
+            self.assertTrue(os.path.isfile(os.path.join(tmp, "accuracy.png")))
+        n_models = len(plot_mwfls.MODEL_VERSIONS)
+        self.assertEqual(table["structure"].tolist(), [s for s in plot_mwfls.ACCURACY_ENTRIES for _ in range(n_models)])
 
     def test_cohort_colors_are_panel_colors(self):
         # util.COHORT_DICT holds the hex values, because util does not import panel_style.

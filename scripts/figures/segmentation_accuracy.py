@@ -113,6 +113,27 @@ def _read_metrics(data_dir: str, file_name: str) -> dict:
         return json.load(f)
 
 
+def read_accuracy_entry(data_dir: str, file_name: str, key: str) -> dict:
+    """Read one entry of an accuracy JSON file.
+
+    Args:
+        data_dir: Directory containing the accuracy JSON files.
+        file_name: Name of the accuracy JSON file.
+        key: Top-level entry of the file, e.g. a network version or an annotator scenario.
+
+    Returns:
+        The entry, e.g. with the scores and the per-crop counts.
+
+    Raises:
+        KeyError: If the file has no entry key. The message names the available entries.
+    """
+    metrics = _read_metrics(data_dir, file_name)
+    if key not in metrics:
+        source = os.path.join(data_dir, file_name)
+        raise KeyError(f"{source} has no entry '{key}'. Available entries: {sorted(metrics)}.")
+    return metrics[key]
+
+
 def _read_scores(data_dir: str, file_name: str, key: str) -> list:
     """Read the precision, recall, and F1-score of one entry from an accuracy JSON file.
 
@@ -124,11 +145,8 @@ def _read_scores(data_dir: str, file_name: str, key: str) -> list:
     Returns:
         The precision, recall, and F1-score of the entry.
     """
-    metrics = _read_metrics(data_dir, file_name)
-    if key not in metrics:
-        source = os.path.join(data_dir, file_name)
-        raise KeyError(f"{source} has no entry '{key}'. Available entries: {sorted(metrics)}.")
-    return [metrics[key][metric] for metric in METRICS]
+    entry = read_accuracy_entry(data_dir, file_name, key)
+    return [entry[metric] for metric in METRICS]
 
 
 def _read_replicate_stats(data_dir: str, file_name: str, keys: list) -> tuple:

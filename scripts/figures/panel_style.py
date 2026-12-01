@@ -334,7 +334,8 @@ def dot_plot(
         show_sd: Draw the sample SD whiskers. They need at least 2 values.
 
     Returns:
-        The mean, the sample SD (NaN for less than 2 values) and the x positions of the symbols.
+        The mean, the sample SD (NaN for less than 2 values), the x positions of the symbols and the x
+        positions of the outlier symbols.
     """
     values = np.asarray(values, dtype=float)
     x_extent, y_extent = _symbol_extent(ax)
@@ -342,10 +343,11 @@ def dot_plot(
     step, y_tolerance = 1.2 * x_extent, 1.2 * y_extent
     x = position + swarm_offsets(values, y_tolerance, step)
     ax.scatter(x, values, s=MARKER_SIZE ** 2, color=color, marker=marker, linewidths=0, zorder=2)
+    outliers = np.asarray(outliers, dtype=float)
+    x_outliers = position + swarm_offsets(outliers, y_tolerance, step)
     if len(outliers) > 0:
-        outliers = np.asarray(outliers, dtype=float)
-        ax.scatter(position + swarm_offsets(outliers, y_tolerance, step), outliers, s=MARKER_SIZE ** 2,
-                   color=OUTLIER["color"], marker=OUTLIER["marker"], linewidths=DATA_LINE_WIDTH, zorder=2)
+        ax.scatter(x_outliers, outliers, s=MARKER_SIZE ** 2, color=OUTLIER["color"], marker=OUTLIER["marker"],
+                   linewidths=DATA_LINE_WIDTH, zorder=2)
 
     mean = values.mean()
     sd = values.std(ddof=1) if len(values) > 1 else np.nan
@@ -354,7 +356,7 @@ def dot_plot(
     if show_sd and len(values) > 1:
         ax.errorbar(position, mean, yerr=sd, fmt="none", ecolor=COLORS["black"], elinewidth=AXIS_LINE_WIDTH,
                     capthick=AXIS_LINE_WIDTH, capsize=3.0, zorder=3)
-    return mean, sd, x
+    return mean, sd, x, x_outliers
 
 
 def box_plot(ax, values, position: float, color, width: float = 0.5):
