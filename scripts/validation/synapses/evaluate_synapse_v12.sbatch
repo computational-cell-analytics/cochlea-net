@@ -7,7 +7,7 @@
 #SBATCH -c 8
 #SBATCH --mem 32G
 
-# The v12 evaluation of "v12" in ../synapses.md, for latest.pt of the three seeds v12-1..3. Run it after
+# The v12 evaluation of "v12" in doc/synapse_models.md, for latest.pt of the three seeds v12-1..3. Run it after
 # train_synapse_v12.sbatch.
 # 1. Select threshold and min_distance with the gridsearch on the 5 val crops of v12_train_data (TP, FP and FN
 #    summed over the crops, filtered by the IHC segmentation as in the evaluation).
@@ -18,19 +18,20 @@
 # per crop, one key per run folder) and scores_by_domain.tsv (test v11 = consensus crops, MWfLS test = 127 L and R).
 # Check: on test v11, v11-2-latest-v12test and v3-v12test must give F1 0.907 and 0.876, the keys v11-2-latest-md1
 # and v3-ihc11-md1 of reproducibility/model_accuracy/synapses.json.
-# Every step reads the code from $REPO, so do not switch its branch while the job runs.
+# Every step reads the code from $SCRIPT_REPO, so do not switch its branch while the job runs.
 
 source ~/.bashrc
 micromamba activate cochlea-net || exit 1
 
-REPO=/user/schilling40/u15000/flamingo-tools
-export PYTHONPATH="$REPO:$PYTHONPATH"
+SCRIPT_REPO=${SCRIPT_REPO:-$HOME/cochlea-net}
+export PYTHONPATH="$SCRIPT_REPO:$PYTHONPATH"
 ROOT=/mnt/vast-nhr/projects/nim00007/data/moser/cochlea-lightsheet
 DATA=$ROOT/training_data/synapses
 TRAIN=$DATA/v12_train_data
 TEST=$DATA/v12_test_data
 IHC=$ROOT/trained_models/IHC/v11_cochlea_distance_unet_IHC_supervised_2026-07-20
-CKPT=/mnt/lustre-grete/usr/u15000/checkpoints
+# Holds synapse_detection_<name>/latest.pt for v11-2 and v12-1 to v12-3.
+CKPT=${CKPT:-/mnt/lustre-grete/usr/u15000/checkpoints}
 V3=$ROOT/trained_models/Synapses/synapse_detection_model_v3.pt
 OUT=$ROOT/predictions/val_synapses/v12_2026-12
 # The IHC_v11 output of the val and test crops under their original names. The links give them the v12 names, so
@@ -77,9 +78,9 @@ score() {
 	local RUN="$OUT/$1"
 	mkdir -p "$RUN"
 	ln -sfn "$IHC_LINKS"/*_ihc "$RUN"/
-	python "$REPO"/scripts/validation/synapses/prediction.py -o "$RUN" -i "$TEST/images" \
+	python "$SCRIPT_REPO"/scripts/validation/synapses/prediction.py -o "$RUN" -i "$TEST/images" \
 		--model_synapse "$2" --model_ihc "$IHC" --threshold "$3" --min_distance "$4" || exit 1
-	python "$REPO"/scripts/validation/synapses/run_evaluation.py -p "$RUN" -c "$TEST/images" -r "$TEST/labels" \
+	python "$SCRIPT_REPO"/scripts/validation/synapses/run_evaluation.py -p "$RUN" -c "$TEST/images" -r "$TEST/labels" \
 		-o "$OUT" || exit 1
 }
 

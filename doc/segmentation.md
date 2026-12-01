@@ -68,6 +68,7 @@ The command writes two tables to the output folder:
 - `synapse_detection_filtered.tsv` contains the detections that are closer to an IHC than `--max_distance` (default 3 micrometer).
 
 `--threshold` (default 0.5) and `--min_distance` (default 1 voxel) set the peak detection on the predicted heatmap.
+See the [synapse model documentation](synapse_models.md) for the training recipe and the analysis behind these defaults.
 Two synapses closer than `--min_distance` merge into one detection.
 
 The command uses two resolution levels of the IHC segmentation:

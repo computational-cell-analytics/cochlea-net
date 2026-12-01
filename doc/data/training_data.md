@@ -53,6 +53,29 @@ Extend the dictionary to add a species.
 A crop whose first component is not in the dictionary is counted under `unknown`.
 The script reports these crops, so that a new prefix does not pass unnoticed.
 
+## Counts of the released models
+
+The checkpoints of the released models use their own train and validation split.
+Thus their counts differ from the `train` and `val` totals of the column `Dataset` and of `overview.json`.
+
+| Network | Training crops | Training instances | Validation crops | Validation instances | All crops | All instances |
+|---|---:|---:|---:|---:|---:|---:|
+| `SGN_v2` | 40 | 1,706 SGNs | 8 | 896 SGNs | 48 | 2,602 SGNs |
+| `IHC_v11` | 75 | 1,430 IHCs | 14 | 263 IHCs | 89 | 1,693 IHCs |
+| `synapses_v3` | 12 | 3,236 puncta | 3 | 760 puncta | 15 | 3,996 puncta |
+
+The consensus test sets of the model evaluation:
+
+| Target | Test data | Consensus annotations |
+|---|---:|---:|
+| SGNs | 12 image slices | 2,565 SGNs |
+| IHCs | 12 image slices | 286 IHCs |
+| Synapses | 6 image crops | 1,149 puncta |
+
+- A cell is a connected component with at least 1000 pixels.
+- The IHC and synapse test counts include only the rows with the `annotator` value `consensus`.
+- The `test` crops of `synapses_v3.tsv` (7 crops, 1,644 single-annotator puncta) are an older test set. They are not the consensus test set.
+
 ## Export for publication
 
 The script `scripts/training/export_training_data.py` copies the training data of `SGN_v2`, `IHC_v11`, `synapses_v3`, `SGN-lowres_v5` and `IHC-lowres_v3` to a new folder with publication names.

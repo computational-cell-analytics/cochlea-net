@@ -72,7 +72,7 @@ def _entry(model_name: str, version: str) -> dict:
 
 PREDICTION_DICT = {
     # The recipe and the data of every version are in the table "Settings of every model version"
-    # of to-do_revision/synapses.md. The plain keys from v7 on are the best.pt exports, '-latest'
+    # of doc/synapse_models.md. The plain keys from v7 on are the best.pt exports, '-latest'
     # the latest.pt ones.
     "v3": _entry("synapse_detection_model_v3.pt", "v3"),
     # v3-1 .. v3-4 are seed replicates of v3, with the same split (random_state 42).

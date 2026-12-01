@@ -338,7 +338,7 @@ def get_default_detection_settings(model_type: str) -> Dict[str, Union[int, floa
     all_default_kwargs = {
         # Every v11 seed and v3, the BioImage.IO model, select min_distance 1 on the consensus
         # validation crops. Their selected thresholds disagree, so 0.5 stays (2026-10-28, see
-        # "The v11 decision rules" in to-do_revision/synapses.md).
+        # "The v11 decision rules" in doc/synapse_models.md).
         "Synapses": {"threshold": 0.5, "min_distance": 1},
     }
     if model_type not in all_default_kwargs:
