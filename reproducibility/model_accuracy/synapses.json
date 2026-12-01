@@ -1219,5 +1219,92 @@
 		"precision": 0.979,
 		"recall": 0.816,
 		"f1-score": 0.89
+	},
+	"v11-2-latest-md1": {
+		"crops": [
+			"MLR226L_Vglut3Ctbp2_apex2_p1-134.csv",
+			"MLR226L_Vglut3Ctbp2_base2_p40-130.csv",
+			"MLR226L_Vglut3Ctbp2_mid1_resliced_p70-185.csv",
+			"MLR226L_Vglut3Ctbp2_mid2_p65-195.csv"
+		],
+		"tp": [
+			72,
+			166,
+			188,
+			196
+		],
+		"fp": [
+			0,
+			3,
+			7,
+			7
+		],
+		"fn": [
+			10,
+			28,
+			20,
+			53
+		],
+		"precision": 0.973,
+		"recall": 0.849,
+		"f1-score": 0.907
+	},
+	"v3-ihc11-md2": {
+		"crops": [
+			"MLR226L_Vglut3Ctbp2_apex2_p1-134.csv",
+			"MLR226L_Vglut3Ctbp2_base2_p40-130.csv",
+			"MLR226L_Vglut3Ctbp2_mid1_resliced_p70-185.csv",
+			"MLR226L_Vglut3Ctbp2_mid2_p65-195.csv"
+		],
+		"tp": [
+			62,
+			149,
+			173,
+			186
+		],
+		"fp": [
+			2,
+			4,
+			4,
+			10
+		],
+		"fn": [
+			20,
+			45,
+			35,
+			63
+		],
+		"precision": 0.966,
+		"recall": 0.778,
+		"f1-score": 0.862
+	},
+	"v3-ihc11-md1": {
+		"crops": [
+			"MLR226L_Vglut3Ctbp2_apex2_p1-134.csv",
+			"MLR226L_Vglut3Ctbp2_base2_p40-130.csv",
+			"MLR226L_Vglut3Ctbp2_mid1_resliced_p70-185.csv",
+			"MLR226L_Vglut3Ctbp2_mid2_p65-195.csv"
+		],
+		"tp": [
+			65,
+			154,
+			179,
+			190
+		],
+		"fp": [
+			2,
+			4,
+			5,
+			11
+		],
+		"fn": [
+			17,
+			40,
+			29,
+			59
+		],
+		"precision": 0.964,
+		"recall": 0.802,
+		"f1-score": 0.876
 	}
 }
