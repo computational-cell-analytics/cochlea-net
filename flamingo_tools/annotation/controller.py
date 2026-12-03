@@ -9,7 +9,8 @@ The loop:
   queue for another look. A cell that the visit does not change is done.
 - Accept: as Next, but the cell is done in any case.
 - Reject drops a proposed cell, Defer moves the item to the end of the queue, Delete removes the cell.
-- A focus cell that the visit changes goes back into the queue only if the shape detectors flag it.
+- A focus cell that the visit changes goes back into the queue only if the shape detectors flag it. A pending
+  cell that the visit merges into another cell is closed (status 'merged').
 - Undo reverts the last action (also a Next or Accept without a change) and restores the loop as it was before
   it: the item is the current visit again, with the edit of that visit.
 - When the queue is empty, the detectors check the cells that changed after they were done. If they find
@@ -604,9 +605,24 @@ class Controller:
             neighbours = {int(i) for i in entry["delta"]} & set(visit.focus) - {visit.label_id}
             for finding in self._shape_findings(sorted(neighbours)):
                 reasons.setdefault(finding.label_id, []).append(f"neighbour_{finding.reason}")
+            self._close_merged(entry["delta"], visit.item)
         self._queue_cells(reasons)
         self._close("done" if accept or entry is None else "pending")
         return entry is not None
+
+    def _close_merged(self, delta: Dict, current: Item) -> None:
+        """Close the pending cell items whose label a commit removed, for example a fragment merged into its cell."""
+        lost = [int(label_id) for label_id, change in delta.items() if change < 0]
+        gone = [label_id for label_id in lost if not (self.labels == label_id).any()]
+        for item in self.items.values():
+            if item is current or item.kind != "cell" or item.status != "pending" or item.label_id not in gone:
+                continue
+            item.status, item.done_at = "merged", self.step
+            if item.item_id in self.queue:
+                self.queue.remove(item.item_id)
+            into = int(self.labels[tuple(item.anchor)])
+            target = f"merged into {self.name_of(into)}" if into else "removed"
+            self.messages.append(f"Label {self.name_of(item.label_id)} {target}: its item is closed.")
 
     def _shape_findings(self, label_ids: List[int]) -> list:
         if not label_ids:

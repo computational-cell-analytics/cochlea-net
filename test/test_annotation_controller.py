@@ -309,6 +309,32 @@ class TestController(unittest.TestCase):
         controller.next(edit)
         self.assertLess((self.labels == 5).sum(), before)
 
+    def test_merged_item_closes(self):
+        from flamingo_tools.annotation.issues import Item
+
+        # Cell 4 is split into an upper (4) and a lower half (8), and both halves have an item.
+        self.labels = self.gt.copy()
+        self.labels[(self.gt == 4) & (np.indices(self.gt.shape)[0] >= 30)] = 8
+        items = [Item(0, "cell", (25, 37, 20), 4, ["size"]), Item(1, "cell", (35, 37, 20), 8, ["size"]),
+                 Item(2, "cell", (30, 55, 20), 6, ["size"])]
+        # Label 8 is a fragment of the median cell size, so the slices cover it.
+        with mock.patch("flamingo_tools.annotation.controller.median_cell_size", return_value=3000.0):
+            controller = self.controller(items)
+            self.assertEqual(controller.view().label_id, 4)
+            self.assertIn(8, controller.visit.focus)
+            edit = controller.prefill()
+            edit[edit == 8] = 4
+            self.assertTrue(controller.accept(edit))
+        # The visit merged label 8 away, so its item is closed without a visit.
+        self.assertFalse((self.labels == 8).any())
+        self.assertEqual(controller.items[1].status, "merged")
+        self.assertEqual(controller.queue, [2])
+        self.assertTrue(any("merged into 4" in message for message in controller.messages))
+        # The undo of the visit opens the item again.
+        self.assertEqual(controller.undo_last(), "accept")
+        self.assertEqual(controller.items[1].status, "pending")
+        self.assertEqual(controller.queue, [0, 1, 2])
+
     def test_partition_proposal(self):
         from flamingo_tools.annotation.issues import Item
 
