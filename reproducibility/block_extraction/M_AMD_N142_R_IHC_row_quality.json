@@ -1,0 +1,56 @@
+[
+	{
+		"dataset_name": "M_AMD_N142_R",
+		"image_channel": [
+			"Vglut3",
+			"IHC_v11b"
+		],
+		"segmentation_channel": "IHC_v11b",
+		"cell_type": "ihc",
+		"component_list": [
+			1,
+			2,
+			3,
+			4
+		],
+		"roi_halo": [
+			128,
+			256,
+			256
+		],
+		"crop_centers": [
+			[
+				513,
+				1174,
+				714
+			],
+			[
+				417,
+				1127,
+				367
+			],
+			[
+				768,
+				1181,
+				98
+			],
+			[
+				839,
+				249,
+				933
+			],
+			[
+				1016,
+				1277,
+				607
+			]
+		],
+		"path_fraction": [
+			0.349,
+			0.415,
+			0.93,
+			0.036,
+			0.818
+		]
+	}
+]

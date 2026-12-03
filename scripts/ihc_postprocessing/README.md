@@ -366,6 +366,11 @@ python evaluate_planes.py -o ~/Documents/lightsheet-cochlea/ihc_postprocessing/c
 # and the crop candidates. The steps compute the missing ellipsoid tables (30-70 s per cochlea).
 python shape_analysis.py -o <output folder> -s reference
 python row_quality.py -o <output folder> --exclude <block-extraction JSONs of the MWfLS correction crops>
+# New IHC training crops of the PELCOfHC1/2 cochleae (section 12, about 3 min). The second run (2026-12-03) had
+# --cochleae M_AMD_N140_L M_AMD_N140_R M_AMD_N142_L M_AMD_N75_R. Each run overwrites candidates.tsv.
+python row_quality.py -o ~/Documents/lightsheet-cochlea/ihc_annotations/row_quality -s candidates extract \
+    --cochleae M_AMD_N142_R M_AMD_N75_L --segmentation IHC_v11b --n_crops 6 \
+    --crop_root ~/Documents/lightsheet-cochlea/ihc_annotations
 ```
 
 Do not run the shape analysis and the crop evaluation at the same time on a 32 GB machine.
@@ -456,3 +461,32 @@ The extract step writes `reproducibility/block_extraction/<cochlea>_IHC_row_qual
 and the segmentation crops from S3. `crops.tsv` lists the counts and the flagged label ids of each crop.
 `issues.tsv` is an `--issues` table for `flamingo_tools.correct_annotation`, with one row per flagged instance
 (reason `quality_<class>`, position = a voxel of the instance next to its anchor).
+
+Runs on the IHC_v11b rows of the PELCOfHC cochleae (min_size 5000), with `--n_crops 6` and the crops in
+`<crop_root>/<cochlea>`:
+- 2026-12-01: N142_R and N75_L, away from their IHC_v11 training crops (N142_R: 6, N75_L: 3).
+- 2026-12-03: N140_L, N140_R, N142_L and N75_R. These cochleae have no training crops.
+
+| cochlea | row instances | merged / fragment / shape | missed | crops | flagged per crop | path fraction |
+|---|---|---|---|---|---|---|
+| M_AMD_N142_R | 610 | 41 / 54 / 39 | 85 | 5 | 3-16 of 17-33 | 0.04-0.93 |
+| M_AMD_N75_L | 580 | 47 / 41 / 25 | 17 | 6 | 5-12 of 15-33 | 0.15-0.77 |
+| M_AMD_N140_L | 635 | 25 / 18 / 23 | 11 | 6 | 5-13 of 15-30 | 0.03-0.55 |
+| M_AMD_N140_R | 643 | 38 / 47 / 39 | 0 | 6 | 10-18 of 26-36 | 0.18-0.79 |
+| M_AMD_N142_L | 561 | 45 / 48 / 32 | 4 | 6 | 10-14 of 24-36 | 0.05-0.78 |
+| M_AMD_N75_R | 508 | 75 / 44 / 42 | 47 | 6 | 5-18 of 15-41 | 0.08-0.68 |
+
+Most flagged instances of N142_R and N75_L are in the first half of the path (N142_R 0-0.5, N75_L 0.17-0.5). The
+old training crops of N142_R cover most of this part, so only 5 crops fit. N140_L has the fewest flags: 5 of its 6
+crops have 5 flagged instances.
+
+`correct_annotation` check without the GUI (`prepare_correction`) on the 11 crops: the position check finds the
+crops on S3, and the base is the S3 IHC_v11b crop, voxel-identical to the extracted segmentation. With
+`-a <crop>_IHC-v11b.tif --edit_annotation --reference none`, the items are the same. Each of the 83 issue rows
+becomes an item. The crop detectors also flag 77 of them; 6 come from the issue table only. A crop has 4-21 items.
+The same check on the 24 crops of 2026-12-03: the position check finds each crop on S3, and the base is
+voxel-identical to the extracted segmentation. Each of the 264 issue rows becomes an item, 31 come from the issue
+table only, and a crop has 5-22 items.
+`--region` needs the S3 position: with it, the proposed cells come from the S3 IHC models (IHC_v11b, IHC_v11,
+IHC_v4b and their row correction); with `--reference none`, the positions have no candidate (since 2026-12-02, a
+missing cell without voxels; before, a typical IHC shape).
