@@ -9,7 +9,7 @@ cell with all its reasons, and one item per missing cell. The reasons:
   is the S3 segmentation, and 'annotation' if it is the local annotation.
 - extent_<tag>: the comparison object of the cell reaches past the cell ends.
 - row_<class>_<action>: `correct_ihc_row` does not classify the IHC as normal, or changes it.
-- short: the IHC is short along its local long axis.
+- short: the IHC is short along its local long axis. It does not make an item on its own.
 - gap: the IHC row has a gap of one or more cells. The item has no proposal.
 - table_<reason>: a row of an issue table, for example the known issues of a reference annotation.
 
@@ -18,6 +18,7 @@ no proposal. The typical IHC (`cell_outline`) only places the edit slices of an 
 
 All positions are in pixels in (z, y, x) order, in the coordinates of the crop.
 """
+from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -330,6 +331,7 @@ def ihc_findings(
     species: str = "mouse",
     short_factor: float = 0.85,
     gap_factor: float = 1.6,
+    max_occupied: float = 0.5,
 ) -> Tuple[List[Finding], Optional[RowContext]]:
     """The IHC row findings of a crop: row classes, short cells and row gaps.
 
@@ -338,8 +340,10 @@ def ihc_findings(
     - short: a complete row IHC whose length along the local axis is below the species 5th percentile, or
       below `short_factor` times the 75th percentile of the complete row IHCs of the crop. The second rule finds
       a row section of cut cells.
-    - gap: two neighbouring row IHCs are more than `gap_factor` times the median spacing apart. The missing
-      cells sit evenly in the gap. The finding has no proposal.
+    - gap: the free part of the gap between two neighbouring row IHCs is more than `gap_factor` times the median
+      spacing. A neighbour of the relative size n_rel fills max(1, round(n_rel)) positions, so a merged
+      neighbour does not make a gap. The missing cells sit evenly in the free part. A position whose typical IHC
+      outline is more than `max_occupied` labeled is no gap. The finding has no proposal.
 
     Returns:
         The findings and the row context, or no findings and None if the crop has fewer than 3 cells.
@@ -384,18 +388,28 @@ def ihc_findings(
     row_ids = sorted((f["index"], i) for i, f in features.items() if f["row"] and f["n_rel"] >= 0.4)
     if len(row_ids) >= 3:
         positions = np.array([index for index, _ in row_ids])
-        spacing = np.median(np.diff(positions))
+        gaps = np.diff(positions)
+        typical = np.array([features[a]["typical"] and features[b]["typical"]
+                            for (_, a), (_, b) in zip(row_ids[:-1], row_ids[1:])])
+        spacing = np.median(gaps[typical]) if typical.any() else np.median(gaps)
         row.spacing = float(spacing * voxel_size)
         offsets = {i: coords[i].mean(axis=0) - points[f["index"]] for i, f in features.items() if i in coords}
         for (start, id_a), (stop, id_b) in zip(row_ids[:-1], row_ids[1:]):
             gap = stop - start
-            if spacing <= 0 or gap <= gap_factor * spacing:
+            n_a, n_b = (max(1, int(round(features[i]["n_rel"]))) for i in (id_a, id_b))
+            # The gap without the extra positions of merged neighbours.
+            free = gap - (n_a + n_b - 2) / 2 * spacing
+            if spacing <= 0 or free <= gap_factor * spacing:
                 continue
-            n_missing = max(1, int(round(gap / spacing)) - 1)
+            n_missing = max(1, int(round(free / spacing)) - 1)
+            step = gap / ((n_a + n_b) / 2 + n_missing)
             offset = (offsets[id_a] + offsets[id_b]) / 2
             for k in range(1, n_missing + 1):
-                index = int(round(start + k * gap / (n_missing + 1)))
-                center = points[index] + offset
+                index = int(round(start + (n_a / 2 + k - 0.5) * step))
+                center = points[min(index, len(points) - 1)] + offset
+                outline = ihc_template(row, center, labels.shape, voxel_size)
+                if len(outline) and np.mean(labels[tuple(outline.T)] > 0) > max_occupied:
+                    continue
                 anchor = tuple(int(c) for c in np.clip(np.round(center), 0, np.array(labels.shape) - 1))
                 findings.append(Finding("missing", "gap", anchor, 0, None, 2,
                                         comment=f"gap of {gap * voxel_size:.0f} um between {id_a} and {id_b}"))
@@ -580,6 +594,13 @@ def detect(
     for finding in findings:
         if finding.kind == "missing" and finding.proposal is None:
             finding.proposal, finding.proposal_rank = missing_proposal(finding.anchor, labels, reference), 0
+    # A short cell without another reason is no item: 13 of 17 such items needed no change in the first round
+    # of the PELCOfHC crops.
+    cell_reasons = defaultdict(set)
+    for finding in findings:
+        if finding.kind == "cell":
+            cell_reasons[finding.label_id].add(finding.reason)
+    findings = [f for f in findings if not (f.kind == "cell" and cell_reasons[f.label_id] == {"short"})]
     if label_ids is not None:
         findings = [f for f in findings if f.kind == "cell" and f.label_id in set(label_ids)]
     # Missing cells closer than about half the cell spacing are one cell.

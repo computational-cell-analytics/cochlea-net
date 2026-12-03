@@ -62,7 +62,7 @@ Each item is a cell or a missing cell. The reasons of an item:
 | `missing_<tag>` | An object of the comparison has no counterpart in the base. Its voxels are proposed. The tag is `annotation` or `s3`. |
 | `extent_<tag>` | The comparison object of the cell reaches past the cell ends. These voxels are proposed. |
 | `row_<class>_<action>` | IHC: `correct_ihc_row` does not classify the cell as normal, or changes it. |
-| `short` | IHC: the cell is short along its long axis, compared with the standard IHC or with the other cells of the crop. |
+| `short` | IHC: the cell is short along its long axis, compared with the standard IHC or with the other cells of the crop. It makes no item on its own. |
 | `gap` | IHC: the row has a gap. The item has no proposal: paint the cell, or reject the item. |
 | `table_<reason>` | A row of the `--issues` table. |
 | `neighbour_<reason>` | A visit changed this focus cell, and the detector `<reason>` (`pieces`, `indent` or `size`) flags it now. |
@@ -70,6 +70,10 @@ Each item is a cell or a missing cell. The reasons of an item:
 | `region` | A cell of the region proposal (`--region`). The comment names its source. |
 | `region_border` | An end cell of a region. |
 | `manual` | You added the cell with "New cell at cursor". The proposal is the comparison object there, if any. |
+
+The gap rule counts round(n_rel) positions for a neighbour of the relative size n_rel, so a merged neighbour
+makes no gap. A position whose typical IHC is more than half labeled is no gap. A cell with only the reason
+`short` gets no item: in the first round of the PELCOfHC crops, 13 of 17 such items needed no change.
 
 The detectors do not find every defect. On the refined IHC annotations they found 13 of 25 known cut tips and 2 of
 4 missing cells, and they cannot find a cell that lacks a part of its volume at a nucleus with low signal. Give the
