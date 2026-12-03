@@ -130,6 +130,31 @@ class TestIssues(unittest.TestCase):
         self.assertGreater(np.ptp(outline[:, 0]), 20)
         self.assertGreater(np.ptp(cell_outline((30, 46, 20), labels, None, 1.0)[:, 0]), 5)
 
+    def test_row_proposals(self):
+        from flamingo_tools.annotation.issues import detect, row_proposals
+
+        # Cell 4 holds cell 5 (a merge), and cell 7 is split into an upper (7) and a lower half (20).
+        labels = np.where(self.gt == 5, 4, self.gt).astype("uint32")
+        labels[(self.gt == 7) & (np.indices(self.gt.shape)[0] >= 30)] = 20
+        corrected = self.gt.copy()
+        corrected[self.gt == 5] = 21
+        proposals = row_proposals(labels, corrected, [4, 7, 20, 3])
+        self.assertEqual(sorted(proposals), [4, 7, 20])
+        split = proposals[4]
+        self.assertEqual(split.shape[1], 5)
+        self.assertEqual(set(split[:, 3].tolist()), {4, -1})
+        self.assertEqual((split[:, 3] == -1).sum(), (self.gt == 5).sum())
+        merge = proposals[20]
+        self.assertEqual(set(merge[:, 3].tolist()), {7})
+        self.assertEqual(set(merge[:, 4].tolist()), {7, 20})
+
+        # detect gives the row items the partition of correct_ihc_row.
+        items, _ = detect(labels, 1.0, "ihc")
+        by_label = {item.label_id: item for item in items if item.kind == "cell"}
+        self.assertIn(4, by_label)
+        self.assertEqual(by_label[4].proposal.shape[1], 5)
+        self.assertTrue((by_label[4].proposal[:, 3] < 0).any())
+
     def test_redetect_subset(self):
         from flamingo_tools.annotation.issues import detect
 

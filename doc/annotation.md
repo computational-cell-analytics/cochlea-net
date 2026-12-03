@@ -61,7 +61,7 @@ Each item is a cell or a missing cell. The reasons of an item:
 | `size` | The cell is much smaller or larger than the median cell of the crop. |
 | `missing_<tag>` | An object of the comparison has no counterpart in the base. Its voxels are proposed. The tag is `annotation` or `s3`. |
 | `extent_<tag>` | The comparison object of the cell reaches past the cell ends. These voxels are proposed. |
-| `row_<class>_<action>` | IHC: `correct_ihc_row` does not classify the cell as normal, or changes it. |
+| `row_<class>_<action>` | IHC: `correct_ihc_row` does not classify the cell as normal, or changes it. If it splits, merges, repartitions or removes the cell, the proposal is its correction (see [the proposals](#the-proposals)). |
 | `short` | IHC: the cell is short along its long axis, compared with the standard IHC or with the other cells of the crop. It makes no item on its own. |
 | `gap` | IHC: the row has a gap. The item has no proposal: paint the cell, or reject the item. |
 | `table_<reason>` | A row of the `--issues` table. |
@@ -122,6 +122,19 @@ For any other cell part off the slices, go to its plane and use "Add slice".
 An item without voxels (a gap, a new cell without a comparison object) gets the region and the slices of a typical
 IHC of the row at its position, or of a sphere of the median cell size. The tool paints no template shape.
 
+### The proposals
+
+A proposal prefills the edit slices:
+- A voxel proposal adds voxels to the target: the comparison object of a missing cell, the closing of an indent,
+  or the extent of the comparison object.
+- A partition proposal sets the labels of a group of cells: the correction of `correct_ihc_row` for the target and
+  the cells that share a corrected cell with it. A new cell of the correction gets a new label. The cells of the
+  group are in the focus. Only the voxels that kept their label since the start take part, so an earlier visit
+  wins over the proposal.
+
+"Clear proposal" shows the current labels without the proposal, and the item stays open. "Reset" brings the
+proposal back. "Reject proposal" closes the item without a change.
+
 | Key | Action |
 |---|---|
 | `j` / `k` | Previous / next edit slice. |
@@ -132,8 +145,8 @@ IHC of the row at its position, or of a sphere of the median cell size. The tool
 | `g` | Preview the completed cell in the segmentation layer. |
 | `u` | Reset the edit. |
 
-The buttons also add or remove an edit slice at the current position, defer an item, reject a proposal, delete a
-cell, add a missing cell at the cursor, and undo the last visit.
+The buttons also add or remove an edit slice at the current position, defer an item, reject a proposal, clear the
+proposal of the visit, delete a cell, add a missing cell at the cursor, and undo the last visit.
 
 ## The loop
 

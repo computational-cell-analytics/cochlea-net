@@ -309,6 +309,34 @@ class TestController(unittest.TestCase):
         controller.next(edit)
         self.assertLess((self.labels == 5).sum(), before)
 
+    def test_partition_proposal(self):
+        from flamingo_tools.annotation.issues import Item
+
+        # Cell 4 holds cell 5. The proposal splits it again: part 4 keeps the label, part -1 is a new cell.
+        self.labels = np.where(self.gt == 5, 4, self.gt).astype("uint32")
+        group = np.isin(self.gt, [4, 5])
+        voxels = np.argwhere(group)
+        parts = np.where(self.gt[group] == 5, -1, 4)
+        proposal = np.column_stack([voxels, parts, np.full(len(voxels), 4)])
+        controller = self.controller([Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_split"], proposal=proposal)])
+        visit = controller.view()
+        edit = controller.prefill()
+        self.assertEqual(len(visit.part_ids), 1)
+        new_id = visit.part_ids[-1]
+        self.assertIn(new_id, visit.editable)
+        # The prefill is the same on a second call: the new cell keeps its label.
+        np.testing.assert_array_equal(controller.prefill(), edit)
+        # Clear proposal: the edit shows the current labels.
+        controller.clear_proposal()
+        self.assertFalse((controller.prefill() == new_id).any())
+        # A reset brings the proposal back; the new visit gives the new cell another label.
+        controller.reset()
+        edit = controller.prefill()
+        new_id = controller.visit.part_ids[-1]
+        self.assertTrue(controller.next(edit))
+        self.assertGreater(dice(self.labels == 4, self.gt == 4), 0.9)
+        self.assertGreater(dice(self.labels == new_id, self.gt == 5), 0.9)
+
     def test_fragment_slices(self):
         # A fragment on the upper end of cell 4 reaches 6 slices beyond it (z 10-19, cell 4 from z 16).
         self.labels[10:20, 35:40, 18:23] = 8
