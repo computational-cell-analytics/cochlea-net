@@ -1,8 +1,8 @@
 """Estimate the segmentation errors of an IHC row from its tables, without the image or the segmentation.
 
 `ihc_row_quality` compares each row instance with its neighbours along the row, and `find_crop_centers_quality`
-places crops at the parts of the row with the most errors, for example as candidates for new training crops.
-scripts/ihc_postprocessing/row_quality.py validates the measure on the annotated training crops.
+places crops at the parts of the row with a moderate number of flagged instances, for example as candidates for new
+training crops. scripts/ihc_postprocessing/row_quality.py validates the measure on the annotated training crops.
 """
 from typing import List, Optional, Sequence, Tuple
 
@@ -14,6 +14,10 @@ from flamingo_tools.analysis.training_data_utils import check_overlapping_crops
 from flamingo_tools.postprocessing.cochlea_mapping import arc_length
 from flamingo_tools.postprocessing.ihc_morphology import ELONGATION
 from flamingo_tools.postprocessing.label_components import linked_row_path
+
+ANCHORS = ["anchor_x", "anchor_y", "anchor_z"]
+# The classes of a suspected merge, split or unusual shape. `find_crop_centers_quality` selects crops by them.
+FLAGGED_CLASSES = ["merged", "fragment", "shape"]
 
 
 def _orientation(axes: np.ndarray) -> np.ndarray:
@@ -78,9 +82,10 @@ def ihc_row_quality(
         min_size: Minimal number of pixels of an extra instance.
 
     Returns:
-        One row per row instance and per extra instance, with 'label_id', 'n_pixels', 's' (position along
-        the path in micrometers), 'distance' (to the path in micrometers), 'n_rel' (relative size), 'n_cells',
-        'class' and 'missed' (the missed cells in the gap to the next row instance along the path).
+        One row per row instance and per extra instance, with 'label_id', 'n_pixels', 'anchor_x', 'anchor_y',
+        'anchor_z', 's' (position along the path in micrometers), 'distance' (to the path in micrometers), 'n_rel'
+        (relative size), 'n_cells', 'class' and 'missed' (the missed cells in the gap to the next row instance
+        along the path).
         With ellipsoids also 'a_rel', 'elongation' and 'axis_angle'.
         One row per window along the path, with 'start' and 'stop' (in micrometers along the path), 'x', 'y' and
         'z' (the path point at the center), 'length_fraction' (median of the row instances, if the table has
@@ -91,12 +96,11 @@ def ihc_row_quality(
         ValueError: If an instance of the row has no ellipsoid, or if no two neighbouring row instances are
             normal.
     """
-    columns = ["anchor_x", "anchor_y", "anchor_z"]
     in_row = table["component_labels"].isin(component_list).values
     path = linked_row_path(table, component_list)
     arc = arc_length(path)
-    distances, index = cKDTree(path).query(table[columns].values)
-    keep = ["label_id", "n_pixels"] + (["length_fraction"] if "length_fraction" in table else [])
+    distances, index = cKDTree(path).query(table[ANCHORS].values)
+    keep = ["label_id", "n_pixels"] + ANCHORS + (["length_fraction"] if "length_fraction" in table else [])
     objects = table[keep].assign(s=arc[index], distance=distances)
 
     row = objects[in_row].sort_values("s", kind="stable").reset_index(drop=True)
@@ -153,32 +157,84 @@ def ihc_row_quality(
     return objects, windows
 
 
+def _crop_counts(objects: pd.DataFrame, centers: np.ndarray, crop_size: Sequence[float]) -> pd.DataFrame:
+    """Count the instances of `ihc_row_quality` per class in a box of `crop_size` around each center."""
+    anchors = objects[ANCHORS].values
+    classes = objects["class"].values
+    in_row = classes != "extra"
+    missed = objects["missed"].fillna(0).values
+    half = np.asarray(crop_size) / 2
+    rows = []
+    for center in centers:
+        inside = (np.abs(anchors - center) < half).all(axis=1)
+        counts = {"n_row": int((inside & in_row).sum())}
+        for name in FLAGGED_CLASSES + ["off_row", "extra"]:
+            counts[name] = int((inside & (classes == name)).sum())
+        counts["missed"] = int(missed[inside & in_row].sum())
+        rows.append(counts)
+    counts = pd.DataFrame(rows)
+    counts["flagged"] = counts[FLAGGED_CLASSES].sum(axis=1)
+    counts["rate"] = counts["flagged"] / counts["n_row"].clip(lower=1)
+    return counts
+
+
 def find_crop_centers_quality(
-    windows: pd.DataFrame,
+    objects: pd.DataFrame,
     n_crops: int,
     crop_size: Tuple[float, float, float],
+    flag_range: Tuple[float, float] = (0.15, 0.5),
+    max_missed: int = 2,
+    min_row: int = 15,
     exclude: Sequence[Sequence[float]] = (),
-) -> Tuple[List[List[int]], List[int]]:
-    """Find crop centers at the windows of `ihc_row_quality` with the most errors.
+    bounds: Optional[Sequence[float]] = None,
+) -> pd.DataFrame:
+    """Find crops with a moderate number of suspected merges, splits or unusual shapes in the IHC row.
+
+    A candidate crop is centered on a row instance. It is eligible if the fraction of its row instances with the
+    class 'merged', 'fragment' or 'shape' is in `flag_range`, if it holds at least `min_row` row instances, and if
+    the gaps in it miss at most `max_missed` cells. So a crop of a correct part of the row, a crop of a part with
+    mostly wrong instances, and a crop at a large gap are not chosen. The crop with the most flagged instances
+    comes first, and a crop does not overlap a chosen crop or a crop of `exclude`.
 
     Args:
-        windows: The windows of `ihc_row_quality`.
+        objects: The instances of `ihc_row_quality`.
         n_crops: Maximal number of crops.
         crop_size: Size of the crops in micrometer, in (x, y, z) order.
-        exclude: Centers of existing crops in micrometer, in (x, y, z) order. A new crop does not overlap them.
+        flag_range: Range of the fraction of flagged row instances in a crop.
+        max_missed: Maximal number of missed cells in the gaps of a crop.
+        min_row: Minimal number of row instances in a crop.
+        exclude: Centers of existing crops in micrometer, in (x, y, z) order.
+        bounds: Size of the volume in micrometer, in (x, y, z) order. A crop must be inside the volume.
 
     Returns:
-        The crop centers in micrometer, in (x, y, z) order.
-        The number of errors in the window of each crop.
+        One row per crop, in the order of selection, with 'label_id' (the row instance at the center),
+        'center_x', 'center_y', 'center_z' (in micrometer, rounded), 's', 'path_fraction' (s relative to the
+        last row instance), the instance counts 'n_row', 'merged', 'fragment', 'shape', 'off_row' and 'extra',
+        'missed', 'flagged' (merged + fragment + shape) and 'rate' (flagged / n_row).
     """
-    centers, n_errors, taken = [], [], list(exclude)
-    for _, window in windows.sort_values("errors", ascending=False, kind="stable").iterrows():
-        if len(centers) == n_crops or window["errors"] == 0:
+    row = objects[objects["class"] != "extra"]
+    candidates = row[row["class"] != "off_row"].sort_values("s", kind="stable")
+    centers = np.round(candidates[ANCHORS].values).astype(int)
+    crops = pd.DataFrame({
+        "label_id": candidates["label_id"].values,
+        "center_x": centers[:, 0], "center_y": centers[:, 1], "center_z": centers[:, 2],
+        "s": candidates["s"].values,
+        "path_fraction": candidates["s"].values / row["s"].max(),
+    })
+    crops = pd.concat([crops, _crop_counts(objects, centers, crop_size)], axis=1)
+
+    eligible = crops["rate"].between(*flag_range) & (crops["n_row"] >= min_row) & (crops["missed"] <= max_missed)
+    if bounds is not None:
+        half = np.asarray(crop_size) / 2
+        eligible &= ((centers - half >= 0) & (centers + half <= np.asarray(bounds))).all(axis=1)
+
+    chosen, taken = [], [np.asarray(center, dtype=float) for center in exclude]
+    for index, crop in crops[eligible].sort_values("flagged", ascending=False, kind="stable").iterrows():
+        if len(chosen) == n_crops:
             break
-        center = [int(round(window[axis])) for axis in "xyz"]
+        center = crop[["center_x", "center_y", "center_z"]].values.astype(float)
         if any(check_overlapping_crops(center, other, crop_size) for other in taken):
             continue
-        centers.append(center)
+        chosen.append(index)
         taken.append(center)
-        n_errors.append(int(window["errors"]))
-    return centers, n_errors
+    return crops.loc[chosen].reset_index(drop=True)
