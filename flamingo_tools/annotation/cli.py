@@ -12,7 +12,9 @@ from .crop_reference import (
     CropInfo, cell_type_of, crop_candidates, ihc_sources, load_reference, read_reference, reference_cache_path,
 )
 from .ids import compact
-from .issues import Item, cell_voxels, collect_items, detect, missing_proposal, read_issue_table, table_findings
+from .issues import (
+    Item, cell_outline, cell_voxels, collect_items, detect, missing_proposal, read_issue_table, table_findings,
+)
 from .region import apply_region, propose_region, region_items, row_context, source_variants
 from .session import Session, array_sha1
 
@@ -226,16 +228,19 @@ def prepare_correction(
                             source_labels=table_ids.get("source_labels"))
 
     def propose(anchor):
-        return missing_proposal(anchor, labels, cell_voxels(labels), comparison_compact, row, settings.voxel_size)[0]
+        return missing_proposal(anchor, labels, comparison_compact)
+
+    def outline(anchor):
+        return cell_outline(anchor, labels, row, settings.voxel_size)
 
     def redetect(current, label_ids):
         return detect(current, settings.voxel_size, cell_type, comparison_compact, None, None, species,
                       label_ids=label_ids, reference_tag=tag)[0]
 
     if resume:
-        controller = Controller.resume(image, labels, session, settings, propose, redetect)
+        controller = Controller.resume(image, labels, session, settings, propose, redetect, outline)
     else:
-        controller = Controller.create(image, labels, items, session, settings, propose, redetect)
+        controller = Controller.create(image, labels, items, session, settings, propose, redetect, outline)
     return Correction(
         controller, crop_name, original,
         output_path=os.path.join(output_folder, f"{crop_name}_annotations.tif"),

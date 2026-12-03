@@ -242,6 +242,8 @@ class Controller:
         propose: Gives the proposal voxels of a new cell at a position, or None.
         redetect: Gives the items of the listed cells, for the check at the end of the loop.
         proposals: The proposal of each item id, also of the items whose proposal is closed (for undo).
+        outline: Gives the voxels of a typical cell at a position. They place the region and the slices of a visit
+            to an item without voxels; they are not painted. Without it, a sphere with a radius of 5 um is used.
     """
 
     def __init__(
@@ -254,11 +256,12 @@ class Controller:
         propose: Optional[Callable[[Tuple[int, int, int]], Optional[np.ndarray]]] = None,
         redetect: Optional[Callable[[np.ndarray, List[int]], List[Item]]] = None,
         proposals: Optional[Dict[int, np.ndarray]] = None,
+        outline: Optional[Callable[[Tuple[int, int, int]], np.ndarray]] = None,
     ):
         if settings.slice_axis not in SLICE_AXES:
             raise ValueError(f"Invalid slice axis {settings.slice_axis}. Choose one of {SLICE_AXES}.")
         self.image, self.labels, self.session, self.settings = image, labels, session, settings
-        self.propose, self.redetect = propose, redetect
+        self.propose, self.redetect, self.outline = propose, redetect, outline
         self.items: Dict[int, Item] = {item.item_id: item for item in items}
         self.proposals: Dict[int, np.ndarray] = dict(proposals or {})
         self.proposals.update({i: item.proposal for i, item in self.items.items() if item.proposal is not None})
@@ -280,18 +283,19 @@ class Controller:
         self._median_size: Optional[float] = None
 
     @classmethod
-    def create(cls, image, labels, items, session, settings, propose=None, redetect=None) -> "Controller":
-        controller = cls(image, labels, items, session, settings, propose, redetect)
+    def create(cls, image, labels, items, session, settings, propose=None, redetect=None,
+               outline=None) -> "Controller":
+        controller = cls(image, labels, items, session, settings, propose, redetect, outline=outline)
         controller._save(proposals=True)
         return controller
 
     @classmethod
-    def resume(cls, image, labels, session, settings, propose=None, redetect=None) -> "Controller":
+    def resume(cls, image, labels, session, settings, propose=None, redetect=None, outline=None) -> "Controller":
         """Continue a session. `labels` must be the input labels; the patches are replayed on them."""
         session.replay(labels)
         proposals = {int(key): value for key, value in session.load_arrays().items()}
         items = cls._items_of(session.state, proposals)
-        return cls(image, labels, items, session, settings, propose, redetect, proposals)
+        return cls(image, labels, items, session, settings, propose, redetect, proposals, outline)
 
     @staticmethod
     def _items_of(state: dict, proposals: Dict[int, np.ndarray]) -> List[Item]:
@@ -359,8 +363,12 @@ class Controller:
         if proposal is not None:
             mask[tuple(proposal.T)] = True
         if not mask.any():
-            radius = 5.0 / self.settings.voxel_size
-            voxels = template_cell(mask.shape, np.asarray(item.anchor, dtype=float), np.eye(3), (radius,) * 3)
+            anchor = tuple(int(a) for a in item.anchor)
+            if self.outline is not None:
+                voxels = self.outline(anchor)
+            else:
+                radius = 5.0 / self.settings.voxel_size
+                voxels = template_cell(mask.shape, np.asarray(anchor, dtype=float), np.eye(3), (radius,) * 3)
             mask[tuple(voxels.T)] = True
         s = self.settings
         gap = round(s.focus_gap / s.voxel_size)

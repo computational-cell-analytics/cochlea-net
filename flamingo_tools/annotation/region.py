@@ -10,8 +10,8 @@ The user names two cells A and B of the row. The stretch between them gets one c
   half a position interval of its position.
 - At each position, the eligible candidate of the newest model wins, and a tie goes to the better score: the
   shape error and the offset from the position, minus half the agreement with the other models. Without an
-  eligible candidate, the best candidate with `MIN_FALLBACK_SIZE` of the typical size wins, else the typical
-  IHC shape (`issues.ihc_template`).
+  eligible candidate, the best candidate with `MIN_FALLBACK_SIZE` of the typical size wins. A position without a
+  candidate becomes a missing cell without voxels.
 
 All positions along the row are path indices of the foot points (`foot_points`), in pixels.
 """
@@ -23,7 +23,7 @@ from scipy.spatial import cKDTree
 
 from .cleanup import clean_labels
 from .crop_reference import model_rank
-from .issues import RowContext, annotation_row_path, cell_voxels, ihc_template, inner_point
+from .issues import RowContext, annotation_row_path, cell_voxels, inner_point
 
 # The shape of a typical IHC relative to the typical IHC of the crop: size, length along the local axis and width
 # along the path (the limits of the class 'normal' of `correct_ihc_row`).
@@ -69,13 +69,15 @@ class Candidate:
 class RegionCell:
     """A proposed cell. `base_label` is the label of the base that the cell keeps, or None for a new label.
 
-    `foot` holds the position of each voxel along the row.
+    `foot` holds the position of each voxel along the row. A position without a candidate has no voxels; `anchor`
+    is its position in the crop.
     """
     slot: float
     voxels: np.ndarray = field(repr=False)
     foot: np.ndarray = field(repr=False)
     comment: str
     base_label: Optional[int] = None
+    anchor: Optional[Tuple[int, int, int]] = None
 
 
 @dataclass
@@ -270,8 +272,8 @@ def propose_region(
         chosen = _select(pool, slot, interval, rule)
         if chosen is None:
             center = row.points[int(round(slot))] + _end_offset(frame, id_coords, ends)
-            voxels = ihc_template(row, center, base.shape, voxel_size)
-            cells.append(RegionCell(slot, voxels, frame.foot_index(voxels), "typical IHC shape (no candidate)"))
+            anchor = tuple(int(c) for c in np.clip(np.round(center), 0, np.array(base.shape) - 1))
+            cells.append(RegionCell(slot, np.zeros((0, 3), dtype=int), np.zeros(0), "no candidate", anchor=anchor))
         else:
             comment = chosen.describe() + ("" if chosen.eligible else " (not typical)")
             cells.append(RegionCell(slot, chosen.voxels, frame.foot_index(chosen.voxels), comment,
@@ -350,7 +352,7 @@ def _select(pool: List[Candidate], slot: float, interval: float, rule: str) -> O
 
 
 def _end_offset(frame: _Frame, coords: Dict[int, np.ndarray], ends: Sequence[int]) -> np.ndarray:
-    """The mean offset of the end cell centers from the path, for the position of a typical IHC shape."""
+    """The mean offset of the end cell centers from the path, for the position of a missing cell."""
     offsets = []
     for end in ends:
         center = coords[end].mean(axis=0)
@@ -388,10 +390,13 @@ def apply_region(
     cleaned (`cleanup.clean_labels` with the smoothing `sigma` in pixels within `band` um, without splits).
 
     Returns:
-        The box, the new labels in the box, and the label of each proposed cell.
+        The box, the new labels in the box, and the label of each proposed cell (0 for a cell without voxels).
     """
     removed = np.argwhere(np.isin(labels, proposal.removed)) if proposal.removed else np.zeros((0, 3), dtype=int)
     voxels = np.concatenate([cell.voxels for cell in proposal.cells] + [removed])
+    if len(voxels) == 0:
+        box = tuple(slice(0, 0) for _ in labels.shape)
+        return box, labels[box].copy(), [(0, cell) for cell in proposal.cells]
     box = tuple(slice(int(lo), int(hi) + 1) for lo, hi in zip(voxels.min(axis=0), voxels.max(axis=0)))
     start = np.array([sl.start for sl in box])
     after = labels[box].copy()
@@ -411,21 +416,31 @@ def apply_region(
 
     result = []
     for index, cell in enumerate(proposal.cells):
+        if not len(cell.voxels):
+            result.append((0, cell))
+            continue
         label_id = cell.base_label if cell.base_label is not None else new_label()
         after[owner == index] = label_id
         result.append((label_id, cell))
-    after, _ = clean_labels(after, labels[box], [label_id for label_id, _ in result], voxel_size, sigma, band)
+    editable = [label_id for label_id, _ in result if label_id]
+    after, _ = clean_labels(after, labels[box], editable, voxel_size, sigma, band)
     return box, after, result
 
 
 def region_items(
     labels: np.ndarray, cells: List[Tuple[int, RegionCell]], end_labels: Sequence[int], first_id: int = 0,
 ):
-    """The items of a region proposal: one per proposed cell, and the end cells."""
+    """The items of a region proposal: one per proposed cell, and the end cells.
+
+    A cell without voxels is a missing cell at its anchor.
+    """
     from .issues import Item
 
     items = []
     for label_id, cell in cells:
+        if label_id == 0:
+            items.append(Item(0, "missing", cell.anchor, 0, ["region"], order=cell.slot, comment=cell.comment))
+            continue
         voxels = np.argwhere(labels == label_id)
         if len(voxels) == 0:
             continue

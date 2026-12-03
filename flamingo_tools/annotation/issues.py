@@ -10,8 +10,11 @@ cell with all its reasons, and one item per missing cell. The reasons:
 - extent_<tag>: the comparison object of the cell reaches past the cell ends.
 - row_<class>_<action>: `correct_ihc_row` does not classify the IHC as normal, or changes it.
 - short: the IHC is short along its local long axis.
-- gap: the IHC row has a gap of one or more cells.
+- gap: the IHC row has a gap of one or more cells. The item has no proposal.
 - table_<reason>: a row of an issue table, for example the known issues of a reference annotation.
+
+The tool paints no template shape: a missing cell gets the comparison object at its position as the proposal, or
+no proposal. The typical IHC (`cell_outline`) only places the edit slices of an empty visit.
 
 All positions are in pixels in (z, y, x) order, in the coordinates of the crop.
 """
@@ -304,6 +307,22 @@ def ihc_template(row: RowContext, center: np.ndarray, shape: Sequence[int], voxe
     return template_cell(shape, center, np.stack([axis, tangent, np.cross(axis, tangent)]), (a, b, c))
 
 
+def cell_outline(
+    anchor: Sequence[int], labels: np.ndarray, row: Optional[RowContext], voxel_size: float,
+) -> np.ndarray:
+    """The voxels of a typical cell at a position: the typical IHC of the row, else a sphere of the median size.
+
+    The outline places the region and the edit slices of a visit to an empty item. It is never painted.
+    """
+    center = np.asarray(anchor, dtype=float)
+    if row is not None:
+        voxels = ihc_template(row, center, labels.shape, voxel_size)
+        if len(voxels):
+            return voxels
+    radius = (3 * (median_cell_size(labels) or MIN_CELL_SIZE) / (4 * np.pi)) ** (1 / 3)
+    return template_cell(labels.shape, center, np.eye(3), (radius,) * 3)
+
+
 def ihc_findings(
     labels: np.ndarray,
     coords: Dict[int, np.ndarray],
@@ -320,7 +339,7 @@ def ihc_findings(
       below `short_factor` times the 75th percentile of the complete row IHCs of the crop. The second rule finds
       a row section of cut cells.
     - gap: two neighbouring row IHCs are more than `gap_factor` times the median spacing apart. The missing
-      cells sit evenly in the gap, and the proposal is a typical IHC.
+      cells sit evenly in the gap. The finding has no proposal.
 
     Returns:
         The findings and the row context, or no findings and None if the crop has fewer than 3 cells.
@@ -377,10 +396,8 @@ def ihc_findings(
             for k in range(1, n_missing + 1):
                 index = int(round(start + k * gap / (n_missing + 1)))
                 center = points[index] + offset
-                proposal = ihc_template(row, center, labels.shape, voxel_size)
-                proposal = proposal[labels[tuple(proposal.T)] == 0] if len(proposal) else proposal
                 anchor = tuple(int(c) for c in np.clip(np.round(center), 0, np.array(labels.shape) - 1))
-                findings.append(Finding("missing", "gap", anchor, 0, proposal, 1,
+                findings.append(Finding("missing", "gap", anchor, 0, None, 2,
                                         comment=f"gap of {gap * voxel_size:.0f} um between {id_a} and {id_b}"))
     return findings, row
 
@@ -562,8 +579,7 @@ def detect(
 
     for finding in findings:
         if finding.kind == "missing" and finding.proposal is None:
-            finding.proposal, finding.proposal_rank = missing_proposal(
-                finding.anchor, labels, coords, reference, row, voxel_size)
+            finding.proposal, finding.proposal_rank = missing_proposal(finding.anchor, labels, reference), 0
     if label_ids is not None:
         findings = [f for f in findings if f.kind == "cell" and f.label_id in set(label_ids)]
     # Missing cells closer than about half the cell spacing are one cell.
@@ -572,18 +588,11 @@ def detect(
 
 
 def missing_proposal(
-    anchor: Tuple[int, int, int], labels: np.ndarray, coords: Dict[int, np.ndarray],
-    reference: Optional[np.ndarray], row: Optional[RowContext], voxel_size: float,
-) -> Tuple[Optional[np.ndarray], int]:
-    """The proposal of a missing cell at a position: the S3 object there, a typical IHC, or a sphere."""
-    if reference is not None and reference[anchor] > 0:
-        voxels = np.argwhere(reference == reference[anchor])
-        return voxels[labels[tuple(voxels.T)] == 0], 0
-    center = np.asarray(anchor, dtype=float)
-    if row is not None:
-        voxels = ihc_template(row, center, labels.shape, voxel_size)
-    else:
-        sizes = [len(v) for v in coords.values() if len(v) >= MIN_CELL_SIZE] or [MIN_CELL_SIZE]
-        radius = (3 * np.median(sizes) / (4 * np.pi)) ** (1 / 3)
-        voxels = template_cell(labels.shape, center, np.eye(3), (radius,) * 3)
-    return (voxels[labels[tuple(voxels.T)] == 0] if len(voxels) else None), 1
+    anchor: Tuple[int, int, int], labels: np.ndarray, reference: Optional[np.ndarray],
+) -> Optional[np.ndarray]:
+    """The proposal of a missing cell at a position: the free voxels of the comparison object there, or None."""
+    if reference is None or reference[tuple(anchor)] == 0:
+        return None
+    voxels = np.argwhere(reference == reference[tuple(anchor)])
+    voxels = voxels[labels[tuple(voxels.T)] == 0]
+    return voxels if len(voxels) else None

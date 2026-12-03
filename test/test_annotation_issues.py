@@ -60,7 +60,8 @@ class TestIssues(unittest.TestCase):
         self.assertEqual(len(missing), 1)
         self.assertEqual(missing[0].reasons, ["gap"])
         self.assertLess(abs(missing[0].anchor[1] - 46), 4)
-        self.assertGreater(len(missing[0].proposal), 0)
+        # No template shape: without a comparison, the gap has no proposal.
+        self.assertIsNone(missing[0].proposal)
         self.assertIn("short", self.reasons(items)[7])
         # The items are ordered along the row.
         orders = [item.order for item in items]
@@ -84,8 +85,8 @@ class TestIssues(unittest.TestCase):
         missing = [item for item in items if item.kind == "missing"]
         self.assertEqual(missing[0].reasons, ["table_missing"])
         self.assertEqual(missing[0].comment, "b")
-        # Without an IHC row, the proposal of a missing cell is a sphere of the median cell size.
-        self.assertGreater(len(missing[0].proposal), 0)
+        # Without a comparison object at its position, a missing cell has no proposal.
+        self.assertIsNone(missing[0].proposal)
 
         table.loc[0, "label_id"] = "5"
         with self.assertRaises(ValueError):
