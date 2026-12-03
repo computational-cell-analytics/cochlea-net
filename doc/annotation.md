@@ -201,6 +201,15 @@ The preview (`g`) shows the cleaned result. `scripts/annotation/clean_annotation
 finished annotation, for the cells that differ from the base. `scripts/annotation/replay_session.py` computes a
 finished session again with the current fill and cleanup, from your stored slice edits.
 
+At the export, the tool cleans the cells that the session changed in the whole crop
+(`dataset_cleanup.clean_changed_labels`). The cleanup is a commit with the action `export_cleanup`:
+- a stray piece with less than 1000 voxels (`--split_size`) goes to the touching cell with the most contacts, or to
+  the background; a piece at the crop border with 100 voxels or more stays;
+- a new label with less than 1000 voxels goes to the background, unless it is at the crop border with 100 voxels or
+  more;
+- a background island that a changed cell encloses goes to the cell; an island of 100 voxels or less between cells
+  takes the nearest cells.
+
 ## The region mode
 
 `--region A B` segments the stretch of the IHC row between the cells A and B again. A and B are ids of the

@@ -15,6 +15,7 @@ The loop:
   it: the item is the current visit again, with the edit of that visit.
 - When the queue is empty, the detectors check the cells that changed after they were done. If they find
   nothing, the loop is finished.
+- The export cleans the cells that the session changed (`dataset_cleanup.clean_changed_labels`).
 
 The labels have compact ids (`ids.compact`) and are changed in place. The session stores every commit.
 """
@@ -25,6 +26,7 @@ import numpy as np
 from scipy import ndimage
 
 from .cleanup import clean_labels, clean_slice
+from .dataset_cleanup import clean_changed_labels
 from .fill import fill_sparse, select_slices, visit_region
 from .issues import Item, inner_point, median_cell_size, shape_findings, template_cell
 from .session import Session
@@ -754,5 +756,29 @@ class Controller:
         return bool(new_items)
 
     def export(self, original: np.ndarray, output_path: str, table_path: str, keep: bool = True) -> None:
-        """Write the corrected annotation with the original ids, see `Session.export`."""
+        """Clean the changed cells and write the corrected annotation with the original ids, see `Session.export`.
+
+        The cleanup (`clean_changed_labels`) covers the labels of the session patches. It is a commit with the action
+        'export_cleanup', so the change table lists it.
+        """
+        changed = sorted({int(label_id) for entry in self.session.state["patches"] for label_id in entry["delta"]})
+        if changed:
+            new_ids = [label_id for label_id in changed if label_id >= len(original)]
+            cleaned, records = clean_changed_labels(self.labels, changed, new_ids, min_size=self.settings.split_size)
+            difference = np.argwhere(cleaned != self.labels)
+            if len(difference):
+                roi = tuple(slice(lo, hi + 1) for lo, hi in zip(difference.min(axis=0), difference.max(axis=0)))
+                meta = {"item": -1, "action": "export_cleanup", "label_id": 0,
+                        "reasons": ",".join(sorted({record["kind"] for record in records}))}
+                self.session.commit(tuple(sl.start for sl in roi), self.labels[roi], cleaned[roi], meta)
+                self.labels[roi] = cleaned[roi]
+                self.messages.append(f"The export cleanup changed {len(difference)} voxels: "
+                                     + ", ".join(f"{n} {kind}" for kind, n in _count_kinds(records).items()) + ".")
         self.session.export(self.labels, original, output_path, table_path, keep)
+
+
+def _count_kinds(records: List[dict]) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for record in records:
+        counts[record["kind"]] = counts.get(record["kind"], 0) + 1
+    return counts

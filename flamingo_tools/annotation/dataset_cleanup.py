@@ -2,7 +2,8 @@
 
 `remove_particles`, `fill_enclosed_background` and `fill_plane_holes` reassign small pieces and fill holes in the
 whole volume. `remap_high_ids` gives label ids above a limit new ids. They are for the finalization of a training
-data set, not for the correction loop (`cleanup` cleans the changes of one visit).
+data set, not for the correction loop (`cleanup` cleans the changes of one visit). `clean_changed_labels` does the
+same for the labels that a correction changed, at the export of the correction tool.
 """
 from typing import Dict, List, Sequence, Tuple
 
@@ -159,6 +160,113 @@ def fill_enclosed_background(labels: np.ndarray, max_island: int = 100) -> Tuple
         records.append({"n_voxels": n_voxels, "center": _center(island, padded),
                         "label_ids": [int(i) for i in enclosing], "filled": bool(filled)})
     return out, records
+
+
+def clean_changed_labels(
+    labels: np.ndarray,
+    label_ids: Sequence[int],
+    new_ids: Sequence[int] = (),
+    min_size: int = 1000,
+    min_border_size: int = 100,
+    max_island: int = 100,
+) -> Tuple[np.ndarray, List[dict]]:
+    """Clean the labels that a correction changed, for the export of the correction tool.
+
+    The cleanup after each fill works near the change and keeps the pieces at the border of the visit region. This
+    cleanup looks at the whole crop, but only at the listed labels:
+    - A face-connected piece of a listed label besides its largest piece, with less than `min_size` voxels, goes to
+      the touching label with the most face contacts, or to the background. A piece at the volume border with
+      `min_border_size` voxels or more stays, because the cell can continue outside the crop.
+    - A new label of the correction (`new_ids`) with less than `min_size` voxels is debris of an edit and goes to
+      the background. A new label at the volume border with `min_border_size` voxels or more stays.
+    - A background island (no face path to the volume border) next to a listed label: an island that one label
+      encloses goes to that label; an island between several labels with at most `max_island` voxels takes the
+      nearest labels.
+
+    Args:
+        labels: The annotation.
+        label_ids: The labels that the correction changed.
+        new_ids: The labels that the correction added.
+        min_size: The minimal size in voxels of a second piece and of a new label.
+        min_border_size: The minimal size in voxels of a piece or a new label at the volume border.
+        max_island: The maximal size in voxels of a filled island between several labels.
+
+    Returns:
+        The cleaned annotation.
+        One record per change: kind ('piece', 'label' or 'island'), label_id (the enclosing labels of an island),
+        target (0 is the background, -1 the nearest labels), n_voxels and center.
+    """
+    out = labels.copy()
+    structure = ndimage.generate_binary_structure(labels.ndim, 1)
+    listed = np.intersect1d(np.unique(out), np.asarray(label_ids, dtype=out.dtype))
+    listed = listed[listed > 0]
+    records = []
+    boxes = _label_boxes(out, listed)
+
+    for label_id in [i for i in listed if i in set(np.asarray(new_ids, dtype=out.dtype).tolist())]:
+        box = boxes[label_id]
+        mask = out[box] == label_id
+        size, at_border = int(mask.sum()), _at_border(box, out.shape)
+        if size < min_size and not (at_border and size >= min_border_size):
+            records.append({"kind": "label", "label_id": int(label_id), "target": 0, "n_voxels": size,
+                            "center": _center(mask, box)})
+            out[box][mask] = 0
+
+    for label_id in listed:
+        box = _padded_box(boxes[label_id], out.shape)
+        region = out[box]
+        pieces, n_pieces = ndimage.label(region == label_id, structure)
+        if n_pieces < 2:
+            continue
+        sizes = np.bincount(pieces.ravel())
+        sizes[0] = 0
+        largest = int(np.argmax(sizes))
+        for piece_id in np.flatnonzero((sizes > 0) & (sizes < min_size)):
+            if piece_id == largest:
+                continue
+            piece = pieces == piece_id
+            local = ndimage.find_objects(piece.astype("uint8"))[0]
+            piece_box = tuple(slice(p.start + sl.start, p.start + sl.stop) for p, sl in zip(box, local))
+            if _at_border(piece_box, out.shape) and sizes[piece_id] >= min_border_size:
+                continue
+            target = _contact_label(region, piece, set(np.unique(region).tolist()) - {int(label_id)}, structure)
+            records.append({"kind": "piece", "label_id": int(label_id), "target": int(target),
+                            "n_voxels": int(sizes[piece_id]), "center": _center(piece, box)})
+            region[piece] = target
+
+    background = out == 0
+    islands, _ = ndimage.label(ndimage.binary_fill_holes(~background, structure) & background, structure)
+    for island_id, box in enumerate(ndimage.find_objects(islands), start=1):
+        if box is None:
+            continue
+        padded = _padded_box(box, out.shape)
+        region = out[padded]
+        island = islands[padded] == island_id
+        shell = ndimage.binary_dilation(island, structure) & ~island
+        enclosing = np.unique(region[shell])
+        enclosing = enclosing[enclosing > 0]
+        if not np.isin(enclosing, listed).any():
+            continue
+        n_voxels = int(island.sum())
+        if len(enclosing) == 1:
+            region[island], target = enclosing[0], int(enclosing[0])
+        elif n_voxels <= max_island:
+            indices = ndimage.distance_transform_edt(region == 0, return_distances=False, return_indices=True)
+            region[island], target = region[tuple(indices)][island], -1
+        else:
+            continue
+        records.append({"kind": "island", "label_id": [int(i) for i in enclosing], "target": target,
+                        "n_voxels": n_voxels, "center": _center(island, padded)})
+    return out, records
+
+
+def _label_boxes(labels: np.ndarray, label_ids: Sequence[int]) -> Dict[int, Tuple[slice, ...]]:
+    """The bounding boxes of a few labels, also for large label ids."""
+    boxes = {}
+    for label_id in label_ids:
+        voxels = np.argwhere(labels == label_id)
+        boxes[label_id] = tuple(slice(int(lo), int(hi) + 1) for lo, hi in zip(voxels.min(axis=0), voxels.max(axis=0)))
+    return boxes
 
 
 def fill_plane_holes(labels: np.ndarray, max_area: int = 20) -> Tuple[np.ndarray, List[dict]]:
