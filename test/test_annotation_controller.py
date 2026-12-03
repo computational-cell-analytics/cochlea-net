@@ -363,6 +363,36 @@ class TestController(unittest.TestCase):
         self.assertGreater(dice(self.labels == 4, self.gt == 4), 0.9)
         self.assertGreater(dice(self.labels == new_id, self.gt == 5), 0.9)
 
+    def test_outline_and_export_cleanup(self):
+        import pandas as pd
+        from flamingo_tools.annotation.issues import Item
+
+        outline = mock.Mock(return_value=np.argwhere(self.gt == 4))
+        labels = self.labels
+        labels[labels == 4] = 0
+        controller = self.controller([Item(0, "missing", (30, 37, 20), 0, ["gap"])])
+        controller.outline = outline
+        visit = controller.view()
+        outline.assert_called_once_with((30, 37, 20))
+        # The outline places the region and the slices, but the edit has no voxel of the new cell.
+        z_range = np.argwhere(self.gt == 4)[:, 0]
+        self.assertLessEqual(min(visit.slices), z_range.min() + 2)
+        self.assertGreaterEqual(max(visit.slices), z_range.max() - 2)
+        self.assertFalse((controller.prefill() == visit.label_id).any())
+
+        # The user paints the cell and a stray voxel of cell 3; the export removes the stray voxel.
+        edit = self.gt_edit(controller)
+        edit[edit == 4] = visit.label_id
+        self.assertTrue(controller.accept(edit))
+        self.labels[2, 2, 2] = visit.label_id
+        original = np.arange(8, dtype="uint64")
+        output = os.path.join(self.tmp.name, "out.tif")
+        table = os.path.join(self.tmp.name, "changes.tsv")
+        controller.export(original, output, table)
+        self.assertEqual(self.labels[2, 2, 2], 0)
+        changes = pd.read_csv(table, sep="\t")
+        self.assertEqual(changes["action"].tolist()[-1], "export_cleanup")
+
     def test_fragment_slices(self):
         # A fragment on the upper end of cell 4 reaches 6 slices beyond it (z 10-19, cell 4 from z 16).
         self.labels[10:20, 35:40, 18:23] = 8

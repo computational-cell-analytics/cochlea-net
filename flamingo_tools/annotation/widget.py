@@ -391,8 +391,10 @@ def run_correction(
                 QMessageBox.critical(self, "Export failed", f"{error}\nThe session is kept; start the tool again.")
                 return
             viewer.text_overlay.text = "All items are done."
+            notes = "\n".join(controller.messages)
+            controller.messages.clear()
             self.message_text.setText(f"All items are done. The segmentation is in {output_path}, "
-                                      f"the changes in {table_path}.")
+                                      f"the changes in {table_path}.\n{notes}".strip())
 
     widget = CorrectionWidget()
     edit_layer.events.paint.connect(widget.on_paint)

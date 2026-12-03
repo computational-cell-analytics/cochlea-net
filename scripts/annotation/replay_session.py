@@ -5,7 +5,8 @@ can replay it. The replay starts from the base of the session (the cached S3 seg
 - a region patch: the stored cells of the region proposal, cleaned with `cleanup.clean_labels` as in
   `region.apply_region`. The proposal itself is not computed again, because the visits after it edited its cells;
 - a visit: `controller.fill_visit` with the stored edit, slices and focus;
-- a deletion: the label is removed.
+- a deletion: the label is removed;
+- the export cleanup: `dataset_cleanup.clean_changed_labels` on the labels of the patches before it.
 The painted slices of the user stay as they were; only the voxels between them and the cleanup can change.
 
 Usage:
@@ -23,6 +24,7 @@ import tifffile
 
 from flamingo_tools.annotation.cleanup import clean_labels
 from flamingo_tools.annotation.controller import Settings, fill_visit
+from flamingo_tools.annotation.dataset_cleanup import clean_changed_labels
 from flamingo_tools.annotation.ids import compact, restore
 from flamingo_tools.annotation.session import Session, array_sha1
 
@@ -49,7 +51,12 @@ def replay(base: np.ndarray, session: Session):
         next_label[0] += 1
         return next_label[0] - 1
 
-    for entry in state["patches"]:
+    for index, entry in enumerate(state["patches"]):
+        if entry["action"] == "export_cleanup":
+            changed = sorted({int(i) for earlier in state["patches"][:index] for i in earlier["delta"]})
+            new_ids = [i for i in changed if i >= len(original)]
+            labels = clean_changed_labels(labels, changed, new_ids, min_size=settings.split_size)[0]
+            continue
         roi = tuple(slice(s, s + n) for s, n in zip(entry["start"], entry["shape"]))
         before = labels[roi].copy()
         with np.load(os.path.join(session.folder, "patches", f"{entry['patch']:05d}.npz")) as data:
