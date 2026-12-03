@@ -69,7 +69,8 @@ class Visit:
 
     The slices are positions along the array axis `axis`, in crop coordinates. `focus` holds the target label and
     the labels near it and the unlocked labels, `new_ids` the labels that the visit added. Only these labels can
-    change.
+    change. `proposal` holds the open proposal in the coordinates of the region; `part_ids` maps the new cells of a
+    partition proposal (-k) to their labels.
     """
     item: Item
     label_id: int
@@ -79,6 +80,7 @@ class Visit:
     focus: List[int] = field(default_factory=list)
     new_ids: List[int] = field(default_factory=list)
     proposal: Optional[np.ndarray] = field(default=None, repr=False)
+    part_ids: Dict[int, int] = field(default_factory=dict)
 
     @property
     def editable(self) -> List[int]:
@@ -360,8 +362,11 @@ class Controller:
         label_id = self._resolve_label(item)
         mask = self.labels == label_id
         proposal = self._open_proposal(item, label_id)
+        group = []
         if proposal is not None:
-            mask[tuple(proposal.T)] = True
+            mask[tuple(proposal[:, :3].T)] = True
+            if proposal.shape[1] == 5:
+                group = sorted({int(i) for i in np.unique(proposal[:, 3:]) if i > 0})
         if not mask.any():
             anchor = tuple(int(a) for a in item.anchor)
             if self.outline is not None:
@@ -378,6 +383,8 @@ class Controller:
         if fragments:
             axis, roi, local_slices = visit_geometry(self.labels, mask, s, np.isin(self.labels, fragments))
             focus = focus_ids(self.labels[roi], mask[roi], label_id, s.min_contact, gap)
+        # The cells of a partition proposal change together.
+        focus = sorted(set(focus) | set(group))
         slices = (local_slices + roi[axis].start).tolist()
         self.visit = Visit(item, label_id, roi, axis, slices, focus, proposal=self._local_proposal(proposal, roi))
         return self.visit
@@ -396,17 +403,27 @@ class Controller:
         return [i for i, size in zip(label_ids, sizes) if size < self.settings.fragment_size * median]
 
     def _open_proposal(self, item: Item, label_id: int) -> Optional[np.ndarray]:
-        """The proposal voxels of an item that are free or of its label, or None."""
+        """The open part of the proposal of an item, or None.
+
+        Voxel proposals (n x 3): the voxels that are free or of the item label. Partition proposals (n x 5): the
+        rows whose voxel still has the label of the detection, so an earlier visit wins over the proposal.
+        """
         if item.proposal is None or not len(item.proposal):
             return None
-        return item.proposal[np.isin(self.labels[tuple(item.proposal.T)], (0, label_id))]
+        current = self.labels[tuple(item.proposal[:, :3].T)]
+        if item.proposal.shape[1] == 5:
+            proposal = item.proposal[current == item.proposal[:, 4]]
+        else:
+            proposal = item.proposal[np.isin(current, (0, label_id))]
+        return proposal if len(proposal) else None
 
     @staticmethod
     def _local_proposal(proposal: Optional[np.ndarray], roi) -> Optional[np.ndarray]:
         if proposal is None:
             return None
-        local = proposal - np.array([sl.start for sl in roi])
-        inside = np.all((local >= 0) & (local < [sl.stop - sl.start for sl in roi]), axis=1)
+        local = proposal.copy()
+        local[:, :3] -= np.array([sl.start for sl in roi])
+        inside = np.all((local[:, :3] >= 0) & (local[:, :3] < [sl.stop - sl.start for sl in roi]), axis=1)
         return local[inside]
 
     def unlock(self, label_id: int) -> bool:
@@ -447,7 +464,9 @@ class Controller:
     def prefill(self) -> np.ndarray:
         """The edit of the current visit: the focus labels on the sparse slices, with the proposal; zero elsewhere.
 
-        After an undo, it is the stored edit of the reopened visit (once).
+        A voxel proposal adds its free voxels to the target. A partition proposal sets the label of each of its
+        voxels; its new cells get new labels once per visit. After an undo, the edit is the stored edit of the
+        reopened visit (once).
         """
         visit = self.view()
         if self.restored_edit is not None:
@@ -459,10 +478,25 @@ class Controller:
         on_slices = np.moveaxis(current, visit.axis, 0)[local]
         np.moveaxis(edit, visit.axis, 0)[local] = np.where(np.isin(on_slices, visit.focus), on_slices, 0)
         if visit.proposal is not None and len(visit.proposal):
-            on_slices = visit.proposal[np.isin(visit.proposal[:, visit.axis], local)]
-            free = edit[tuple(on_slices.T)] == 0
-            edit[tuple(on_slices[free].T)] = visit.label_id
+            rows = visit.proposal[np.isin(visit.proposal[:, visit.axis], local)]
+            voxels = tuple(rows[:, :3].T)
+            if rows.shape[1] == 5:
+                parts = rows[:, 3]
+                for part in np.unique(parts[parts < 0]).tolist():
+                    if part not in visit.part_ids:
+                        visit.part_ids[part] = self.new_label()
+                edit[voxels] = [visit.part_ids[p] if p < 0 else p for p in parts.tolist()]
+            else:
+                free = edit[voxels] == 0
+                edit[tuple(rows[free, :3].T)] = visit.label_id
         return edit
+
+    def clear_proposal(self) -> Visit:
+        """Drop the proposal from the current visit. The item stays open, and a reset brings the proposal back."""
+        visit = self.view()
+        visit.proposal = None
+        self.restored_edit = None
+        return visit
 
     def locked(self) -> np.ndarray:
         """The voxels of the locked cells in the region of the current visit."""

@@ -119,7 +119,7 @@ def run_correction(
                 ("New label [m]", self.new_label), ("Defer", self.defer),
                 ("Reject proposal", self.reject), ("Delete cell", self.delete_cell),
                 ("New cell at cursor", self.new_cell), ("Unlock cell at cursor [o]", self.unlock),
-                ("Undo last visit", self.undo),
+                ("Clear proposal", self.clear_proposal), ("Undo last visit", self.undo),
             ]
             for index, (text, callback) in enumerate(actions):
                 button = QPushButton(text)
@@ -197,6 +197,9 @@ def run_correction(
             focus = (f"{display_id(visit.label_id)} (target) | editable: {', '.join(others) or 'none'} | "
                      "other cells are locked (o: unlock)")
             details = f"{text}\n{focus}\nvisits {item.visits}, anchor {list(item.anchor)}"
+            if visit.proposal is not None and len(visit.proposal):
+                kind = "row correction (Clear proposal: without it)" if visit.proposal.shape[1] == 5 else "voxels"
+                details += f"\nproposal: {kind}"
             self.item_text.setText(details + (f"\n{item.comment}" if item.comment else ""))
 
         def on_dims(self, event=None) -> None:
@@ -274,6 +277,12 @@ def run_correction(
 
         def reset(self) -> None:
             self.run(controller.reset, "The edit is reset.")
+
+        def clear_proposal(self) -> None:
+            if controller.visit is None:
+                return
+            self.run(controller.clear_proposal, "The edit shows the current labels without the proposal. Reset [u] "
+                     "brings the proposal back.")
 
         def jump(self, step: int) -> None:
             visit = controller.visit
