@@ -63,13 +63,13 @@ Each item is a cell or a missing cell. The reasons of an item:
 | `extent_<tag>` | The comparison object of the cell reaches past the cell ends. These voxels are proposed. |
 | `row_<class>_<action>` | IHC: `correct_ihc_row` does not classify the cell as normal, or changes it. |
 | `short` | IHC: the cell is short along its long axis, compared with the standard IHC or with the other cells of the crop. |
-| `gap` | IHC: the row has a gap. A typical IHC is proposed in the gap. |
+| `gap` | IHC: the row has a gap. The item has no proposal: paint the cell, or reject the item. |
 | `table_<reason>` | A row of the `--issues` table. |
 | `neighbour_<reason>` | A visit changed this focus cell, and the detector `<reason>` (`pieces`, `indent` or `size`) flags it now. |
 | `split` | A separate piece of a cell became a new label after a visit (see the cleanup). |
 | `region` | A cell of the region proposal (`--region`). The comment names its source. |
 | `region_border` | An end cell of a region. |
-| `manual` | You added the cell with "New cell at cursor". |
+| `manual` | You added the cell with "New cell at cursor". The proposal is the comparison object there, if any. |
 
 The detectors do not find every defect. On the refined IHC annotations they found 13 of 25 known cut tips and 2 of
 4 missing cells, and they cannot find a cell that lacks a part of its volume at a nucleus with low signal. Give the
@@ -114,6 +114,9 @@ the next visit of the cell has new caps further out.
 The slices also cover the fragments in the focus: the cells smaller than half the median cell size
 (`--fragment_size`). So a fragment that reaches past the end of the target can be removed or merged on the slices.
 For any other cell part off the slices, go to its plane and use "Add slice".
+
+An item without voxels (a gap, a new cell without a comparison object) gets the region and the slices of a typical
+IHC of the row at its position, or of a sphere of the median cell size. The tool paints no template shape.
 
 | Key | Action |
 |---|---|
@@ -204,6 +207,7 @@ flamingo_tools.correct_annotation -i <crop>.tif -a <crop>_annotations.tif --edit
 4. At each position, the eligible candidate of the newest model wins (`IHC_v11b` > `IHC_v11` row-corrected >
    `IHC_v11` > ... > unions > annotation). A tie goes to the candidate with the typical shape, the smallest
    offset and the largest overlap with the other models. Without an eligible candidate, the best candidate with
-   0.4 of the typical size wins, else a typical IHC shape.
+   0.4 of the typical size wins. A position without a candidate is a missing cell without voxels (comment
+   "no candidate").
 5. The cells of the base in the stretch are replaced, and the borders between the new cells are cleaned (steps
    3-5 of the cleanup). The items are the proposed cells (reason `region`) and A and B (`region_border`). The detectors do not run; an `--issues` table still adds its rows.

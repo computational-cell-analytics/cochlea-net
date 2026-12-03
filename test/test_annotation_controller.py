@@ -421,12 +421,12 @@ class TestPrepareCorrection(unittest.TestCase):
         self.assertGreater(dice(controller.labels == items[1].label_id, self.annotation == 5), 0.9)
         self.assertEqual(controller.session.state["patches"][0]["action"], "region")
         self.assertEqual(controller.next_label, items[1].label_id + 1)
-        # A resumed region session has the row context, so a new cell gets a typical IHC (28 px along z), not a
-        # sphere of the median cell size.
+        # A resumed region session has the row context, so the outline of a new cell is a typical IHC (28 px along
+        # z), not a sphere of the median cell size. A new cell gets no template proposal.
         resumed = self.prepare(annotation_path=path, edit_annotation=True, regions=[(4, 6)]).controller
         self.assertEqual(len(resumed.items), 3)
-        proposal = resumed.propose((30, 50, 35))
-        self.assertGreater(np.ptp(proposal[:, 0]), 20)
+        self.assertIsNone(resumed.propose((30, 50, 35)))
+        self.assertGreater(np.ptp(resumed.outline((30, 50, 35))[:, 0]), 20)
 
     def test_resume_restart(self):
         controller = self.prepare(annotation_path=self.annotation_path).controller
