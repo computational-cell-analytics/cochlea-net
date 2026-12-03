@@ -62,7 +62,8 @@ class TestIssues(unittest.TestCase):
         self.assertLess(abs(missing[0].anchor[1] - 46), 4)
         # No template shape: without a comparison, the gap has no proposal.
         self.assertIsNone(missing[0].proposal)
-        self.assertIn("short", self.reasons(items)[7])
+        # The short cell 7 has no other reason, so it is no item.
+        self.assertNotIn(7, self.reasons(items))
         # The items are ordered along the row.
         orders = [item.order for item in items]
         self.assertEqual(orders, sorted(orders))
@@ -108,6 +109,26 @@ class TestIssues(unittest.TestCase):
         table.loc[0, ["z", "y", "x"]] = [30, 37, 20]
         found = table_findings(table, base, cell_voxels(base))
         self.assertEqual([(f.kind, f.label_id) for f in found], [("cell", 4)])
+
+    def test_gap_of_merged_neighbour(self):
+        from flamingo_tools.annotation.issues import cell_outline, cell_voxels, ihc_findings
+
+        # The cells 4, 5 and 6 are one label: its center is 2 spacings from cell 3, but it fills 3 positions.
+        labels = np.where(np.isin(self.gt, [5, 6]), 4, self.gt).astype("uint32")
+        for max_occupied in (0.5, 1.0):
+            findings, row = ihc_findings(labels, cell_voxels(labels), 1.0, max_occupied=max_occupied)
+            self.assertNotIn("gap", [f.reason for f in findings])
+        # A real gap of two cells has two missing cells.
+        labels = np.where(np.isin(self.gt, [5, 6]), 0, self.gt).astype("uint32")
+        findings, row = ihc_findings(labels, cell_voxels(labels), 1.0)
+        gaps = sorted(f.anchor[1] for f in findings if f.reason == "gap")
+        self.assertEqual(len(gaps), 2)
+        self.assertLess(abs(gaps[0] - 46), 4)
+        self.assertLess(abs(gaps[1] - 55), 4)
+        # The outline of a missing cell is a typical IHC of the row, about 28 px long along z.
+        outline = cell_outline((30, 46, 20), labels, row, 1.0)
+        self.assertGreater(np.ptp(outline[:, 0]), 20)
+        self.assertGreater(np.ptp(cell_outline((30, 46, 20), labels, None, 1.0)[:, 0]), 5)
 
     def test_redetect_subset(self):
         from flamingo_tools.annotation.issues import detect
