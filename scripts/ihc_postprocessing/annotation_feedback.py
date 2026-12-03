@@ -231,19 +231,6 @@ def row_frame(base: np.ndarray):
     return path, ihc_row_reference([base], path, VOXEL_SIZE)
 
 
-def corrected_crop(crop: Crop, out: str) -> np.ndarray:
-    """The row correction of the S3 crop (compact ids), cached in <out>/cache."""
-    path = os.path.join(out, "cache", f"{crop.name}_corrected.tif")
-    if os.path.exists(path):
-        return tifffile.imread(path)
-    base, _ = compact(read_labels(crop.base_path))
-    row_path, reference = row_frame(base)
-    corrected = correct_ihc_row(base, row_path, reference, VOXEL_SIZE)[0].astype("uint32")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tifffile.imwrite(path, corrected, compression="zlib")
-    return corrected
-
-
 def f1_row(name: str, prediction: np.ndarray, truth: np.ndarray, truth_border: set) -> dict:
     matched = match(prediction, truth)
     tp = int((matched.iou >= 0.5).sum())
@@ -260,7 +247,7 @@ def step_correction(crops: List[Crop], out: str) -> None:
     for crop in crops:
         annotation = read_labels(crop.path("_annotations.tif"))
         base, base_ids = compact(read_labels(crop.base_path))
-        corrected = corrected_crop(crop, out).astype("int64")
+        corrected = correct_ihc_row(base, *row_frame(base), VOXEL_SIZE)[0].astype("int64")
         truth_border = border_ids(annotation)
         for name, segmentation in (("s3", base.astype("int64")), ("corrected", corrected)):
             rows.append({"crop": crop.name, **f1_row(name, segmentation, annotation, truth_border)})
@@ -487,6 +474,13 @@ def step_artifacts(crops: List[Crop], out: str, suffix: str) -> None:
 
 # The step log.
 
+def session_base(folder: str, state: dict) -> np.ndarray:
+    """The base labels of a session: the S3 crop that the correction tool cached in the session folder."""
+    if not state["base"].startswith("s3:"):
+        raise ValueError(f"The base of the session {folder} is not an S3 segmentation.")
+    return read_labels(os.path.join(folder, f"{state['crop']}_{state['base'][3:]}.tif"))
+
+
 def reason_key(reason: str) -> str:
     return reason if reason.startswith(("row_", "table_")) else reason.split("_")[0]
 
@@ -528,8 +522,8 @@ def step_log(crops: List[Crop], root: str, out: str) -> None:
 
         gap_items = [item for item in items.values() if "gap" in item["reasons"]]
         if gap_items:
-            cached = glob.glob(os.path.join(folder, f"{crop.name}_IHC*.tif"))
-            base = read_labels(cached[0] if cached else crop.base_path)
+            # The gap comments name compact ids of the session base.
+            base = session_base(folder, state)
             _, original = compact(base)
             objects = pd.read_csv(os.path.join(root, "row_quality", f"{crop.cochlea}_objects.tsv"), sep="\t")
             objects = objects.set_index("label_id")

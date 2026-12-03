@@ -63,7 +63,7 @@ Each item is a cell or a missing cell. The reasons of an item:
 | `extent_<tag>` | The comparison object of the cell reaches past the cell ends. These voxels are proposed. |
 | `row_<class>_<action>` | IHC: `correct_ihc_row` does not classify the cell as normal, or changes it. If it splits, merges, repartitions or removes the cell, the proposal is its correction (see [the proposals](#the-proposals)). |
 | `short` | IHC: the cell is short along its long axis, compared with the standard IHC or with the other cells of the crop. It makes no item on its own. |
-| `gap` | IHC: the row has a gap. The item has no proposal: paint the cell, or reject the item. |
+| `gap` | IHC: the row has a gap. The proposal is the comparison object at the position, if there is one. Else paint the cell, or reject the item. |
 | `table_<reason>` | A row of the `--issues` table. |
 | `neighbour_<reason>` | A visit changed this focus cell, and the detector `<reason>` (`pieces`, `indent` or `size`) flags it now. |
 | `split` | A separate piece of a cell became a new label after a visit (see the cleanup). |

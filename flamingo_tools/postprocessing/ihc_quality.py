@@ -172,7 +172,7 @@ def _crop_counts(objects: pd.DataFrame, centers: np.ndarray, crop_size: Sequence
             counts[name] = int((inside & (classes == name)).sum())
         counts["missed"] = int(missed[inside & in_row].sum())
         rows.append(counts)
-    counts = pd.DataFrame(rows)
+    counts = pd.DataFrame(rows, columns=["n_row"] + FLAGGED_CLASSES + ["off_row", "extra", "missed"], dtype=int)
     counts["flagged"] = counts[FLAGGED_CLASSES].sum(axis=1)
     counts["rate"] = counts["flagged"] / counts["n_row"].clip(lower=1)
     return counts
@@ -215,11 +215,12 @@ def find_crop_centers_quality(
     row = objects[objects["class"] != "extra"]
     candidates = row[row["class"] != "off_row"].sort_values("s", kind="stable")
     centers = np.round(candidates[ANCHORS].values).astype(int)
+    length = row["s"].max() if len(row) else 0.0
     crops = pd.DataFrame({
         "label_id": candidates["label_id"].values,
         "center_x": centers[:, 0], "center_y": centers[:, 1], "center_z": centers[:, 2],
         "s": candidates["s"].values,
-        "path_fraction": candidates["s"].values / row["s"].max(),
+        "path_fraction": candidates["s"].values / length if length > 0 else np.zeros(len(candidates)),
     })
     crops = pd.concat([crops, _crop_counts(objects, centers, crop_size)], axis=1)
 

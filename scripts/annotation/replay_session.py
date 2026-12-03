@@ -74,7 +74,8 @@ def replay(base: np.ndarray, session: Session):
                 piece = after == split_id
                 stored_ids, counts = np.unique(arrays["after"][piece], return_counts=True)
                 stored_id = int(stored_ids[np.argmax(counts)])
-                if stored_id not in (0, label_id) and not (after == stored_id).any():
+                free = not (after == stored_id).any() and not (labels == stored_id).any()
+                if stored_id not in (0, label_id) and free:
                     after[piece] = split_id = stored_id
                 print(f"Patch {entry['patch']}: a separate piece of {original_id(label_id, original)} became "
                       f"{original_id(split_id, original)}.")

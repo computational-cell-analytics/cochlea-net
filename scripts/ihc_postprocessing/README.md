@@ -368,9 +368,9 @@ python shape_analysis.py -o <output folder> -s reference
 python row_quality.py -o <output folder> --exclude <block-extraction JSONs of the MWfLS correction crops>
 # New IHC training crops of the PELCOfHC1/2 cochleae (section 12, about 3 min). The second run (2026-12-03) had
 # --cochleae M_AMD_N140_L M_AMD_N140_R M_AMD_N142_L M_AMD_N75_R. Each run overwrites candidates.tsv.
-python row_quality.py -o ~/Documents/lightsheet-cochlea/ihc_annotations/row_quality -s candidates extract \
+python row_quality.py -o <crop root>/row_quality -s candidates extract \
     --cochleae M_AMD_N142_R M_AMD_N75_L --segmentation IHC_v11b --n_crops 6 \
-    --crop_root ~/Documents/lightsheet-cochlea/ihc_annotations
+    --crop_root <crop root>
 # Feedback of the corrected crops (section 13, about 1 h; the step borders takes most of it).
 python annotation_feedback.py --root <crop root>
 python annotation_feedback.py --root <crop root> -s artifacts --suffix _annotations_clean
@@ -458,13 +458,15 @@ instance and has the size of the training crops (`--halo 128 256 256`, 97 x 195 
 
 The crops with the most flagged instances come first. The first version took the 100 um windows with the most
 errors. On the IHC_v11b row of M_AMD_N142_R, the top windows were two row gaps (22 and 41 missed cells), not
-merges or splits. So the window rule is replaced. The MWfLS `candidates.tsv` of the run of 2026-12-01 in
-`~/Documents/lightsheet-cochlea/ihc_quality/row_quality_2026-12-01` still comes from the window rule.
+merges or splits. So the window rule is replaced. The MWfLS `candidates.tsv` of the validation run of
+2026-12-01 still comes from the window rule.
 
 The extract step writes `reproducibility/block_extraction/<cochlea>_IHC_row_quality.json` and extracts the image
 and the segmentation crops from S3. `crops.tsv` lists the counts and the flagged label ids of each crop.
 `issues.tsv` is an `--issues` table for `flamingo_tools.correct_annotation`, with one row per flagged instance
-(reason `quality_<class>`, position = a voxel of the instance next to its anchor).
+(reason `quality_<class>`, position = a voxel of the instance next to its anchor). If the block-extraction
+file of a cochlea holds other crops, the step stops before it writes anything, because annotation sessions
+can use the crop and issue tables; `--overwrite` replaces them.
 
 Runs on the IHC_v11b rows of the PELCOfHC cochleae (min_size 5000), with `--n_crops 6` and the crops in
 `<crop_root>/<cochlea>`:
