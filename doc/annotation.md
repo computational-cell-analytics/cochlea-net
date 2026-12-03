@@ -155,6 +155,7 @@ proposal of the visit, delete a cell, add a missing cell at the cursor, and undo
 - Accept marks the cell as done at once.
 - A focus cell that the visit changes comes back into the queue only if the detectors `pieces`, `indent` or
   `size` flag it.
+- A pending cell that the visit merges into another cell is closed without a visit (status `merged`).
 - When the queue is empty, the detectors check the cells that changed after they were done. When they find
   nothing more, the tool writes the output.
 - "Undo last visit" goes back one action: Next, Accept (also without a change), Reject, Defer, Delete or a new
