@@ -11,7 +11,8 @@ cell with all its reasons, and one item per missing cell. The reasons:
 - row_<class>_<action>: `correct_ihc_row` does not classify the IHC as normal, or changes it. If it changes the
   IHC, the proposal is the corrected partition of the IHC and its neighbours (`row_proposals`).
 - short: the IHC is short along its local long axis. It does not make an item on its own.
-- gap: the IHC row has a gap of one or more cells. The item has no proposal.
+- gap: the IHC row has a gap of one or more cells. Its proposal is the comparison object at the position, if
+  there is one, as for every missing cell.
 - table_<reason>: a row of an issue table, for example the known issues of a reference annotation.
 
 The tool paints no template shape: a missing cell gets the comparison object at its position as the proposal, or

@@ -100,6 +100,13 @@ class TestIhcRowQuality(unittest.TestCase):
         self.assertEqual((crops["merged"].sum(), crops["fragment"].sum()), (1, 1))
         self.assertEqual(crops.loc[crops["fragment"] == 1, "missed"].item(), 3)
 
+        # Without a candidate instance, there is no crop. A row of one instance has the path fraction 0.
+        for classes in (["extra", "off_row"], ["normal", "extra"]):
+            few = objects.iloc[:2].assign(**{"class": classes})
+            crops = find_crop_centers_quality(few, **{**options, "flag_range": (0.0, 1.0), "min_row": 1})
+            self.assertIn("rate", crops)
+            self.assertEqual(crops["path_fraction"].tolist(), [] if classes[0] == "extra" else [0.0])
+
 
 if __name__ == "__main__":
     unittest.main()

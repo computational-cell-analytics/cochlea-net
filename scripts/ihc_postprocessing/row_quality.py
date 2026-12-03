@@ -18,7 +18,8 @@ Steps:
 - extract: the crops of candidates.tsv. It writes the block-extraction file
   reproducibility/block_extraction/<cochlea>_IHC_row_quality.json, and to --crop_root/<cochlea>: the image and
   segmentation crops, crops.tsv (the counts and the flagged label ids of each crop) and issues.tsv (the flagged
-  instances of each crop, an --issues table for flamingo_tools.correct_annotation).
+  instances of each crop, an --issues table for flamingo_tools.correct_annotation). If the block-extraction file
+  of a cochlea holds other crops, the step stops before it writes anything; --overwrite replaces them.
 
 The test data of scripts/validation/IHCs/run_evaluation.py are not used: their cochleae are excluded.
 """
@@ -92,7 +93,7 @@ def processing_components(cochlea, segmentation):
     """The IHC row components of a segmentation, from the processing file of the cochlea."""
     with open(os.path.join(PROCESSING, f"{cochlea}_IHC.json")) as f:
         entries = json.load(f)
-    for entry in entries:
+    for entry in entries if isinstance(entries, list) else [entries]:
         if entry["segmentation_channel"] == segmentation:
             return entry["component_list"]
     raise ValueError(f"The processing file of {cochlea} has no entry for {segmentation}.")
@@ -241,18 +242,40 @@ def _issue_rows(crop_name, objects, segmentation, start):
     return rows
 
 
-def extract_crops(out_dir, crop_root, halo, stain):
+def block_extraction_path(cochlea):
+    return os.path.join(BLOCK_EXTRACTION, f"{cochlea}_IHC_row_quality.json")
+
+
+def check_existing_crops(groups, overwrite):
+    """Stop if the block-extraction file of a cochlea holds other crops, unless `overwrite` is set.
+
+    The crop tables of these crops can belong to annotation sessions, so a new run must not replace them silently.
+    """
+    for (cochlea, _), crops in groups:
+        path = block_extraction_path(cochlea)
+        if overwrite or not os.path.exists(path):
+            continue
+        with open(path) as f:
+            existing = [center for entry in json.load(f) for center in entry["crop_centers"]]
+        if existing != crops[["center_x", "center_y", "center_z"]].values.tolist():
+            raise ValueError(f"{path} holds other crops than candidates.tsv. Pass --overwrite to replace them and "
+                             f"the crop and issue tables in <crop_root>/{cochlea}.")
+
+
+def extract_crops(out_dir, crop_root, halo, stain, overwrite=False):
     """Extract the crops of candidates.tsv from S3, with their crop table and issue table."""
     candidates = pd.read_csv(os.path.join(out_dir, "candidates.tsv"), sep="\t")
     crop_size = np.array(halo) * 2 * VOXEL_SIZE
-    for (cochlea, segmentation), crops in candidates.groupby(["cochlea", "segmentation"], sort=False):
+    groups = list(candidates.groupby(["cochlea", "segmentation"], sort=False))
+    check_existing_crops(groups, overwrite)
+    for (cochlea, segmentation), crops in groups:
         centers = crops[["center_x", "center_y", "center_z"]].values.tolist()
         entry = {
             "dataset_name": cochlea, "image_channel": [stain, segmentation], "segmentation_channel": segmentation,
             "cell_type": "ihc", "component_list": processing_components(cochlea, segmentation), "roi_halo": halo,
             "crop_centers": centers, "path_fraction": crops["path_fraction"].round(3).tolist(),
         }
-        json_path = os.path.join(BLOCK_EXTRACTION, f"{cochlea}_IHC_row_quality.json")
+        json_path = block_extraction_path(cochlea)
         with open(json_path, "w") as f:
             json.dump([entry], f, indent="\t", separators=(",", ": "))
         folder = os.path.join(crop_root, cochlea)
@@ -303,6 +326,8 @@ def main():
                         help="Block-extraction JSON files of existing crops. The candidates do not overlap them. "
                         "Default: the IHC training crops in reproducibility/training_crops.")
     parser.add_argument("--crop_root", help="The extract step writes the crops of a cochlea to <crop_root>/<cochlea>.")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="The extract step replaces the existing crops of a cochlea with other crops.")
     args = parser.parse_args()
     if "extract" in args.steps and args.crop_root is None:
         parser.error("The extract step needs --crop_root.")
@@ -322,7 +347,7 @@ def main():
         export_candidates(args.output, candidate_rows, args.n_crops, crop_size, read_crop_centers(args.exclude),
                           args.stain, options)
     if "extract" in args.steps:
-        extract_crops(args.output, args.crop_root, args.halo, args.stain)
+        extract_crops(args.output, args.crop_root, args.halo, args.stain, args.overwrite)
 
 
 if __name__ == "__main__":
