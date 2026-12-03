@@ -362,8 +362,8 @@ python evaluate_crops.py -o ~/Documents/lightsheet-cochlea/ihc_postprocessing/co
 # Test planes (about 10 min with the cache).
 python evaluate_planes.py -o ~/Documents/lightsheet-cochlea/ihc_postprocessing/count_analysis_2026-11 \
     --cache ~/Documents/lightsheet-cochlea/ihc_postprocessing/cache
-# Row quality from the tables (section 12, about 15 min): gt_objects.tsv of the reference step, then the ellipsoid
-# tables (30-70 s per cochlea), the validation and the crop candidates.
+# Row quality from the tables (section 12, about 15 min): gt_objects.tsv of the reference step, then the validation
+# and the crop candidates. The steps compute the missing ellipsoid tables (30-70 s per cochlea).
 python shape_analysis.py -o <output folder> -s reference
 python row_quality.py -o <output folder> --exclude <block-extraction JSONs of the MWfLS correction crops>
 ```
@@ -380,7 +380,7 @@ The run of 2026-11-16 reproduces `tips/grid.tsv`, `tips/gt_cells.tsv`, `tips/gt_
 | `shape_analysis.py` | `gt_objects.tsv`, `tips/{grid,gt_cells,gt_references,partition}.tsv`, `standard_ihc.tsv`, `summary.tsv` | `standard_ihc.tsv`, `summary.tsv` |
 | `evaluate_crops.py` | `evaluation_crops.tsv`, `evaluation_crops_summary.tsv`, cached S3 crops | both |
 | `evaluate_planes.py` | `evaluation_planes.tsv`, `planes_IHC_v11/*+correct.tif` | `evaluation_planes.tsv` |
-| `row_quality.py` | `ellipsoid/*.tsv`, `validation_{crops,objects}.tsv`, `<cochlea>_windows.tsv`, `candidates.tsv` | `validation_crops.tsv` as `row_quality_crops.tsv` |
+| `row_quality.py` | `ellipsoid/*.tsv`, `validation_{crops,objects}.tsv`, `<cochlea>_{objects,windows}.tsv`, `candidates.tsv`; extract: the crops, `crops.tsv` and `issues.tsv` in `<crop_root>/<cochlea>` | `validation_crops.tsv` as `row_quality_crops.tsv` |
 
 Inputs:
 - the refined training crops (section 3);
@@ -390,14 +390,15 @@ Inputs:
   rows in `reproducibility/training_crops` (S3 row path and tonotopy of the shape analysis);
 - `reproducibility/model_accuracy/IHC_3D.json` (check of the published test rows);
 - the block-extraction JSONs of the 12 MWfLS correction crops (`--exclude` of `row_quality.py`: the row quality
-  candidates do not overlap them).
+  candidates do not overlap them). The default of `--exclude` is the IHC training crops in
+  `reproducibility/training_crops`.
 
 ## 12. Row quality from the tables
 
 `ihc_row_quality` (`flamingo_tools/postprocessing/ihc_quality.py`) estimates the errors of an IHC row from the
 segmentation table and the ellipsoid table, without the image. It was point 3 of the IHC task list (2026-10-29),
 and the record of that run is at tag `ihc-segmentation-mwfls-record`. `row_quality.py` validates it on the
-training crops and finds crop candidates with `find_crop_centers_quality`.
+training crops, and it finds and extracts new training crops with `find_crop_centers_quality`.
 
 Method:
 - The row instances are ordered along the row path (`linked_row_path`). Each instance is compared with the median
@@ -437,7 +438,21 @@ Limits:
   shape classes need the ellipsoid table.
 - 'merged' holds real merges and large single cells, so its precision is the lowest of the size classes.
 
-Candidates on the six MWfLS cochleae (IHC_v11, `candidates.tsv`, 3 per cochlea, away from the 12 correction
-crops): merges are the largest error class in 10 of the 18 candidate windows. The top window, at the base of
-M_AMD_000137_R (length fraction 0.03), has 51 errors, 39 of them merges. The candidates are not checked in napari
-yet.
+### New training crops
+
+`find_crop_centers_quality` selects crops with a moderate number of suspected errors. A crop is centered on a row
+instance and has the size of the training crops (`--halo 128 256 256`, 97 x 195 x 195 um). It is a candidate if:
+- 15-50% of its row instances are 'merged', 'fragment' or 'shape' (`--flag_range`);
+- it holds at least 15 row instances (`--min_row`);
+- its gaps miss at most 2 cells (`--max_missed`);
+- it is inside the volume and does not overlap a crop of `--exclude`.
+
+The crops with the most flagged instances come first. The first version took the 100 um windows with the most
+errors. On the IHC_v11b row of M_AMD_N142_R, the top windows were two row gaps (22 and 41 missed cells), not
+merges or splits. So the window rule is replaced. The MWfLS `candidates.tsv` of the run of 2026-12-01 in
+`~/Documents/lightsheet-cochlea/ihc_quality/row_quality_2026-12-01` still comes from the window rule.
+
+The extract step writes `reproducibility/block_extraction/<cochlea>_IHC_row_quality.json` and extracts the image
+and the segmentation crops from S3. `crops.tsv` lists the counts and the flagged label ids of each crop.
+`issues.tsv` is an `--issues` table for `flamingo_tools.correct_annotation`, with one row per flagged instance
+(reason `quality_<class>`, position = a voxel of the instance next to its anchor).

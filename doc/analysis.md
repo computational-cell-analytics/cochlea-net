@@ -118,8 +118,13 @@ row path (`linked_row_path`):
 - with the ellipsoid table, a short, round or tilted instance gets the class 'shape'.
 
 The function returns one row per instance with its class, and one row per window along the path with the error
-counts. `find_crop_centers_quality` puts crops at the windows with the most errors, for example as candidates for
-new training crops. Cells that are missing at the ends of the row are not found.
+counts. Cells that are missing at the ends of the row are not found.
+
+`find_crop_centers_quality` finds crops for new training data. A crop is centered on a row instance. It is a
+candidate if 15-50% of its row instances are merged, fragment or shape instances, if it holds at least 15 row
+instances, and if its gaps miss at most 2 cells. So the crops show a moderate number of suspected errors: not a
+correct part of the row, not a part with mostly wrong instances, and not a large gap. The crops with the most
+flagged instances come first, and they do not overlap each other or the existing crops.
 
 The ellipsoid table comes from the feature set 'ellipsoid' of the object measures (30-70 s per cochlea from S3):
 ```python
@@ -136,10 +141,11 @@ compute_object_measures(seg_path, seg_path, table_path, "ellipsoids.tsv", image_
 objects, windows = ihc_row_quality(read_table(table_path, s3=True), components,
                                    pd.read_csv("ellipsoids.tsv", sep="\t"))
 # The crop size is in micrometer, in (x, y, z) order.
-centers, n_errors = find_crop_centers_quality(windows, n_crops=3, crop_size=(97.28, 194.56, 194.56))
+crops = find_crop_centers_quality(objects, n_crops=6, crop_size=(97.28, 194.56, 194.56))
 ```
-`scripts/ihc_postprocessing/row_quality.py` validates the measure on the annotated training crops (section 12 of
-its [README](../scripts/ihc_postprocessing/README.md)).
+`scripts/ihc_postprocessing/row_quality.py` validates the measure on the annotated training crops, and it extracts
+the crops of `find_crop_centers_quality` with an issue table for `flamingo_tools.correct_annotation` (section 12
+of its [README](../scripts/ihc_postprocessing/README.md)).
 
 ## Tonotopic mapping
 
