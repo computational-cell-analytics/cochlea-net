@@ -327,3 +327,70 @@ and k = round(gap / spacing) - 1.
 Round 5 (2026-11-18) tested two completions of cut cell tips on simulated cuts: the extension by the matched object
 of a model segmentation (4 um cuts: recall 0.81, excess 0.04), and a shape extrapolation from the neighbour cells
 (recall 0.81, excess 0.38). The tool does not extend tips from a segmentation for now, so the code was removed.
+
+## First round of the PELCOfHC row-quality crops (2026-12-02)
+
+Martin corrected 11 crops of M_AMD_N142_R (5) and M_AMD_N75_L (6) with an S3 base (IHC_v11b) and the
+`issues.tsv` of `row_quality.py -s extract`. The step `log` of
+[`scripts/ihc_postprocessing/annotation_feedback.py`](../ihc_postprocessing/annotation_feedback.py) reads the
+session logs; section 13 of [its README](../ihc_postprocessing/README.md) has the other results.
+
+| | count |
+|---|---|
+| items | 173 |
+| accept / next / delete | 169 / 2 / 3 |
+| accept or next without a change | 52 |
+| ... of a cell that an earlier visit had changed | 44 |
+| undone patches | 3 |
+
+A change of 500 voxels or more is a real change; smaller changes are brush and cleanup details.
+
+| reason | items | real change | only reason | real change |
+|---|---|---|---|---|
+| `short` | 95 | 40 | 17 | 4 |
+| `row_uncertain_split` | 63 | 38 | 4 | 3 |
+| `size` | 49 | 34 | 0 | - |
+| `table_quality_fragment` | 36 | 20 | 1 | 0 |
+| `table_quality_merged` | 34 | 30 | 1 | 1 |
+| `row_uncertain_repartition` | 31 | 14 | 8 | 1 |
+| `row_normal_merge` | 16 | 8 | 0 | - |
+| `table_quality_shape` | 14 | 9 | 4 | 4 |
+| `gap` | 12 | 8 | 12 | 8 |
+| `row_off_row_remove` | 4 | 4 | 4 | 4 |
+
+- Gap items: all 12 had a merged neighbour (table n_rel 1.58-3.88), and each gap position was inside an S3 cell.
+  The visits of the 8 gap items with a change split the merged neighbours. No ellipsoid of a gap became a cell;
+  two left debris (label 881, 1 voxel; label 934, 861 voxels at background intensity).
+- The second fragment of a pair gave most of the empty visits: the first visit merged it, and its item came up
+  with the merged cell.
+- The fragment items (`table_quality_fragment`) look worse than the object comparison (35 of 37 fragments merged)
+  for the same reason: the partner visit fixed them.
+
+Changes of the tool after this round:
+- No template shape is painted. A gap or a missing cell gets the comparison object at its position as the
+  proposal, or none. The typical IHC of the row (`issues.cell_outline`) only places the region and the slices of
+  an empty visit. The region mode makes a position without a candidate a missing cell without voxels.
+- The gap rule counts round(n_rel) positions for a neighbour, so a merged neighbour makes no gap, and a position
+  whose typical IHC is more than half labeled is no gap. On the S3 crops 0589 and 0513, the 7 gap items of the
+  sessions are gone.
+- `short` alone makes no item.
+- A pending cell that a visit merges into another cell is closed (status `merged`).
+- The row items get the correction of `correct_ihc_row` as a partition proposal ("Clear proposal" drops it for the
+  visit).
+- The export cleans the changed cells in the whole crop (`dataset_cleanup.clean_changed_labels`, action
+  `export_cleanup`). `replay_session.py` replays it.
+
+On the S3 crops 0589 and 0513, the item count goes from 19 to 13 and from 34 to 18, and 26 of the 31 cell items have
+a partition proposal.
+
+`detect_issues.py --stage detect` on the refined annotations, without the S3 reference (S3 was not reachable),
+before (HEAD) and after the changes:
+
+| | items per crop (mean) | item share of the labels | `short` reasons | `gap` | cut tip | missing cell | nucleus hole | boundary |
+|---|---|---|---|---|---|---|---|---|
+| before | 4.8 | 0.233 | 145 | 10 | 12 of 25 | 2 of 4 | 1 of 4 | 1 of 2 |
+| after | 3.9 | 0.187 | 65 | 11 | 12 of 25 | 2 of 4 | 0 of 4 | 1 of 2 |
+
+The lone `short` items found no cut tip that the other reasons miss. The one lost issue is the nucleus hole of
+M-LR-000249-R 0800 label 21, found before only by a lone `short`; that crop was corrected by hand in round 5. The
+gap rule keeps both real gaps (0632 and 0216).

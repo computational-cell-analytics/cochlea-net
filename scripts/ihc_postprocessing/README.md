@@ -371,6 +371,9 @@ python row_quality.py -o <output folder> --exclude <block-extraction JSONs of th
 python row_quality.py -o ~/Documents/lightsheet-cochlea/ihc_annotations/row_quality -s candidates extract \
     --cochleae M_AMD_N142_R M_AMD_N75_L --segmentation IHC_v11b --n_crops 6 \
     --crop_root ~/Documents/lightsheet-cochlea/ihc_annotations
+# Feedback of the corrected crops (section 13, about 1 h; the step borders takes most of it).
+python annotation_feedback.py --root <crop root>
+python annotation_feedback.py --root <crop root> -s artifacts --suffix _annotations_clean
 ```
 
 Do not run the shape analysis and the crop evaluation at the same time on a 32 GB machine.
@@ -386,6 +389,7 @@ The run of 2026-11-16 reproduces `tips/grid.tsv`, `tips/gt_cells.tsv`, `tips/gt_
 | `evaluate_crops.py` | `evaluation_crops.tsv`, `evaluation_crops_summary.tsv`, cached S3 crops | both |
 | `evaluate_planes.py` | `evaluation_planes.tsv`, `planes_IHC_v11/*+correct.tif` | `evaluation_planes.tsv` |
 | `row_quality.py` | `ellipsoid/*.tsv`, `validation_{crops,objects}.tsv`, `<cochlea>_{objects,windows}.tsv`, `candidates.tsv`; extract: the crops, `crops.tsv` and `issues.tsv` in `<crop_root>/<cochlea>` | `validation_crops.tsv` as `row_quality_crops.tsv` |
+| `annotation_feedback.py` | `<crop root>/feedback`: `flags_*.tsv`, `correction_*.tsv`, `proposal_items.tsv`, `borders_*.tsv`, `artifacts_*.tsv`, `log_*.tsv`, `artifacts_fixed.tsv`; `<crop>_annotations_clean.tif` | `flags_summary.tsv`, `correction_crops.tsv` as `feedback_*.tsv` |
 
 Inputs:
 - the refined training crops (section 3);
@@ -490,3 +494,117 @@ table only, and a crop has 5-22 items.
 `--region` needs the S3 position: with it, the proposed cells come from the S3 IHC models (IHC_v11b, IHC_v11,
 IHC_v4b and their row correction); with `--reference none`, the positions have no candidate (since 2026-12-02, a
 missing cell without voxels; before, a typical IHC shape).
+
+## 13. Feedback of the corrected PELCOfHC crops
+
+Martin corrected the 11 crops of section 12 with `correct_annotation` (S3 base IHC_v11b, `issues.tsv`), first
+round of 2026-12-02. `annotation_feedback.py` compares each annotation with its S3 crop. The tool-side findings are
+in [scripts/annotation/README.md](../annotation/README.md).
+
+### Did the flagged issues come true?
+
+An S3 object is changed if the annotation splits it, merges it with another object, removes it, or keeps less than
+0.7 of it (IoU). 319 S3 objects (`feedback/flags_summary.tsv`):
+
+| class | interior: changed / objects | at the crop border: changed / objects |
+|---|---|---|
+| merged | 24 / 26 | 8 / 8 |
+| fragment | 34 / 34 | 2 / 3 |
+| shape | 8 / 11 | 3 / 4 |
+| extra | 7 / 7 | 1 / 1 |
+| normal | 7 / 174 | 1 / 45 |
+
+- The flags came true: 73 of 78 interior flags (precision 0.94, recall 0.87), and 14 of 16 at the crop border.
+- All 8 'extra' objects were a piece of a row cell. The annotation merged each of them into the cell; none was
+  debris or a missing cell.
+- Not changed: 'merged' 748 (n_rel 1.70) and 876 (1.63, crop 0513); 'shape' at 34-35 degree or with a_rel 1.34.
+- The changed 'normal' objects are partners of a fragment: 3 with n_rel 1.06-1.34 gave a part to the fragment
+  next to them, 4 with n_rel 0.67-0.80 took one.
+- Edge effects: the table measures the whole S3 object, so a flag holds also for an object that the crop cuts.
+  The crop-based steps are blind there: the `size` and `short` detectors skip border cells, and `correct_ihc_row`
+  keeps a border cell (class 'border') if it is single.
+
+The merge and split groups (`feedback/flags_groups.tsv`) follow the summed table n_rel:
+
+| group | groups | summed n_rel | rule |
+|---|---|---|---|
+| merge (several S3 objects, one cell) | 25 | 0.51-1.16 | about 1 cell |
+| repartition (border moved) | 9 | 1.63-4.99 | 2 cells or more |
+| split (one S3 object, several cells) | 26 | 1.54-3.88 | round(n_rel) cells in 24 of 26 |
+
+The table rolling median matches the annotated cells: the median annotated cell is 0.90-1.11 of it per crop (0513:
+1.11). The size reference needs no change.
+
+Rejected rule: a table-only partner of a fragment (the nearest row instance along the path within one spacing,
+'merge' if both together have at most 1.4, else 'repartition', and a normal partner flagged). The nearest instance
+was the annotated partner for only 20 of 43 merged fragments, and on the 11 crops the interior precision fell from
+0.94 to 0.83 for a recall from 0.87 to 0.89. The tables have no contact information; the touching partner needs the
+segmentation (`correct_ihc_row`).
+
+### `correct_ihc_row` on the corrected crops
+
+The step `correction` runs `correct_ihc_row` on each S3 crop in the frame of the correction tool
+(`annotation_row_path`, `ihc_row_reference` of the crop) and matches the cells at IoU >= 0.5
+(`feedback/correction_crops.tsv`):
+
+| | TP | objects | annotated cells | F1 |
+|---|---|---|---|---|
+| S3 IHC_v11b | 267 | 319 | 323 | 0.832 |
+| + `correct_ihc_row` | 289 | 311 | 323 | 0.912 |
+
+- 10 of 11 crops improve; 0513 gets worse (0.806 -> 0.700). In 0513, many row cells are 9-13 um from the path,
+  and the uncertain cells there have no tips, so the partition places the borders by size.
+- 24 interior cells stay wrong: 20 have the right count but a shifted border (IoU 0.4-0.5), 4 are merged. 9 of them
+  are in 0513. 4 more are border cells that the class 'border' keeps.
+
+Not adopted: a pair rule in `correct_ihc_row` (a 'normal' instance that touches a short row instance becomes
+'uncertain' if both together have 1.5 of the reference size or more, for the pairs 702/703 and 856/857). On the 11
+crops it adds 1 TP of 323 (F1 0.912 -> 0.916, only in 0513; 1.4 gives the same, 1.6 nothing). The check on the
+training crops and the test planes (sections 7 and 8) could not run: S3 was not reachable on 2026-12-03. The gain is
+too small to change the post-processing without that check.
+
+For a post-processing of a whole cochlea, the crop border must not cut the row: correct the row in blocks with a
+halo of one cell length (30 um) along the row, and keep the cells whose center is inside the block. Then no cell
+is of the class 'border'.
+
+### Image cues at the split borders
+
+`feedback/borders_interfaces.tsv`: the median Vglut3 intensity (Gaussian sigma 1 px) on the face contacts of two
+labels, relative to the median of the cell cores (3 px or more inside):
+
+| border | pairs | 10% | median | 90% |
+|---|---|---|---|---|
+| true border between annotated cells | 301 | 0.75 | 0.93 | 1.10 |
+| annotated split of an S3 object | 44 | 0.71 | 0.89 | 1.11 |
+| false border inside one annotated cell | 29 | 0.57 | 0.97 | 1.14 |
+
+The ranges overlap, so the intensity does not tell a split border from a false border. A seeded watershed of
+the 38 split S3 objects, with the annotated cell cores (60% of the depth) as seeds, assigns the voxels to the right
+cell (`feedback/borders_watershed.tsv`, median / mean):
+- image (inverted): 0.92 / 0.89;
+- distance transform of the object: 0.93 / 0.92;
+- nearest seed, no elevation: 0.98 / 0.97.
+
+The image makes the border worse than the plain geometry, as in the earlier rounds of the annotation tool
+(round 4: no image cue separates cells). The usable cues are the size (summed n_rel) and the row geometry (tips and
+necks along the path). So the automation of the easy steps is the correction of `correct_ihc_row`, as a
+proposal of the correction tool. The step `proposal` checks the partition proposals of `issues.detect` on the S3
+crops (`feedback/proposal_items.tsv`): 82 row items in 50 groups. Cells with an IoU of 0.8 or more with an
+annotated cell: 28 of 98 proposed cells, 11 of 101 S3 cells; 0.5 or more: 79 and 51. 21 of the 82 proposals are
+right in all their cells. So most proposals give the right count, and the user moves the borders.
+
+### Artifacts in the annotations
+
+The step `artifacts` on the tool output (`feedback/artifacts_*_annotations.tsv`):
+- stray pieces: label 401 of 0998 (7 pieces of 87, 11, 6 and 1 voxels, at the crop border, where the cleanup after
+  a fill keeps pieces), label 82 of 0768 (3 voxels), label 1 of 0768 (1 voxel);
+- debris of gap proposals: label 881 of 0513 (1 voxel) and label 934 of 0589 (861 voxels, median intensity 450 =
+  the background, the cells about 1900);
+- 571 background islands of 1-66 voxels (median 1) between two cells; the S3 crops have 0-6;
+- small labels of 7-453 voxels at the crop border are S3 cells that the crop cuts, not artifacts.
+
+The step `clean` writes `<crop>_annotations_clean.tif` with the export cleanup of the tool
+(`clean_changed_labels`; list in `feedback/artifacts_fixed.tsv`): 550 islands (1044 voxels) filled, the 9 stray
+pieces given to the touching cell or the background, and the labels 881 and 934 removed. In the cleaned copies, no
+label has a stray piece, and 3 islands of 1-2 voxels next to unchanged cells remain. The tool output stays as it
+is.
