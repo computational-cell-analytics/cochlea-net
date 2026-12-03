@@ -70,6 +70,12 @@ def replay(base: np.ndarray, session: Session):
             after, splits = fill_visit(before, arrays["edit"], entry["axis"], local, entry["focus"], settings,
                                        new_label)
             for split_id, label_id in splits.items():
+                # The session numbered its new labels in its own order, so the piece takes the stored id.
+                piece = after == split_id
+                stored_ids, counts = np.unique(arrays["after"][piece], return_counts=True)
+                stored_id = int(stored_ids[np.argmax(counts)])
+                if stored_id not in (0, label_id) and not (after == stored_id).any():
+                    after[piece] = split_id = stored_id
                 print(f"Patch {entry['patch']}: a separate piece of {original_id(label_id, original)} became "
                       f"{original_id(split_id, original)}.")
         elif entry["action"] == "delete":
