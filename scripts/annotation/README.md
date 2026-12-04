@@ -394,3 +394,128 @@ before (HEAD) and after the changes:
 The lone `short` items found no cut tip that the other reasons miss. The one lost issue is the nucleus hole of
 M-LR-000249-R 0800 label 21, found before only by a lone `short`; that crop was corrected by hand in round 5. The
 gap rule keeps both real gaps (0632 and 0216).
+
+## Round 7: repeated row proposals, fill specks and border debris (2026-12-03)
+
+Martin's feedback on the first crops of M_AMD_N140_L and on the cleaned copies of M_AMD_N75_L:
+1. In the N140_L crop 0354, the labels 17 + 18 and 12 + 106 kept changing. Stray shapes appeared near the gap of
+   18, and he added edit slices to remove them.
+2. In the cleaned N75_L crop 1214, he removed stray pixels at the crop border by hand.
+
+The causes, from the session logs (label ids of the files):
+- Row partitions. The items of 17 and 18, and of 12 and 106, carried the same partition of `correct_ihc_row`.
+  The check at the end of the loop gave both pairs the row reasons again, with a new partition, three times. The
+  edits kept 1-11% of the proposed changes in 9 of 10 visits (Clear proposal). For 12/106, the partition changed
+  its direction (12 -> 106 by 3000 voxels, later 106 -> 12 by 2300). One visit took it (12 +2461, 106 -2364), and
+  Martin reverted it by hand (2273 voxels).
+- Fill specks. Where Martin erased 1286 voxels of 18, the fill kept the detail of 18 between the slices: specks
+  of 1-9 pixels on 7 planes between the edit slices (z 266-290), connected to the cell in 3D. The differential
+  fill keeps the current labels where the edit does not change the interpolation. His added slices are on these
+  planes.
+- Border debris. Label 660 of 1214 (21 voxels) and label 875 of 0589 (57 voxels) lie only in the outer plane of
+  the crop, 11.4 um or more from any other label. They are S3 labels that the session did not change, so the
+  export cleanup did not look at them.
+
+The changes:
+- A partition is decided once (`controller`). If a visit does not take it (Clear proposal, Reject, or less than
+  half of its changes on the edit slices, `FOLLOWED`), the other pending items of the group open without it
+  (since round 8 also if the visit takes it, and `FOLLOWED` is removed). The
+  check at the end of the loop gives no row reason to a cell that a visit with a row reason decided, or to a cell
+  of the group of its partition. Only `pieces`, `indent` or `size` bring such a cell back (Martin's decision).
+- Fill specks (`cleanup.clean_labels`, step 3). On the planes between the edit slices, a piece of a changed label
+  with less than `min_area` (2 um2) that is not its largest piece in the plane and that touches the change goes to
+  the touching focus cell or to the background. Then the piece step runs again, because a speck can be the only
+  contact of a small piece to its cell.
+- Border debris (`dataset_cleanup.clean_changed_labels`). A cell is a label with 1000 voxels or more. A label with
+  less than 1000 voxels at the crop border and no cell within 8 um goes to the background, also if the session
+  did not change it. A border piece or a new label with 100 voxels or more stays only with a cell within 8 um.
+
+### Partition rules on the session logs
+
+The logs of 15 sessions: N142_R (5) and N75_L (6) of round 1, before the partitions, and N140_L (4, two of them
+in progress).
+
+- Visits with a partition: the edit kept 0-11% of the proposed changes (11 visits, not taken) or 55-100%
+  (13 visits, taken). The partition of a group with two visits that took it (N140_L 0281, labels 21 and 23: 73%,
+  then 100% of the rest) stays for the second visit. Round 8 drops it.
+- The sibling rule drops 8 proposals (0354: 7, 0688: 1). In 0354, one of them is the visit that overwrote 12/106.
+  In 0688, Martin cleared the partition of 16/18 and painted his own split (3 new cells). The next item of the
+  group took the open rest of the old partition and made label 26 (275 voxels), which the next check flagged as
+  `row_off_row_remove`.
+- The check rule removes 36 of the 44 items of the end-of-loop checks. 30 of them were visits without a real
+  change (< 500 voxels), one was the overwrite of 12/106, and 5 were real edits of Martin in N142_R 0513 (labels 22
+  and 30-33, 867-1472 voxels; round 1, without partitions). No rule on the change of a cell since its visit
+  separates these 5: label 22 had changed by 19 voxels.
+
+### Fill specks
+
+`replay_session.py` on the 15 sessions, with the stored edits:
+
+| | specks of changed labels (not in the base) | voxels that differ from the stored labels |
+|---|---|---|
+| HEAD | 215 | 0 in all sessions |
+| round 7 | 4 | 8-760 per crop |
+
+A speck is an 8-connected piece of a label on a z plane with less than 2 um2 that is not its largest piece. On the
+same input, a patch changes by at most 74 voxels (without id differences of split pieces). The larger differences
+of the replay come from later patches: their stored edits were painted on the labels with the specks.
+
+`validate_fill.py --stage cleanup` (the default processing `clean_1`):
+
+| version | Dice (brush) | Dice | Dice p10 (brush) | neighbour error (brush) | pieces (brush) | holes (brush) | interleaved (brush) | visits (brush) |
+|---|---|---|---|---|---|---|---|---|
+| HEAD | 0.9808 | 0.9811 | 0.9650 | 0.0023 | 0.05 | 11.5 | 122 | 2.49 |
+| round 7 | 0.9808 | 0.9811 | 0.9650 | 0.0022 | 0.04 | 10.8 | 121 | 2.47 |
+
+The speck step changes the simulated corrections a little: fewer pieces and holes, and 0.02 fewer visits per cell.
+The Dice is the same.
+
+### Border debris
+
+The new export cleanup on the tool outputs of the 14 corrected crops removes only the labels 660 (1214) and 875
+(0589), the two labels that Martin removed in his final copies. All other voxels are as in the old cleaned copies.
+On the 84 non-empty annotations of the finalized IHC_v11 training data, it removes nothing: their 30 labels with
+less than 1000 voxels at the crop border are 5.0 um or less from a cell. Martin kept label 734 of 1214
+(54 voxels, touches a cell) and label 926 of 0589 (453 voxels, 1.6 um from a cell).
+
+## Round 8: the rest of a taken partition (2026-12-04)
+
+Martin's feedback after M_AMD_N140_L: small groups of pixels appear between the borders of two cells. They belong
+to no cell, and he deletes them by hand.
+
+The cause, from the session logs (label ids of the files):
+- The items of a group carry the same partition. After a visit took it, the other pending items kept it, and
+  their prefill showed the rest: the rows whose voxel still has its input label.
+- On the slices of the first visit, the rest holds the voxels that Martin painted differently. The next visit
+  proposed them again: 1315 of 1324 rows in N140_L 0688 (patch 1), all 1037 rows in N140_R 0652 (patch 4).
+  Between the slices, the rest holds the differences of the fill, mostly pieces of 1-2 pixels.
+- `prefill` gives the new cells of a partition new labels in each visit. So the rest of a new cell became a label
+  of its own, made only of specks. Each cleanup step keeps the largest piece of a label, so such a label stays
+  until the export cleanup removes it (new label with less than 1000 voxels).
+- The region and the slices of a visit cover the whole proposal (`Controller.view` adds the proposal voxels to
+  the cell mask). In all later visits of the logs, no row of the partition was outside the region of the first
+  visit. So a later visit can do nothing that the first visit cannot.
+
+Later visits of a partition that an earlier visit took (N140_L, N140_R 0652 and 0933). The rest is counted on the
+edit slices of the later visit; a piece is an 8-connected piece of the rest on one slice.
+
+| crop | patch | rest rows | median piece (px) | new labels from the rest |
+|---|---|---|---|---|
+| N140_L 0281 | 5 | 664 | 116 | - (Martin kept all; 645 rows between the slices of the first visit) |
+| N140_L 0688 | 1 | 1324 | 132 | - (1315 rows that Martin had painted back to the input label in patch 0; kept now) |
+| N140_L 0688 | 2, 9, 12 | 23, 5, 5 | 1-2 | - |
+| N140_L 0688 | 5 | 782 | 1 | 711: Martin erased all 782 rows |
+| N140_L 0688 | 7 | 173 | 1 | 717: 275 voxels, later `row_off_row_remove` |
+| N140_L 0787 | 4 | 226 | 2 | 765: 23 voxels, 766: 1 voxel (removed at the export) |
+| N140_L 0787 | 7, 8 | 715, 767 | 12, 27 | 768 (patch 7): Martin erased all 442 rows; patch 8: none of 415 rows kept |
+| N140_L 0996 | 3 | 4517 | 211 | 320: Martin erased 1847 of 1849 rows; 35 voxels from the other 2 (removed at the export) |
+| N140_R 0652 | 1-4 | 12, 191, 13, 1037 | 1-4 | 246: 1 voxel, 248: 3 voxels (removed at the export); 247, 249: erased |
+| N140_R 0652 | 6-8 | 84, 2, 119 | 1-5 | - |
+| N140_R 0933 | 6 | 613 | 4 | 929: Martin erased all 544 rows |
+
+The first visit of 0354 did not take its partitions (the visits kept 1-11%), so the round 7 rule already drops
+them. Only 0281 used the rest: 664 rows between the slices of the first visit.
+
+The change (`controller`): the first Next, Accept or Reject of an item of a group decides its partition. The
+other pending items of the group open without it. `FOLLOWED` and the share of the kept changes are removed. An
+undo brings the proposal back. Replays use the stored edits, so they do not change.
