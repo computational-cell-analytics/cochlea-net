@@ -6,7 +6,8 @@ can replay it. The replay starts from the base of the session (the cached S3 seg
   `region.apply_region`. The proposal itself is not computed again, because the visits after it edited its cells;
 - a visit: `controller.fill_visit` with the stored edit, slices and focus;
 - a deletion: the label is removed;
-- the export cleanup: `dataset_cleanup.clean_changed_labels` on the labels of the patches before it.
+- the export cleanup: `dataset_cleanup.clean_changed_labels` on the labels of the patches before it, and on the
+  debris at the crop border.
 The painted slices of the user stay as they were; only the voxels between them and the cleanup can change.
 
 Usage:
@@ -55,7 +56,8 @@ def replay(base: np.ndarray, session: Session):
         if entry["action"] == "export_cleanup":
             changed = sorted({int(i) for earlier in state["patches"][:index] for i in earlier["delta"]})
             new_ids = [i for i in changed if i >= len(original)]
-            labels = clean_changed_labels(labels, changed, new_ids, min_size=settings.split_size)[0]
+            labels = clean_changed_labels(labels, changed, new_ids, min_size=settings.split_size,
+                                          voxel_size=settings.voxel_size)[0]
             continue
         roi = tuple(slice(s, s + n) for s, n in zip(entry["start"], entry["shape"]))
         before = labels[roi].copy()
