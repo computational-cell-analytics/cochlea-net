@@ -70,7 +70,10 @@ def _get_model_out_channels(model_path):
         warnings.simplefilter("ignore")
         obj = torch.load(model_path, map_location="cpu", weights_only=False)
     if isinstance(obj, dict) and "model_state" in obj:
-        return obj["init"]["model_kwargs"].get("out_channels", 1)
+        model_kwargs = obj["init"]["model_kwargs"]
+        # A MeanEnsemble keeps the arguments of its members under 'model_kwargs'.
+        model_kwargs = model_kwargs.get("model_kwargs", model_kwargs)
+        return model_kwargs.get("out_channels", 1)
     return obj.state_dict()["out_conv.bias"].shape[0]
 
 

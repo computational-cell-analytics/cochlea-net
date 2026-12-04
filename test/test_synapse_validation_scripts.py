@@ -258,5 +258,25 @@ class TestTrainingRecipe(unittest.TestCase):
         self.assertEqual([os.path.basename(p) for p in recorded["val_label_paths"]], ["b.csv"])
 
 
+class TestScoresByDomain(unittest.TestCase):
+    def test_counts_are_summed_per_domain(self):
+        module = _load_module("synapse_scores_by_domain", os.path.join(VALIDATION_DIR, "scores_by_domain.py"))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            crops_path = os.path.join(tmp_dir, "crops.tsv")
+            with open(crops_path, "w") as f:
+                f.write("Name\tSource\nc1\tconsensus_2026-04\nc2\tmwfls_2026-11-30\nc3\tmwfls_2026-11-30\n")
+            scores_path = os.path.join(tmp_dir, "synapses.json")
+            with open(scores_path, "w") as f:
+                json.dump({"run": {"crops": ["c1.csv", "c2.csv", "c3.csv"],
+                                   "tp": [8, 3, 5], "fp": [2, 1, 1], "fn": [0, 4, 2]}}, f)
+            table = module.scores_by_domain(scores_path, crops_path).set_index("domain")
+
+        self.assertEqual(list(table.index), ["all", "mwfls_test", "test_v11"])
+        self.assertEqual(table.loc["all", ["tp", "fp", "fn"]].tolist(), [16, 4, 6])
+        self.assertEqual(table.loc["mwfls_test", ["tp", "fp", "fn"]].tolist(), [8, 2, 6])
+        self.assertAlmostEqual(table.loc["test_v11", "precision"], 0.8)
+        self.assertAlmostEqual(table.loc["test_v11", "recall"], 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -94,7 +94,7 @@ PREDICTION_DICT = {
     "v10": _entry("synapse_detection_v10.pt", "v10"),
     "v10-latest": _entry("synapse_detection_v10-latest.pt", "v10-latest"),
     # The v11 files are trainer checkpoints, not pickled exports, which fail in torch_em >= 0.10.7.
-    # v11-2-latest is the standard network since 2026-10-28.
+    # v11-2-latest was the standard network from 2026-10-28 to 2026-12-04.
     "v11-1": _entry("synapse_detection_v11-1.pt", "v11-1"),
     "v11-1-latest": _entry("synapse_detection_v11-1-latest.pt", "v11-1-latest"),
     "v11-2": _entry("synapse_detection_v11-2.pt", "v11-2"),

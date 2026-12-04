@@ -95,30 +95,5 @@ for NAME in "${SEEDS[@]}"; do
 	score "$NAME-latest-val" "$MODEL" "$T" "$MD"
 done
 
-python - "$OUT/synapses.json" "$TEST/crops.tsv" "$OUT/scores_by_domain.tsv" <<'EOF'
-import json
-import os
-import sys
-
-import pandas as pd
-
-from flamingo_tools.validation import compute_scores_from_counts
-
-scores_path, crops_path, out_path = sys.argv[1:]
-domains = {"consensus_2026-04": "test_v11", "mwfls_2026-11-30": "mwfls_test"}
-crops = pd.read_csv(crops_path, sep="\t")
-domain = dict(zip(crops.Name, crops.Source.map(domains)))
-rows = []
-with open(scores_path) as f:
-    entries = json.load(f)
-for run, entry in entries.items():
-    counts = pd.DataFrame({key: entry[key] for key in ("crops", "tp", "fp", "fn")})
-    counts["domain"] = [domain[os.path.splitext(name)[0]] for name in counts.crops]
-    for name, group in [("all", counts)] + list(counts.groupby("domain")):
-        tp, fp, fn = (int(group[key].sum()) for key in ("tp", "fp", "fn"))
-        scores = compute_scores_from_counts(tp, fp, fn)
-        rows.append({"run": run, "domain": name, "tp": tp, "fp": fp, "fn": fn, **scores})
-table = pd.DataFrame(rows)
-table.to_csv(out_path, sep="\t", index=False)
-print(table.round(3).to_string(index=False))
-EOF
+python "$SCRIPT_REPO"/scripts/validation/synapses/scores_by_domain.py "$OUT/synapses.json" "$TEST/crops.tsv" \
+	"$OUT/scores_by_domain.tsv"
