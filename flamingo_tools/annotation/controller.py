@@ -16,7 +16,9 @@ The loop:
 - Undo reverts the last action (also a Next or Accept without a change) and restores the loop as it was before
   it: the item is the current visit again, with the edit of that visit.
 - When the queue is empty, the detectors check the cells that changed after they were done. If they find
-  nothing, the loop is finished.
+  nothing, the loop is finished. The check does not give the row reasons again to a cell that a visit with a row
+  reason decided, or to a cell of the group of its partition: the row correction of a cell with an unusual shape
+  can change from check to check.
 - The export cleans the cells that the session changed and removes the isolated debris at the crop border
   (`dataset_cleanup.clean_changed_labels`).
 
@@ -775,6 +777,7 @@ class Controller:
             return False
         present = set(np.unique(self.labels[np.isin(self.labels, changed)]).tolist())
         new_items = self.redetect(self.labels, [label for label in changed if label in present])
+        new_items = self._without_decided_rows(new_items)
         for item in new_items:
             item.item_id = max(self.items, default=-1) + 1
             self.items[item.item_id] = item
@@ -783,6 +786,33 @@ class Controller:
             self.queue.append(item.item_id)
         self._save(proposals=bool(new_items))
         return bool(new_items)
+
+    def _decided_row_labels(self) -> set:
+        """The labels of the closed items with a row reason, and the labels of the groups of their partitions."""
+        decided = set()
+        for item in self.items.values():
+            if item.status == "pending" or item.visits == 0 or not any(r.startswith("row_") for r in item.reasons):
+                continue
+            decided |= {item.label_id} | partition_labels(self.proposals.get(item.item_id))
+        return decided
+
+    def _without_decided_rows(self, items: List[Item]) -> List[Item]:
+        """The items of the check without the row reasons of decided cells. A lone `short` makes no item."""
+        decided, kept, skipped = self._decided_row_labels(), [], []
+        for item in items:
+            reasons = [reason for reason in item.reasons if not reason.startswith("row_")]
+            if item.kind == "cell" and item.label_id in decided and len(reasons) < len(item.reasons):
+                item.reasons = reasons
+                if partition_labels(item.proposal):
+                    item.proposal = None
+                if set(reasons) <= {"short"}:
+                    skipped.append(item.label_id)
+                    continue
+            kept.append(item)
+        if skipped:
+            names = ", ".join(self.name_of(label_id) for label_id in sorted(skipped))
+            self.messages.append(f"The check skips the row correction of {names}: a visit decided it.")
+        return kept
 
     def export(self, original: np.ndarray, output_path: str, table_path: str, keep: bool = True) -> None:
         """Clean the changed cells and write the corrected annotation with the original ids, see `Session.export`.
