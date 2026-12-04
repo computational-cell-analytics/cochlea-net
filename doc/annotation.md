@@ -161,7 +161,9 @@ proposal of the visit, delete a cell, add a missing cell at the cursor, and undo
   `size` flag it.
 - A pending cell that the visit merges into another cell is closed without a visit (status `merged`).
 - When the queue is empty, the detectors check the cells that changed after they were done. When they find
-  nothing more, the tool writes the output.
+  nothing more, the tool writes the output. The check gives no row reason (`row_*`) to a cell that a visit with a
+  row reason decided, or to a cell of the group of its partition: the row correction of a cell with an unusual
+  shape can change from check to check. Only `pieces`, `indent` or `size` bring such a cell back.
 - "Undo last visit" goes back one action: Next, Accept (also without a change), Reject, Defer, Delete or a new
   cell. The loop is as it was before the action, and the visit shows your edit of that visit again. Press it
   again to go further back. The commits of the region mode at the start stay.

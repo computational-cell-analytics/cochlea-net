@@ -425,6 +425,34 @@ class TestController(unittest.TestCase):
         self.assertEqual(controller.next_label, next_label)
         self.assertTrue(set(np.unique(edit).tolist()) <= set(np.unique(controller.labels).tolist()))
 
+    def test_check_skips_decided_rows(self):
+        from flamingo_tools.annotation.issues import Item
+
+        proposal = self.partition([3, 4], 3, 4, 30)
+        redetect = mock.Mock(return_value=[
+            Item(-1, "cell", (30, 37, 20), 4, ["row_uncertain_repartition", "short"], proposal=proposal),
+            Item(-1, "cell", (30, 28, 20), 3, ["row_uncertain_split", "size"], proposal=proposal.copy()),
+            Item(-1, "cell", (30, 46, 20), 5, ["row_normal_merge"]),
+        ])
+        items = [Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_repartition"], proposal=proposal),
+                 Item(1, "cell", (30, 46, 20), 5, ["size"])]
+        controller = self.controller(items, redetect=redetect)
+        # The user decides the partition of 3 and 4 without a change.
+        controller.view()
+        controller.clear_proposal()
+        self.assertFalse(controller.accept(controller.prefill()))
+        # The visit of 5 changes 4 after its item is done, so the check looks at 4 again.
+        self.assertTrue(controller.accept(self.gt_edit(controller)))
+        visit = controller.view()
+        redetect.assert_called_once()
+        added = {item.label_id: item for item in controller.items.values() if item.item_id >= 2}
+        self.assertEqual(sorted(added), [3, 5])
+        self.assertEqual(added[3].reasons, ["size"])
+        self.assertIsNone(added[3].proposal)
+        self.assertEqual(added[5].reasons, ["row_normal_merge"])
+        self.assertEqual(visit.label_id, 3)
+        self.assertTrue(any("skips the row correction of 4" in message for message in controller.messages))
+
     def test_outline_and_export_cleanup(self):
         import pandas as pd
         from flamingo_tools.annotation.issues import Item
