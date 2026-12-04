@@ -107,6 +107,40 @@ remove). The column `review` marks the instances to check. The
 [IHC post-processing documentation](ihc_postprocessing.md) shows the analysis behind the defaults, and how the
 evaluation scripts cut the windows.
 
+### IHC row quality
+
+`ihc_row_quality` in `flamingo_tools.postprocessing.ihc_quality` estimates the segmentation errors of an IHC row
+from its tables, without the image or the segmentation. It compares each row instance with its neighbours along the
+row path (`linked_row_path`):
+- a large or a small instance is a merge or a fragment;
+- a gap between two row instances counts the cells that fit in it as missed;
+- an instance near the row but outside the row components is an extra instance;
+- with the ellipsoid table, a short, round or tilted instance gets the class 'shape'.
+
+The function returns one row per instance with its class, and one row per window along the path with the error
+counts. `find_crop_centers_quality` puts crops at the windows with the most errors, for example as candidates for
+new training crops. Cells that are missing at the ends of the row are not found.
+
+The ellipsoid table comes from the feature set 'ellipsoid' of the object measures (30-70 s per cochlea from S3):
+```python
+import pandas as pd
+from flamingo_tools.measurements import compute_object_measures
+from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality, ihc_row_quality
+from flamingo_tools.s3_utils import default_table_path, read_table
+
+cochlea, segmentation, components = "M_AMD_000126_L", "IHC_v11", [1]
+table_path = default_table_path(cochlea, segmentation, s3=True)
+seg_path = f"{cochlea}/images/ome-zarr/{segmentation}.ome.zarr"
+compute_object_measures(seg_path, seg_path, table_path, "ellipsoids.tsv", image_key="s0", segmentation_key="s0",
+                        feature_set="ellipsoid", component_list=components, s3=True)
+objects, windows = ihc_row_quality(read_table(table_path, s3=True), components,
+                                   pd.read_csv("ellipsoids.tsv", sep="\t"))
+# The crop size is in micrometer, in (x, y, z) order.
+centers, n_errors = find_crop_centers_quality(windows, n_crops=3, crop_size=(97.28, 194.56, 194.56))
+```
+`scripts/ihc_postprocessing/row_quality.py` validates the measure on the annotated training crops (section 12 of
+its [README](../scripts/ihc_postprocessing/README.md)).
+
 ## Tonotopic mapping
 
 `flamingo_tools.tonotopic_mapping` assigns a frequency to each instance of a segmentation table.

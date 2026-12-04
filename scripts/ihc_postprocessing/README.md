@@ -2,9 +2,10 @@
 
 This is the full record of the analysis behind `flamingo_tools.postprocessing.ihc_morphology`: the recognition of
 IHCs by their morphology, and the merge and split of IHC row instances with it. The work was done on the branch
-`ihc_segmentation_mwfls` from 2026-10-29 to 2026-11-10. The branch `ihc_row_correction` (2026-11-16) separates
-it from that branch and adds the count analysis on the training crops. `doc/ihc_postprocessing.md` is the
-summary.
+`ihc_segmentation_mwfls` from 2026-10-29 to 2026-11-10 (record: tag `ihc-segmentation-mwfls-record`). The branch
+`ihc_row_correction` (2026-11-16) separates it from that branch and adds the count analysis on the training crops.
+`doc/ihc_postprocessing.md` is the summary. Section 12 validates the row quality from the tables
+(`flamingo_tools.postprocessing.ihc_quality`).
 
 Run the scripts of this folder from this folder. Every number in this record comes from a file in `results/` or
 from the output folders in section 11. The only exception is the earlier runs that section 6 names for the
@@ -53,8 +54,8 @@ M_AMD_N142_R, it passed 435 um from the cells of crop `0818-1353-0331`, and the 
 
 The reference is the refined annotations of the IHC_v11 training crops:
 `~/Documents/lightsheet-cochlea/IHC_v11_training_data_refined` (state of 2026-11-02).
-- `scripts/training/2026-11_refine_ihc_training_data.py` made them from `IHC_v11_training_data`, on branch
-  `ihc_segmentation_mwfls` (pushed state `8a1aa3e`). The folder has its own `README.md`, and `changes.tsv`
+- `scripts/training/2026-11_refine_ihc_training_data.py` made them from `IHC_v11_training_data`, at tag
+  `ihc-segmentation-mwfls-record` (`8a1aa3e`). The folder has its own `README.md`, and `changes.tsv`
   lists every change.
 - The changes: 18 fixes from Martin's comments, 17 label ids that marked two cells split into connected
   components, and ids above uint32 replaced. The micro-sam changes of 2026-11-03 were reverted on 2026-11-05.
@@ -331,8 +332,8 @@ in (z, y, x) order (`doc/data/IHC_v11.tsv`).
 ## 10. Cases from the MWfLS test crops
 
 The MWfLS crops of `~/Documents/MWfLS/ihc_crops` are no reference. They were a testing ground for rules that the
-training crops did not show. 55 of 56 comment cases of Martin pass (`2026-10_ihc_mwfls_crops.py -p` on branch
-`ihc_segmentation_mwfls`). The cases behind the rules:
+training crops did not show. 55 of 56 comment cases of Martin pass (`2026-10_ihc_mwfls_crops.py -p` at tag
+`ihc-segmentation-mwfls-record`). The cases behind the rules:
 - 127_L `0826`: most objects are upper or lower parts of a cell, so the size-only reference was too small
   (21.7k px instead of about 30-37k). 1385 and 1541 are the parts of one cell and sit at one position along the
   path. A trim with the too small reference removed up to 94% of a cell, so only normal cells are trimmed.
@@ -361,6 +362,10 @@ python evaluate_crops.py -o ~/Documents/lightsheet-cochlea/ihc_postprocessing/co
 # Test planes (about 10 min with the cache).
 python evaluate_planes.py -o ~/Documents/lightsheet-cochlea/ihc_postprocessing/count_analysis_2026-11 \
     --cache ~/Documents/lightsheet-cochlea/ihc_postprocessing/cache
+# Row quality from the tables (section 12, about 15 min): gt_objects.tsv of the reference step, then the ellipsoid
+# tables (30-70 s per cochlea), the validation and the crop candidates.
+python shape_analysis.py -o <output folder> -s reference
+python row_quality.py -o <output folder> --exclude <block-extraction JSONs of the MWfLS correction crops>
 ```
 
 Do not run the shape analysis and the crop evaluation at the same time on a 32 GB machine.
@@ -375,6 +380,7 @@ The run of 2026-11-16 reproduces `tips/grid.tsv`, `tips/gt_cells.tsv`, `tips/gt_
 | `shape_analysis.py` | `gt_objects.tsv`, `tips/{grid,gt_cells,gt_references,partition}.tsv`, `standard_ihc.tsv`, `summary.tsv` | `standard_ihc.tsv`, `summary.tsv` |
 | `evaluate_crops.py` | `evaluation_crops.tsv`, `evaluation_crops_summary.tsv`, cached S3 crops | both |
 | `evaluate_planes.py` | `evaluation_planes.tsv`, `planes_IHC_v11/*+correct.tif` | `evaluation_planes.tsv` |
+| `row_quality.py` | `ellipsoid/*.tsv`, `validation_{crops,objects}.tsv`, `<cochlea>_windows.tsv`, `candidates.tsv` | `validation_crops.tsv` as `row_quality_crops.tsv` |
 
 Inputs:
 - the refined training crops (section 3);
@@ -382,4 +388,56 @@ Inputs:
   `~/Documents/lightsheet-cochlea/final_submission/evaluation_data_standardized/IHC_evaluation/consensus`;
 - the processing files of the training cochleae in `reproducibility/processing` (IHC_v11 rows) and the IHC_v4b
   rows in `reproducibility/training_crops` (S3 row path and tonotopy of the shape analysis);
-- `reproducibility/model_accuracy/IHC_3D.json` (check of the published test rows).
+- `reproducibility/model_accuracy/IHC_3D.json` (check of the published test rows);
+- the block-extraction JSONs of the 12 MWfLS correction crops (`--exclude` of `row_quality.py`: the row quality
+  candidates do not overlap them).
+
+## 12. Row quality from the tables
+
+`ihc_row_quality` (`flamingo_tools/postprocessing/ihc_quality.py`) estimates the errors of an IHC row from the
+segmentation table and the ellipsoid table, without the image. It was point 3 of the IHC task list (2026-10-29),
+and the record of that run is at tag `ihc-segmentation-mwfls-record`. `row_quality.py` validates it on the
+training crops and finds crop candidates with `find_crop_centers_quality`.
+
+Method:
+- The row instances are ordered along the row path (`linked_row_path`). Each instance is compared with the median
+  of its 21 nearest row instances, because the IHC size follows the tonotopy.
+- Classes, in this order: 'off_row' (more than 15 um from the path), 'merged' and 'fragment' (relative size
+  outside 0.58-1.42), 'shape' (relative main-axis length outside 0.70-1.23, elongation below 1.19, or main axis
+  more than 30 degree from the mean axis of 3 neighbours on each side), 'extra' (an instance with 1000 pixels or
+  more within 15 um of the path, but outside the row components).
+- A gap between two row instances counts the cells that fit in it at the median spacing as missed.
+- The ranges are the 1st-99th percentiles of the complete annotated IHCs (`gt_objects.tsv`, the defaults of
+  `ihc_row_quality`). The validation takes them from the other animals (one animal out, `quality_settings`). The
+  defaults of the 2026-10-29 run were 0.55 and 0.69, from the annotations before the refinement.
+
+Validation: an S3 object inside a crop is correct if the nearest annotated IHC is within 3 um and has 0.75-1.33
+of its size. An annotated IHC with no S3 object within 5 um is missed. The rows are the IHC_v4b rows of the
+annotation sources and the IHC_v11 row of G_EK_000233_L (`shape_analysis.ROWS`). Run of 2026-12-01
+(`results/row_quality_crops.tsv`):
+
+| crops | S3 objects | wrong | annotated IHCs missed | flags | flagged | precision | recall | Spearman per crop (counts / rates) |
+|---|---|---|---|---|---|---|---|---|
+| all (51) | 983 | 331 | 98 | size | 237 | 0.87 | 0.63 | 0.92 / 0.88 |
+| all (51) | 983 | 331 | 98 | size + shape | 347 | 0.79 | 0.83 | 0.91 / 0.85 |
+| IHC_v11 val (6) | 137 | 35 | 4 | size | 28 | 0.86 | 0.69 | 0.99 / 0.93 |
+| IHC_v11 val (6) | 137 | 35 | 4 | size + shape | 47 | 0.66 | 0.89 | 0.94 / 0.83 |
+
+Fraction of wrong objects per class (size + shape, all crops): fragment 0.99 (137 objects), merged 0.69 (90),
+shape 0.61 (110), off_row 1.00 (10), normal 0.08 (630).
+
+The run of 2026-11-02 took one path through the union of the row components (`ihc_row_path`). The port
+reproduces its tables exactly with that path. The linked path adds the crop M-AMD-N142-R `0818-1353-0331`
+(the union path passed 435 um from its cells, so the crop was skipped) and changes one flag or gap count in two
+other crops. Precision and recall do not change.
+
+Limits:
+- A missing end of the row is invisible: the gaps are only counted between row instances.
+- The bounding box of the table gives no main axis (about 15 degree error, AUC 0.38 for its shape index). The
+  shape classes need the ellipsoid table.
+- 'merged' holds real merges and large single cells, so its precision is the lowest of the size classes.
+
+Candidates on the six MWfLS cochleae (IHC_v11, `candidates.tsv`, 3 per cochlea, away from the 12 correction
+crops): merges are the largest error class in 10 of the 18 candidate windows. The top window, at the base of
+M_AMD_000137_R (length fraction 0.03), has 51 errors, 39 of them merges. The candidates are not checked in napari
+yet.

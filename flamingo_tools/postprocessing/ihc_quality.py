@@ -1,0 +1,184 @@
+"""Estimate the segmentation errors of an IHC row from its tables, without the image or the segmentation.
+
+`ihc_row_quality` compares each row instance with its neighbours along the row, and `find_crop_centers_quality`
+places crops at the parts of the row with the most errors, for example as candidates for new training crops.
+scripts/ihc_postprocessing/row_quality.py validates the measure on the annotated training crops.
+"""
+from typing import List, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+from scipy.spatial import cKDTree
+
+from flamingo_tools.analysis.training_data_utils import check_overlapping_crops
+from flamingo_tools.postprocessing.cochlea_mapping import arc_length
+from flamingo_tools.postprocessing.ihc_morphology import ELONGATION
+from flamingo_tools.postprocessing.label_components import linked_row_path
+
+
+def _orientation(axes: np.ndarray) -> np.ndarray:
+    """Return the mean direction of unit axes with an arbitrary sign: the top eigenvector of their tensor."""
+    return np.linalg.eigh(axes.T @ axes)[1][:, -1]
+
+
+def _axis_angles(axes: np.ndarray, n_side: int = 3) -> np.ndarray:
+    """Angle in degree between each axis and the mean axis of its n_side neighbours on each side."""
+    angles = []
+    for i, axis in enumerate(axes):
+        neighbours = np.concatenate([axes[max(i - n_side, 0):i], axes[i + 1:i + 1 + n_side]])
+        angles.append(np.degrees(np.arccos(min(1.0, abs(axis @ _orientation(neighbours))))))
+    return np.array(angles)
+
+
+def _rolling_median(values: pd.Series) -> pd.Series:
+    """Median of the 21 nearest values in the order of the series, the value itself included."""
+    return values.rolling(21, center=True, min_periods=1).median()
+
+
+def ihc_row_quality(
+    table: pd.DataFrame,
+    component_list: List[int],
+    ellipsoids: Optional[pd.DataFrame] = None,
+    window: float = 100.0,
+    size_range: Tuple[float, float] = (0.58, 1.42),
+    axis_range: Tuple[float, float] = (0.70, 1.23),
+    min_elongation: float = ELONGATION[0],
+    max_axis_angle: float = 30.0,
+    max_path_distance: float = 15.0,
+    min_size: int = 1000,
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Estimate the segmentation errors of an IHC row from the segmentation table.
+
+    Each row instance is compared with its neighbours along the central path of the row (`linked_row_path`),
+    because the size of the IHCs follows the tonotopy. The default ranges are the 1-99 percentiles of the
+    complete annotated IHCs in the refined IHC_v11 training crops (`gt_objects.tsv` of
+    scripts/ihc_postprocessing/shape_analysis.py). The classes are, in this order:
+    - 'off_row': the center is more than `max_path_distance` from the path.
+    - 'merged': the size is above `size_range`. It counts round(size) - 1 errors.
+    - 'fragment': the size is below `size_range`.
+    - 'shape': the main axis is shorter or longer than `axis_range`, the cell is rounder than `min_elongation`,
+      or its main axis is not parallel to the main axis of its neighbours. This needs the ellipsoids.
+    - 'extra': an instance outside the row, with at least `min_size` pixels and within `max_path_distance`
+      of the path. It is an artifact, a fragment or a cell that is missing from the row.
+    A gap between two row instances counts the cells that fit in it as missed. The cell spacing is the
+    median gap between normal neighbours. Cells that are missing at the ends of the row are not found.
+
+    Args:
+        table: Segmentation table with a 'component_labels' column.
+        component_list: The components that form the IHC row, in the order of the cochlea.
+        ellipsoids: Optional ellipsoid measures of all row instances, from the feature set 'ellipsoid' of
+            `compute_object_measures`. Without them, no instance gets the class 'shape'.
+        window: Length of the windows along the path in micrometers.
+        size_range: Range of a normal size, relative to the median of the 21 nearest row instances along the path.
+        axis_range: Range of a normal main-axis length, relative to the median of the 21 nearest row instances.
+        min_elongation: Minimal ratio between the two largest semi-axes.
+        max_axis_angle: Maximal angle in degree between the main axis and the mean main axis of the
+            3 row neighbours on each side.
+        max_path_distance: Maximal distance in micrometers between the center of a row instance and the path.
+        min_size: Minimal number of pixels of an extra instance.
+
+    Returns:
+        One row per row instance and per extra instance, with 'label_id', 'n_pixels', 's' (position along
+        the path in micrometers), 'distance' (to the path in micrometers), 'n_rel' (relative size), 'n_cells',
+        'class' and 'missed' (the missed cells in the gap to the next row instance along the path).
+        With ellipsoids also 'a_rel', 'elongation' and 'axis_angle'.
+        One row per window along the path, with 'start' and 'stop' (in micrometers along the path), 'x', 'y' and
+        'z' (the path point at the center), 'length_fraction' (median of the row instances, if the table has
+        the column), 'n_row', 'expected' (cells for the median spacing), the error counts 'missed', 'merged',
+        'fragment', 'shape', 'off_row' and 'extra', and their sum 'errors'.
+
+    Raises:
+        ValueError: If an instance of the row has no ellipsoid, or if no two neighbouring row instances are
+            normal.
+    """
+    columns = ["anchor_x", "anchor_y", "anchor_z"]
+    in_row = table["component_labels"].isin(component_list).values
+    path = linked_row_path(table, component_list)
+    arc = arc_length(path)
+    distances, index = cKDTree(path).query(table[columns].values)
+    keep = ["label_id", "n_pixels"] + (["length_fraction"] if "length_fraction" in table else [])
+    objects = table[keep].assign(s=arc[index], distance=distances)
+
+    row = objects[in_row].sort_values("s", kind="stable").reset_index(drop=True)
+    row["n_rel"] = row["n_pixels"] / _rolling_median(row["n_pixels"])
+    row["n_cells"] = np.maximum(1, np.floor(row["n_rel"] + 0.5)).astype(int)
+    shape = np.zeros(len(row), dtype=bool)
+    if ellipsoids is not None:
+        row = row.merge(ellipsoids[["label_id", "a", "b", "axis_x", "axis_y", "axis_z"]], on="label_id", how="left")
+        if row["a"].isna().any():
+            raise ValueError(f"{row['a'].isna().sum()} row instances have no ellipsoid.")
+        row["a_rel"] = row["a"] / _rolling_median(row["a"])
+        row["elongation"] = row["a"] / row["b"]
+        row["axis_angle"] = _axis_angles(row[["axis_x", "axis_y", "axis_z"]].values)
+        row = row.drop(columns=["a", "b", "axis_x", "axis_y", "axis_z"])
+        shape = ((row["a_rel"] < axis_range[0]) | (row["a_rel"] > axis_range[1]) |
+                 (row["elongation"] < min_elongation) | (row["axis_angle"] > max_axis_angle)).values
+    row["class"] = np.select(
+        [row["distance"] > max_path_distance, row["n_rel"] > size_range[1], row["n_rel"] < size_range[0], shape],
+        ["off_row", "merged", "fragment", "shape"], "normal",
+    )
+
+    on_path = row[row["class"] != "off_row"]
+    s, n_cells, normal = on_path["s"].values, on_path["n_cells"].values, (on_path["class"] == "normal").values
+    gaps = np.diff(s)
+    normal_pairs = normal[1:] & normal[:-1]
+    if not normal_pairs.any():
+        raise ValueError("The row has no two neighbouring normal instances, so the cell spacing is not defined.")
+    spacing = np.median(gaps[normal_pairs])
+    missed = np.maximum(0, np.floor(gaps / spacing - (n_cells[1:] + n_cells[:-1]) / 2 + 0.5))
+    row["missed"] = 0
+    row.loc[on_path.index[:-1], "missed"] = missed.astype(int)
+
+    extra = objects[~in_row & (objects["distance"] <= max_path_distance) & (objects["n_pixels"] >= min_size)]
+    objects = pd.concat([row, extra.assign(**{"class": "extra"})], ignore_index=True)
+
+    edges = np.arange(0.0, arc[-1] + window, window)
+    centers = path[np.minimum(np.searchsorted(arc, (edges[:-1] + edges[1:]) / 2), len(path) - 1)]
+    windows = pd.DataFrame({
+        "start": edges[:-1], "stop": edges[1:], "x": centers[:, 0], "y": centers[:, 1], "z": centers[:, 2],
+    })
+    if "length_fraction" in row:
+        windows["length_fraction"] = row.groupby(np.digitize(row["s"], edges) - 1)["length_fraction"].median()
+    windows["n_row"] = np.histogram(row["s"], edges)[0]
+    windows["expected"] = np.diff(np.minimum(edges, arc[-1])) / spacing
+    windows["missed"] = np.histogram((s[1:] + s[:-1]) / 2, edges, weights=missed)[0]
+    extra_cells = np.where(row["class"] == "merged", row["n_cells"] - 1, 0)
+    windows["merged"] = np.histogram(row["s"], edges, weights=extra_cells)[0]
+    for name in ["fragment", "shape", "off_row"]:
+        windows[name] = np.histogram(row["s"], edges, weights=(row["class"] == name).astype(float))[0]
+    windows["extra"] = np.histogram(extra["s"], edges)[0]
+    error_columns = ["missed", "merged", "fragment", "shape", "off_row", "extra"]
+    windows[error_columns] = windows[error_columns].astype(int)
+    windows["errors"] = windows[error_columns].sum(axis=1)
+    return objects, windows
+
+
+def find_crop_centers_quality(
+    windows: pd.DataFrame,
+    n_crops: int,
+    crop_size: Tuple[float, float, float],
+    exclude: Sequence[Sequence[float]] = (),
+) -> Tuple[List[List[int]], List[int]]:
+    """Find crop centers at the windows of `ihc_row_quality` with the most errors.
+
+    Args:
+        windows: The windows of `ihc_row_quality`.
+        n_crops: Maximal number of crops.
+        crop_size: Size of the crops in micrometer, in (x, y, z) order.
+        exclude: Centers of existing crops in micrometer, in (x, y, z) order. A new crop does not overlap them.
+
+    Returns:
+        The crop centers in micrometer, in (x, y, z) order.
+        The number of errors in the window of each crop.
+    """
+    centers, n_errors, taken = [], [], list(exclude)
+    for _, window in windows.sort_values("errors", ascending=False, kind="stable").iterrows():
+        if len(centers) == n_crops or window["errors"] == 0:
+            break
+        center = [int(round(window[axis])) for axis in "xyz"]
+        if any(check_overlapping_crops(center, other, crop_size) for other in taken):
+            continue
+        centers.append(center)
+        taken.append(center)
+        n_errors.append(int(window["errors"]))
+    return centers, n_errors
