@@ -206,12 +206,16 @@ The preview (`g`) shows the cleaned result. `scripts/annotation/clean_annotation
 finished annotation, for the cells that differ from the base. `scripts/annotation/replay_session.py` computes a
 finished session again with the current fill and cleanup, from your stored slice edits.
 
-At the export, the tool cleans the cells that the session changed in the whole crop
-(`dataset_cleanup.clean_changed_labels`). The cleanup is a commit with the action `export_cleanup`:
-- a stray piece with less than 1000 voxels (`--split_size`) goes to the touching cell with the most contacts, or to
-  the background; a piece at the crop border with 100 voxels or more stays;
+At the export, the tool cleans the cells that the session changed in the whole crop, and the isolated debris at
+the crop border (`dataset_cleanup.clean_changed_labels`). The cleanup is a commit with the action `export_cleanup`.
+A cell is a label with 1000 voxels or more (`--split_size`). A small object at the crop border stays only next to
+a cell (8 um), because only then can it be a cell that continues outside the crop:
+- a stray piece with less than 1000 voxels goes to the touching cell with the most contacts, or to the background;
+  a piece at the crop border with 100 voxels or more and a cell nearby stays (the rest of its own cell counts);
 - a new label with less than 1000 voxels goes to the background, unless it is at the crop border with 100 voxels or
-  more;
+  more and a cell nearby;
+- any other label with less than 1000 voxels at the crop border and no cell nearby goes to the background, also if
+  the session did not change it, for example the tip of an S3 cell outside the crop in the outer plane;
 - a background island that a changed cell encloses goes to the cell; an island of 100 voxels or less between cells
   takes the nearest cells.
 

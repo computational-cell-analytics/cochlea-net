@@ -65,10 +65,26 @@ class TestCleanChangedLabels(unittest.TestCase):
         self.assertTrue((cleaned[5:7, 8:10, 14] == 1).all())
         self.assertFalse((cleaned == 9).any())
         self.assertEqual(sorted(r["kind"] for r in records), ["island", "label", "piece"])
-        # Without listed labels, nothing changes.
+        # Without listed labels and debris at the border, nothing changes.
         unchanged, records = clean_changed_labels(labels, [])
         np.testing.assert_array_equal(unchanged, labels)
         self.assertEqual(records, [])
+
+    def test_border_debris(self):
+        from flamingo_tools.annotation.dataset_cleanup import clean_changed_labels
+
+        labels = two_cells()
+        labels[0, 25:27, 25:28] = 5  # a small label at the border, far from the cells
+        labels[3:6, 0:2, 10:13] = 6  # a small label at the border, 4 voxels from cell 1
+        labels[13, 26:30, 26:30] = 1  # a piece of the changed cell 1 at the border, far from the cells
+        cleaned, records = clean_changed_labels(labels, [1], min_border_size=10, voxel_size=1.0, cell_distance=5.0)
+        self.assertFalse((cleaned == 5).any())
+        self.assertTrue((cleaned[3:6, 0:2, 10:13] == 6).all())
+        self.assertTrue((cleaned[13, 26:30, 26:30] == 0).all())
+        self.assertEqual(sorted(r["kind"] for r in records), ["border", "piece"])
+        # With a larger distance, the cells keep them.
+        cleaned, records = clean_changed_labels(labels, [1], min_border_size=10, voxel_size=1.0, cell_distance=20.0)
+        np.testing.assert_array_equal(cleaned, labels)
 
 
 class TestFillHoles(unittest.TestCase):

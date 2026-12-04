@@ -23,8 +23,9 @@ Steps:
   the annotation file). It writes artifacts_pieces.tsv, artifacts_labels.tsv and artifacts_islands.tsv.
 - log: the session logs: actions, visits without a change, revisits, the reasons with a real change (500 voxels
   or more) and the neighbours of the gap items. It writes log_sessions.tsv, log_reasons.tsv and log_gaps.tsv.
-- clean: the cleanup of the export of the correction tool (`clean_changed_labels`) on the annotations. It writes
-  <crop>_annotations_clean.tif next to the annotation and artifacts_fixed.tsv.
+- clean: the cleanup of the export of the correction tool (`clean_changed_labels`, also the isolated debris at
+  the crop border) on the annotations. It writes <crop>_annotations_clean.tif next to the annotation and
+  artifacts_fixed.tsv.
 
 Usage:
     python annotation_feedback.py --root <crop root> -s flags correction proposal borders artifacts log clean
@@ -567,7 +568,7 @@ def step_clean(crops: List[Crop], out: str) -> None:
         changed_ids = np.union1d(np.unique(annotation[changed]), np.unique(base[changed]))
         new_ids = np.setdiff1d(np.unique(annotation), np.unique(base))
         cleaned, crop_records = clean_changed_labels(annotation, changed_ids[changed_ids > 0], new_ids,
-                                                     min_size=MIN_PIECE)
+                                                     min_size=MIN_PIECE, voxel_size=VOXEL_SIZE)
         tifffile.imwrite(crop.path("_annotations_clean.tif"), cleaned.astype("uint32"), compression="zlib")
         for record in crop_records:
             records.append({"crop": crop.name, **record})
