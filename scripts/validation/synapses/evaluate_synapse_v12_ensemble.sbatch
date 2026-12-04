@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=synapse-eval-v12-ens
-#SBATCH -t 01:00:00             # evaluate_synapse_v12.sbatch took 13 min for 8 runs on the test crops and 3 on the val crops
+#SBATCH -t 01:00:00             # took 11 min on 2026-12-04
 #SBATCH -p grete:shared
 #SBATCH -G A100:1
 #SBATCH -A nim00007
@@ -8,14 +8,15 @@
 #SBATCH --mem 32G
 
 # The rules E1 and E2 of "The v12 mean ensemble" in doc/synapse_models.md, which also gives their reasons: the mean of
-# the heatmaps of latest.pt of v12-1 to v12-3 at the production setting (0.5, 1). Run it after
+# the heatmaps of latest.pt of v12-1 to v12-3 at the candidate setting (0.5, 1). Run it after
 # evaluate_synapse_v12.sbatch, because it reuses the IHC links of that job.
 # 1. Export the three seeds to one MeanEnsemble file, $ENSEMBLE. An existing file is kept.
 # 2. Rule E2: the gridsearch on the v12 val crops, with all 5 crops, the 2 consensus crops (idisco) and the 3 MWfLS
 #    crops (mwfls). The grid starts at 0.01, because the MWfLS F1 of a single seed rises up to the old lower end 0.05.
 # 3. Rule E1: score the 10 test crops at (0.5, 1) as run v12-ens. The local rescoring of the seed heatmaps gave
 #    TP 1453, FP 109, FN 277 (F1 0.883).
-# The job prints "Rule E1: ..." and "Rule E2 ...: ..." lines with pass or FAIL.
+# The job prints "Rule E1: ..." and "Rule E2 ...: ..." lines with pass or FAIL. The run of 2026-12-04 passed E1 and
+# failed E2 on all val crops and on mwfls, see "The ensemble result" in doc/synapse_models.md.
 # Outputs in $OUT: split_{idisco,mwfls}.json, gridsearch_v12-ens{,_idisco,_mwfls}.tsv, synapses.json and
 # scores_by_domain.tsv. Every step reads the code from $SCRIPT_REPO, so do not switch its branch while the job runs.
 

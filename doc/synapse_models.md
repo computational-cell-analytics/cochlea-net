@@ -39,6 +39,28 @@ its summary.
 
 ## v12
 
+### Summary
+
+From 2026-12-04, the synapse network is **v12-ens** at the setting **(0.15, 1)**, with one
+threshold for all cohorts. v12-ens is the mean of the heatmaps of `latest.pt` of v12-1 to v12-3,
+in one file: `trained_models/Synapses/synapse_detection_v12-ens.pt`. The reasons:
+
+- v12 closes the MWfLS gap of v11. At (0.5, 1), the MWfLS test F1 is 0.865 (v11-2-latest 0.627)
+  and the test v11 F1 is 0.908 (v11-2-latest 0.907).
+- The ensemble is better than each seed in both domains: +0.015 F1 against v12-1 (95 % interval
+  +0.004 to +0.035). It removes single-seed failures, e.g. 0.662 to 0.845 on 127_R base 0341.
+- The ensemble removes the choice of a seed. The seed differences are inside the bootstrap
+  interval, so the choice of one seed is arbitrary.
+- The cluster run gives exactly the local counts (rule E1), so the export and the loading are
+  correct.
+- The threshold comes from the val crops (rule E2). Every val domain is within 0.01 of its best
+  F1 from 0.09 to 0.23, but not at 0.5. The test crops agree in direction (at 0.15: F1 0.888,
+  MWfLS 0.871, test v11 0.912), but they took no part in the selection.
+- The cost: the prediction takes about three times longer, and each run must give the threshold
+  0.15, see "Network application".
+
+### Data and training
+
 v12 (2026-12-01) adds 12 of the 18 MWfLS crops with the manual annotations of 2026-11-30 (one
 annotator, Imaris spots on CTBP2) to the v11 data. On the 18 crops, v11-2 `latest.pt` has F1 0.50
 at (0.5, 1) with the IHC filter (v3: 0.62), against 0.907 on test v11. The gap is recall: 80 % of
@@ -138,7 +160,8 @@ ensemble and 0.5 is the production threshold. The union has a higher F1 at 0.5, 
 depends on the threshold. So the rules E1 and E2 below check the ensemble again.
 
 Decision (Martin, 2026-12-04): the v12 candidate is the mean ensemble of `latest.pt` of v12-1 to
-v12-3 at (0.5, 1), with one threshold for all cohorts.
+v12-3 at (0.5, 1), with one threshold for all cohorts. After rule E2, the threshold changed to
+0.15, see "The ensemble result".
 
 - `export_ensemble` (`flamingo_tools.model_utils`) writes the ensemble as one `MeanEnsemble`
   file, `trained_models/Synapses/synapse_detection_v12-ens.pt`.
@@ -176,8 +199,32 @@ the ensemble decision.
 - A failed check does not change the setting by itself. Each val domain has only 2 or 3 crops, and
   the single seeds selected different thresholds (0.10 to 0.30) on the same crops.
 
-**Whole-cochlea runs.** Then apply `synapse_detection_v12-ens.pt` to the iDISCO
-(M_LR_000226/227) and MWfLS (M_AMD_000126/127/137) cochleae at threshold 0.5. M_LR_000227_R and the
+### The ensemble result
+
+`evaluate_synapse_v12_ensemble.sbatch` ran on 2026-12-04 (11 min on one A100).
+
+- **E1 passes.** On the test crops at (0.5, 1), the run `v12-ens` gives TP 1453, FP 109, FN 277
+  (F1 0.883). These are exactly the local counts.
+- **E2 fails** on all 5 val crops and on the MWfLS val crops:
+
+| Val crops | Best F1 (threshold) | F1 at 0.5 | F1 at 0.15 | E2 at 0.5 |
+|---|---|---:|---:|---|
+| all 5 | 0.897 (0.14) | 0.885 | 0.896 | FAIL, 0.012 below |
+| consensus apex1, base1 | 0.924 (0.14) | 0.919 | 0.923 | pass, 0.005 below |
+| MWfLS 126_L | 0.883 (0.07) | 0.857 | 0.875 | FAIL, 0.026 below |
+
+- All three checks pass from 0.09 to 0.23.
+- A check on the test crops, not a selection: 0.15 instead of 0.5 gives F1 0.888 (TP 1495, FP 143,
+  FN 235), +0.005 (paired crop bootstrap, -0.002 to +0.011). MWfLS test: 0.871, +0.006 (-0.005 to
+  +0.016). Test v11: 0.912, +0.004 (-0.001 to +0.009). The direction agrees with the val crops, and
+  each interval includes 0.
+
+Decision (Martin, 2026-12-04): v12-ens replaces v11-2 as the standard network, at (0.15, 1) for
+all cohorts. 0.15 is a round value in the band where all three val checks pass, next to the best
+threshold of all val crops (0.14).
+
+**Whole-cochlea runs.** Next, apply `synapse_detection_v12-ens.pt` to the iDISCO
+(M_LR_000226/227) and MWfLS (M_AMD_000126/127/137) cochleae at (0.15, 1). M_LR_000227_R and the
 test animal 127 have no crop in the v12 train or val data. These runs have no ground truth and no
 rule. They show the runtime, and the coverage check of "Network application" shows missing parts
 of the prediction. The v11 `apply_synapses` tasks took up to 3 min, so a 20 min limit is enough
@@ -186,12 +233,37 @@ for the ensemble.
 ## Network application
 Potentially relevant for a new synapse network.
 
-The standard network is v11-2 `latest.pt`. Production still applies v3 (`get_model("Synapses")`
-and `synapses_v3` in slurm-workflows) until the open items below are done. The v12 candidate is
-the mean ensemble `synapse_detection_v12-ens.pt`, see "The v12 mean ensemble". The detection defaults
-(threshold 0.5, `min_distance` 1) are in `flamingo_tools.model_utils.get_default_detection_settings`.
-The `detect_synapses` template of slurm-workflows passes the threshold and keeps the default
-`min_distance`, so v3 also detects with `min_distance` 1 since 2026-10-28.
+The standard network is v12-ens, `synapse_detection_v12-ens.pt`, at (0.15, 1), see "v12".
+Production still applies v3 (`get_model("Synapses")` and `synapse_v3` in slurm-workflows) until
+the open items below are done. `flamingo_tools.model_utils.get_default_detection_settings` holds
+the defaults of v3, the BioImage.IO model: threshold 0.5, `min_distance` 1. The `detect_synapses`
+template of slurm-workflows passes the threshold 0.5 and keeps the default `min_distance`, so v3
+also detects with `min_distance` 1 since 2026-10-28.
+
+**Apply v12-ens like any other model file.** `load_model_from_path` builds the `MeanEnsemble`, and
+`_get_model_out_channels` reads the output channels of its members. So `--checkpoint_path` of
+`flamingo_tools.run_detection`, `--model_synapse` of `prediction.py` and the gridsearch take the
+file as it is. There are four differences to a single network:
+
+- Give the threshold 0.15. The default of `run_detection` is the v3 default 0.5.
+- The loading needs a flamingo-tools version with `flamingo_tools.model_utils.MeanEnsemble`.
+- The prediction takes about three times longer.
+- `get_model("Synapses")` and `--model_type Synapses` give v3. There is no BioImage.IO entry for
+  v12-ens.
+
+```bash
+MODEL=<ROOT>/trained_models/Synapses/synapse_detection_v12-ens.pt
+# Mask, prediction and detection in one process. Add --s3_mask for a segmentation on the S3 bucket.
+flamingo_tools.run_detection -i <image> -k <input_key> -o <output_folder> --checkpoint_path "$MODEL" \
+    --mask_path <IHC segmentation> --threshold 0.15
+# The same as three stages: '--stage mask', then '--stage predict --checkpoint_path "$MODEL"' as a
+# Slurm array, then '--stage detect --threshold 0.15'. The threshold belongs to the detect stage.
+```
+
+In slurm-workflows, add the model to `models.Synapses` of the project settings, e.g.
+`"synapse_v12": "<ROOT>/trained_models/Synapses/synapse_detection_v12-ens.pt"`, and set
+`"synapse_version": "synapse_v12"` in the parameter file of the cochlea. The `detect_synapses`
+template has no threshold parameter yet (it sets `THRESHOLD=0.5`), see "Open items".
 
 The volume can be masked based on an IHC segmentation, which can be local or on the S3 bucket.
 `build_ihc_mask` dilates the segmentation by 4 voxels at `s4`, which is 64 voxels at full
@@ -243,7 +315,7 @@ rclone copyto "$COCHLEA"_v11_syn-per-ihc.tsv cochlea-lightsheet:cochlea-lightshe
 The investigation is closed. Decision (Martin, 2026-10-28):
 
 - The v11 recipe is the training default, see "Network training".
-- v11-2 `latest.pt` is the standard network.
+- v11-2 `latest.pt` is the standard network (until 2026-12-04, see "v12").
 - Production detects at threshold 0.5 and `min_distance` 1. The values are in
   `flamingo_tools.model_utils.get_default_detection_settings`.
 
@@ -400,15 +472,17 @@ A registered version scores with `prediction.py -v <version>` and `run_evaluatio
 
 ### Open items
 
-- Compare (0.5, 1) with (0.5, 2) on one whole cochlea (`syn_per_IHC`). Predict it with v11-2 and
-  keep `predictions.zarr` (`--no-cleanup` in slurm-workflows). Then run only the detection stage,
+- Compare (0.15, 1) with (0.15, 2) on one whole cochlea (`syn_per_IHC`). Predict it with v12-ens
+  and keep `predictions.zarr` (`--no-cleanup` in slurm-workflows). Then run only the detection stage,
   once per `min_distance`. The template has no `min_distance` and overwrites the tables in the
   same folder: copy the tables of the first run aside, and call
   `run_synapse_detection_slurm(..., min_distance=2)` by hand for the second.
 - Copy the v11 checkpoints to `trained_models/Synapses/synapse_detection_v11-<i>[-latest].pt`, the
-  paths of `PREDICTION_DICT`, and add `synapses_v11` to the slurm-workflows project settings.
-- Publish v11-2 on BioImage.IO (loyal-ant v1). Then bump `MODELS["Synapses"]` in
-  `flamingo_tools/model_utils.py`. Until then, `get_model("Synapses")` gives v3.
+  paths of `PREDICTION_DICT`.
+- slurm-workflows: add `synapse_v12` (the path of `synapse_detection_v12-ens.pt`) to the project
+  settings, and give `detect_synapses` a threshold parameter, so that `synapse_v12` detects at 0.15.
+  Then compare the runtime of the whole-cochlea runs with the 10 min limit of `apply_synapses` for
+  mouse.
 - A detection-level validation metric. The voxelwise MSE does not rank detectors (Spearman rho
   0.39), but with the cosine schedule `latest.pt` does not depend on it.
 - `v6-1` has no IHC v11 score. That the `v7` data equals the `v5` data is not shown.
@@ -442,7 +516,7 @@ six consensus test crops.
 | v9 | `v7` | heatmap | masked `DetectionLoss` / the same | `MinPointSampler(1)` | cubes of half width 3 around the unannotated candidates, percentile 10; commit `4da9e70` | fixed, seed 42, other draws than v7 | 1e5 | `best.pt` and `latest.pt` | production, IHC v11 |
 | v10 | `v7` | heatmap, target sigma 0.7 | `DetectionLoss` / the same | `MinPointSampler(1)` | none | fixed, seed 42, other draws than v7 | 1e5 | `best.pt` and `latest.pt` | production, IHC v11 |
 | v11-1 … v11-3 | `v11` = `v7` + 2 consensus val crops; split file, the 3 old val crops train | heatmap, fixed target | `DetectionLoss` / the same | `MinPointSampler(1)` | none | fixed, seed 42 | 3e4, cosine learning rate | `best.pt` and `latest.pt` | production, IHC v11; selected on the consensus val crops: (0.10, 1), (0.20, 1), (0.10, 1); released: v11-2 `latest.pt` at (0.5, 1) |
-| v12-1 … v12-3 | `v12_train_data`: the v11 train crops + 9 MWfLS crops; 5 val crops (2 consensus, 3 MWfLS) | heatmap, fixed target | `DetectionLoss` / the same | `MinPointSampler(1)` | none | fixed, seed 42 | 3e4, cosine learning rate | `best.pt` and `latest.pt` | v12 test crops, IHC v11; selected on the v12 val crops: (0.10, 1), (0.10, 1), (0.30, 1); candidate: the mean ensemble `v12-ens` of the three `latest.pt` at (0.5, 1) |
+| v12-1 … v12-3 | `v12_train_data`: the v11 train crops + 9 MWfLS crops; 5 val crops (2 consensus, 3 MWfLS) | heatmap, fixed target | `DetectionLoss` / the same | `MinPointSampler(1)` | none | fixed, seed 42 | 3e4, cosine learning rate | `best.pt` and `latest.pt` | v12 test crops, IHC v11; selected on the v12 val crops: (0.10, 1), (0.10, 1), (0.30, 1); released: the mean ensemble `v12-ens` of the three `latest.pt` at (0.15, 1) |
 
 `MinPointSampler(k)` accepts a patch with more than `k` annotations, and otherwise with
 probability 0.2. v7 to v10 standardize the raw input, which is a no-op for this network; whether
