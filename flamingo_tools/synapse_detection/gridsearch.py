@@ -180,9 +180,12 @@ def main():
     parser.add_argument("--ihc_dir", required=True,
                         help="Folder with <crop>_ihc/segmentation.zarr for each crop, as prediction.py writes "
                              "it. Filters the detections by their distance to the IHCs, as the evaluation does.")
+    parser.add_argument("--thresholds", type=float, nargs="+", default=None,
+                        help="The heatmap thresholds to compare. Default: 0.05 to 2.95 in steps of 0.05.")
     args = parser.parse_args()
     gridsearch(
         args.model, args.ihc_dir, json_val_path=args.split, image_dir=args.image_dir, label_dir=args.label_dir,
+        thresholds=args.thresholds,
     )
 
 
