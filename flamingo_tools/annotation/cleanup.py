@@ -1,11 +1,11 @@
-"""Clean the labels after an edit: stray pieces, holes and interleaved borders.
+"""Clean the labels after an edit: stray pieces, specks, holes and interleaved borders.
 
 Only the editable labels change, and only near the voxels that the edit changed. All other labels stay fixed. The
 border smoothing works on the borders between editable cells only: the outer surface of a cell, for example a thin
 tip, stays as the fill made it. The fixed labels and the background compete in the smoothing, so a cell does not
 take the voxels of another cell at a junction with a third one.
 """
-from typing import Callable, Collection, Dict, Optional, Tuple
+from typing import Callable, Collection, Dict, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import ndimage
@@ -92,6 +92,46 @@ def clean_slice(
     return out
 
 
+def _remove_specks(
+    labels: np.ndarray,
+    changed: np.ndarray,
+    ids: Collection[int],
+    editable: Collection[int],
+    min_pixels: float,
+    slice_axis: int,
+    slices: Sequence[int],
+) -> None:
+    """Give the specks that an edit left on the planes between the edit slices to a neighbour, in place.
+
+    The fill keeps the detail of a cell between the slices where the edit does not reach. Next to an erased part,
+    this detail stays as specks on the planes between the slices, connected to the cell in 3D. A speck is a 2D piece
+    of a changed label that is not its largest piece in the plane, has less than `min_pixels` pixels, and touches
+    a changed voxel of the plane (8-neighbourhood). So a speck that does not touch the change stays, for example
+    one from before the edit.
+    """
+    moved_labels, moved_changed = np.moveaxis(labels, slice_axis, 0), np.moveaxis(changed, slice_axis, 0)
+    candidates, skip = set(editable), set(int(i) for i in slices)
+    eight = np.ones((3, 3), dtype=bool)
+    for index in np.flatnonzero(moved_changed.any(axis=(1, 2))):
+        if index in skip:
+            continue
+        plane = moved_labels[index]
+        near = ndimage.binary_dilation(moved_changed[index], eight)
+        for label_id in ids:
+            pieces, n_pieces = ndimage.label(plane == label_id, eight)
+            if n_pieces < 2:
+                continue
+            sizes = np.bincount(pieces.ravel())
+            sizes[0] = 0
+            largest = int(np.argmax(sizes))
+            near_change = np.unique(pieces[near & (pieces > 0)])
+            for piece_id in np.flatnonzero((sizes > 0) & (sizes < min_pixels)):
+                if piece_id == largest or piece_id not in near_change:
+                    continue
+                piece = pieces == piece_id
+                plane[piece] = _contact_label(plane, piece, candidates - {int(label_id)}, FACES_2D)
+
+
 def _pieces(
     mask: np.ndarray, structure: np.ndarray, border: np.ndarray,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -120,57 +160,20 @@ def _smooth(labels: np.ndarray, movable: np.ndarray, targets: Collection[int], s
     region[update] = winner[update]
 
 
-def clean_labels(
-    labels: np.ndarray,
-    before: np.ndarray,
+def _clean_pieces(
+    out: np.ndarray,
+    ids: Collection[int],
+    zone: np.ndarray,
+    border: np.ndarray,
     editable: Collection[int],
-    voxel_size: float,
-    sigma: float = 1.0,
-    band: float = 1.0,
-    split_size: int = 1000,
+    split_size: int,
     new_label: Optional[Callable[[], int]] = None,
-) -> Tuple[np.ndarray, Dict[int, int]]:
-    """Clean a filled region after an edit.
+) -> Dict[int, int]:
+    """Give the stray pieces of the labels to a neighbour, and large separate pieces new labels, in place.
 
-    1. Border smoothing: within `band` um of the changed voxels, a voxel of an editable label takes the editable
-       label with the largest Gaussian-smoothed mask (`sigma` in pixels, 0 switches it off). It keeps its label if a
-       fixed label or the background wins, so only the borders between editable cells move.
-    2. Pieces: each changed label keeps its largest piece and the pieces at the region border. A piece with
-       `split_size` voxels or more and no contact to the cell is a second cell with the same id, so it gets a new
-       label from `new_label`. A smaller piece without any contact to the cell, or with an edge or corner contact
-       only near the change, goes to the touching editable label with the most contacts, or to the background.
-    3. Holes: the holes of a changed label near the change go to the label (`_fill_holes`): in 3D, and on the
-       planes along each axis.
-
-    Args:
-        labels: The filled region.
-        before: The region before the edit.
-        editable: The labels that may change.
-        voxel_size: Isotropic voxel size in micrometer.
-        sigma: Smoothing of the label masks in pixels.
-        band: Width in micrometer of the smoothed band around the changed voxels.
-        split_size: Minimal size in voxels of a piece that becomes a new cell.
-        new_label: Gives a new label id. Without it, a large piece is kept.
-
-    Returns:
-        The cleaned region.
-        The label that each new label of a split piece came from.
+    See step 2 of `clean_labels`. Returns the label that each new label of a split piece came from.
     """
-    out = labels.copy()
-    changed = out != before
-    if not changed.any():
-        return out, {}
-    zone = ndimage.binary_dilation(changed, FACES_3D, iterations=max(1, round(band / voxel_size)))
-    editable = sorted(set(editable) - {0})
-    if sigma > 0:
-        movable = zone & np.isin(out, editable)
-        if movable.any():
-            _smooth(out, movable, set(editable), sigma)
-    ids = _changed_ids(out, before, editable)
-
     splits = {}
-    border = np.ones(out.shape, dtype=bool)
-    border[(slice(1, -1),) * out.ndim] = False
     candidates = set(editable)
     for label_id in ids:
         # A second cell with the same id: a large piece without any contact, also at an edge or corner.
@@ -192,6 +195,76 @@ def clean_labels(
                 continue
             piece = pieces == piece_id
             out[piece] = _contact_label(out, piece, candidates - {label_id}, FACES_3D)
+    return splits
+
+
+def clean_labels(
+    labels: np.ndarray,
+    before: np.ndarray,
+    editable: Collection[int],
+    voxel_size: float,
+    sigma: float = 1.0,
+    band: float = 1.0,
+    split_size: int = 1000,
+    new_label: Optional[Callable[[], int]] = None,
+    slice_axis: Optional[int] = None,
+    slices: Sequence[int] = (),
+    min_area: float = 2.0,
+) -> Tuple[np.ndarray, Dict[int, int]]:
+    """Clean a filled region after an edit.
+
+    1. Border smoothing: within `band` um of the changed voxels, a voxel of an editable label takes the editable
+       label with the largest Gaussian-smoothed mask (`sigma` in pixels, 0 switches it off). It keeps its label if a
+       fixed label or the background wins, so only the borders between editable cells move.
+    2. Pieces: each changed label keeps its largest piece and the pieces at the region border. A piece with
+       `split_size` voxels or more and no contact to the cell is a second cell with the same id, so it gets a new
+       label from `new_label`. A smaller piece without any contact to the cell, or with an edge or corner contact
+       only near the change, goes to the touching editable label with the most contacts, or to the background.
+    3. Specks (with `slice_axis`): on the planes along the slice axis between the edit `slices`, a 2D piece of a
+       changed label with less than `min_area` um2 that is not its largest piece in the plane and that touches
+       the change goes to the touching editable label with the most contacts, or to the background
+       (`_remove_specks`). Then step 2 runs again, without new cells.
+    4. Holes: the holes of a changed label near the change go to the label (`_fill_holes`): in 3D, and on the
+       planes along each axis.
+
+    Args:
+        labels: The filled region.
+        before: The region before the edit.
+        editable: The labels that may change.
+        voxel_size: Isotropic voxel size in micrometer.
+        sigma: Smoothing of the label masks in pixels.
+        band: Width in micrometer of the smoothed band around the changed voxels.
+        split_size: Minimal size in voxels of a piece that becomes a new cell.
+        new_label: Gives a new label id. Without it, a large piece is kept.
+        slice_axis: The axis of the edit slices. Without it, the specks stay.
+        slices: The positions of the edit slices along `slice_axis`, in the region.
+        min_area: Minimal area in um2 of a second piece of a label in a plane.
+
+    Returns:
+        The cleaned region.
+        The label that each new label of a split piece came from.
+    """
+    out = labels.copy()
+    changed = out != before
+    if not changed.any():
+        return out, {}
+    zone = ndimage.binary_dilation(changed, FACES_3D, iterations=max(1, round(band / voxel_size)))
+    editable = sorted(set(editable) - {0})
+    if sigma > 0:
+        movable = zone & np.isin(out, editable)
+        if movable.any():
+            _smooth(out, movable, set(editable), sigma)
+    ids = _changed_ids(out, before, editable)
+    border = np.ones(out.shape, dtype=bool)
+    border[(slice(1, -1),) * out.ndim] = False
+    splits = _clean_pieces(out, ids, zone, border, editable, split_size, new_label)
+    if slice_axis is not None:
+        ids = _changed_ids(out, before, editable)
+        _remove_specks(out, out != before, ids, editable, min_area / voxel_size ** 2, slice_axis, slices)
+        # A speck can be the only contact of a small piece to its cell. No new cells: a piece that is large enough
+        # was large enough before.
+        ids = _changed_ids(out, before, editable)
+        _clean_pieces(out, ids, zone, border, editable, split_size)
 
     # Holes on the planes of all axes: a seam along y or x is a hole only in the planes across it.
     for label_id in list(ids) + list(splits):

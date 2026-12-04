@@ -232,7 +232,8 @@ def fill_visit(
     # fill_sparse fills along the first axis, so the slice axis moves to the front and back.
     result, _ = fill_sparse(moved_current, moved_full, local_slices, s.voxel_size, vanish=s.vanish)
     return clean_labels(np.moveaxis(result, 0, axis), current, editable, s.voxel_size, s.boundary_sigma,
-                        s.boundary_band, s.split_size, new_label)
+                        s.boundary_band, s.split_size, new_label, slice_axis=axis, slices=local_slices,
+                        min_area=s.min_area)
 
 
 class Controller:
