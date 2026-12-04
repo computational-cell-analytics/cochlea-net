@@ -12,8 +12,8 @@ import yaml
 from torch_em.model.unet import AnisotropicUNet
 
 from flamingo_tools.model_utils import (
-    MODELS, _create_model, export_model, get_default_segmentation_settings, get_model, get_model_path, get_model_url,
-    load_model_from_path
+    MODELS, MeanEnsemble, _create_model, export_ensemble, export_model, get_default_segmentation_settings, get_model,
+    get_model_path, get_model_url, load_model_from_path
 )
 from flamingo_tools.segmentation.synapse_detection import _get_model_out_channels
 
@@ -213,6 +213,66 @@ class TestExportModel(unittest.TestCase):
         torch.save(torch.nn.Conv3d(1, 1, 3), model_path)
         with self.assertRaises(ValueError):
             export_model(model_path, self.output_path)
+
+
+class TestExportEnsemble(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = TemporaryDirectory()
+        self.addCleanup(self.tmp_dir.cleanup)
+        self.output_path = os.path.join(self.tmp_dir.name, "ensemble.pt")
+        torch.manual_seed(0)
+        self.members = [_create_small_unet().eval() for _ in range(3)]
+        self.member_paths = []
+        for i, member in enumerate(self.members):
+            path = os.path.join(self.tmp_dir.name, f"member{i}.pt")
+            torch.save({
+                "model_state": member.state_dict(),
+                "init": {"model_class": "torch_em.model.unet.AnisotropicUNet", "model_kwargs": member.init_kwargs},
+            }, path)
+            self.member_paths.append(path)
+
+    def test_export_ensemble(self):
+        export_ensemble(self.member_paths, self.output_path)
+
+        checkpoint = torch.load(self.output_path, map_location="cpu", weights_only=False)
+        self.assertEqual(set(checkpoint), {"init", "model_state"})
+        self.assertEqual(checkpoint["init"]["model_class"], "flamingo_tools.model_utils.MeanEnsemble")
+        for name, value in checkpoint["model_state"].items():
+            self.assertEqual(value.device.type, "cpu", name)
+
+        ensemble = load_model_from_path(self.output_path).eval()
+        self.assertIsInstance(ensemble, MeanEnsemble)
+        self.assertEqual(len(ensemble.members), 3)
+        x = torch.rand(1, 1, 8, 32, 32)
+        with torch.no_grad():
+            expected = torch.stack([member(x) for member in self.members]).mean(dim=0)
+            self.assertTrue(torch.allclose(ensemble(x), expected, atol=1e-6))
+        self.assertEqual(_get_model_out_channels(self.output_path), 2)
+
+    def test_export_model_of_ensemble(self):
+        """export_model accepts an ensemble file, because a MeanEnsemble has init_kwargs."""
+        export_ensemble(self.member_paths, self.output_path)
+        copy_path = os.path.join(self.tmp_dir.name, "copy.pt")
+        export_model(self.output_path, copy_path)
+        ensemble, copy = load_model_from_path(self.output_path), load_model_from_path(copy_path)
+        copy_state = copy.state_dict()
+        for name, value in ensemble.state_dict().items():
+            self.assertTrue(torch.equal(value, copy_state[name]), name)
+
+    def test_different_architectures(self):
+        other = AnisotropicUNet(in_channels=1, out_channels=1, scale_factors=[[1, 2, 2], [2, 2, 2]], initial_features=4)
+        other_path = os.path.join(self.tmp_dir.name, "other.pt")
+        torch.save({
+            "model_state": other.state_dict(),
+            "init": {"model_class": "torch_em.model.unet.AnisotropicUNet", "model_kwargs": other.init_kwargs},
+        }, other_path)
+        with self.assertRaises(ValueError):
+            export_ensemble(self.member_paths[:2] + [other_path], self.output_path)
+        self.assertFalse(os.path.exists(self.output_path))
+
+    def test_no_members(self):
+        with self.assertRaises(ValueError):
+            export_ensemble([], self.output_path)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ import importlib
 import os
 import tempfile
 import warnings
-from typing import Dict, Optional, Union
+from typing import Dict, Optional, Sequence, Union
 
 import pooch
 import torch
@@ -169,12 +169,63 @@ def export_model(model_path: str, output_path: str) -> None:
         output_path: The path of the exported file.
     """
     model = load_model_from_path(model_path, device="cpu")
+    torch.save(_make_checkpoint(_class_path(model), _init_kwargs(model), model.state_dict()), output_path)
+
+
+def _init_kwargs(model):
     model_kwargs = getattr(model, "init_kwargs", None)
     if model_kwargs is None:
         raise ValueError(
             f"The model {type(model).__name__} has no 'init_kwargs', so its constructor cannot be called again."
         )
-    torch.save(_make_checkpoint(_class_path(model), model_kwargs, model.state_dict()), output_path)
+    return model_kwargs
+
+
+class MeanEnsemble(torch.nn.Module):
+    """A model that returns the mean output of members with the same architecture.
+
+    Every member gets the same input, so the output equals the mean of the separate predictions of the members.
+
+    Args:
+        model_class: The import path of the class of the members.
+        model_kwargs: The arguments of the constructor of each member.
+        n_members: The number of members.
+    """
+    def __init__(self, model_class: str, model_kwargs: Dict, n_members: int):
+        super().__init__()
+        if n_members < 1:
+            raise ValueError(f"An ensemble needs at least one member, got {n_members}.")
+        self.init_kwargs = {"model_class": model_class, "model_kwargs": model_kwargs, "n_members": n_members}
+        self.members = torch.nn.ModuleList([_build_model(model_class, model_kwargs) for _ in range(n_members)])
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        output = self.members[0](x)
+        for member in self.members[1:]:
+            output = output + member(x)
+        return output / len(self.members)
+
+
+def export_ensemble(model_paths: Sequence[str], output_path: str) -> None:
+    """Export models with the same architecture to one file of a 'MeanEnsemble'.
+
+    The file has the format of 'export_model', so 'load_model_from_path' loads the ensemble like a single model.
+
+    Args:
+        model_paths: The paths of the members: torch_em checkpoint folders, trainer checkpoint files or model files.
+        output_path: The path of the exported file.
+    """
+    members = [load_model_from_path(path, device="cpu") for path in model_paths]
+    if not members:
+        raise ValueError("An ensemble needs at least one member.")
+    model_class, model_kwargs = _class_path(members[0]), _init_kwargs(members[0])
+    for path, member in zip(model_paths[1:], members[1:]):
+        if (_class_path(member), _init_kwargs(member)) != (model_class, model_kwargs):
+            raise ValueError(f"The architecture of {path} differs from the one of {model_paths[0]}.")
+
+    ensemble = MeanEnsemble(model_class, model_kwargs, len(members))
+    for target, member in zip(ensemble.members, members):
+        target.load_state_dict(member.state_dict())
+    torch.save(_make_checkpoint(_class_path(ensemble), ensemble.init_kwargs, ensemble.state_dict()), output_path)
 
 
 def _get_default_device():
