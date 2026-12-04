@@ -135,6 +135,10 @@ A proposal prefills the edit slices:
 "Clear proposal" shows the current labels without the proposal, and the item stays open. "Reset" brings the
 proposal back. "Reject proposal" closes the item without a change.
 
+You decide a partition once: the first Next, Accept or Reject of a cell of the group decides it, whether you take
+it or not. The other items of the group then open without it. The region and the edit slices of a visit cover
+the whole partition.
+
 | Key | Action |
 |---|---|
 | `j` / `k` | Previous / next edit slice. |

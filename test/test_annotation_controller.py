@@ -363,6 +363,68 @@ class TestController(unittest.TestCase):
         self.assertGreater(dice(self.labels == 4, self.gt == 4), 0.9)
         self.assertGreater(dice(self.labels == new_id, self.gt == 5), 0.9)
 
+    def partition(self, labels_ids, moved_from, moved_to, y_limit):
+        """A partition proposal of a group: the voxels of `moved_from` with y <= y_limit go to `moved_to`."""
+        group = np.isin(self.labels, labels_ids)
+        voxels = np.argwhere(group)
+        inputs = self.labels[group].astype("int64")
+        parts = np.where((inputs == moved_from) & (voxels[:, 1] <= y_limit), moved_to, inputs)
+        return np.column_stack([voxels, parts, inputs])
+
+    def test_partition_decided_once(self):
+        from flamingo_tools.annotation.issues import Item
+
+        def items():
+            proposal = self.partition([4, 5], 5, 4, 43)
+            return [Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_repartition"], proposal=proposal),
+                    Item(1, "cell", (30, 46, 20), 5, ["row_uncertain_repartition"], proposal=proposal.copy())]
+
+        # The user clears the partition: the other item of the group opens without it.
+        controller = self.controller(items())
+        controller.view()
+        controller.clear_proposal()
+        controller.accept(controller.prefill())
+        self.assertIsNone(controller.items[1].proposal)
+        self.assertTrue(any("not proposed again" in message for message in controller.messages))
+        self.assertIsNone(controller.view().proposal)
+        # The undo brings it back.
+        self.assertEqual(controller.undo_last(), "accept")
+        self.assertIsNotNone(controller.items[1].proposal)
+
+        # The user takes the partition: the other item also opens without it.
+        self.labels[...] = self.gt
+        self.labels[(self.gt == 4) & (np.indices(self.gt.shape)[0] >= 38)] = 0
+        controller = self.controller(items())
+        controller.view()
+        self.assertTrue(controller.accept(controller.prefill()))
+        self.assertIsNone(controller.items[1].proposal)
+        self.assertIsNone(controller.view().proposal)
+        self.assertEqual(controller.undo_last(), "accept")
+        self.assertIsNotNone(controller.items[1].proposal)
+
+    def test_partition_new_cell_once(self):
+        from flamingo_tools.annotation.issues import Item
+
+        # Cell 4 holds cell 5. The partition of the group splits it: part -1 is a new cell.
+        self.labels = np.where(self.gt == 5, 4, self.gt).astype("uint32")
+        group = np.isin(self.gt, [4, 5])
+        voxels = np.argwhere(group)
+        parts = np.where(self.gt[group] == 5, -1, 4)
+        proposal = np.column_stack([voxels, parts, np.full(len(voxels), 4)])
+        controller = self.controller([
+            Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_split"], proposal=proposal),
+            Item(1, "cell", (30, 46, 20), 4, ["row_uncertain_split"], proposal=proposal.copy()),
+        ])
+        controller.view()
+        self.assertTrue(controller.accept(controller.prefill()))
+        # The rest of the partition gives no other new cell in the next item of the group.
+        visit, next_label = controller.view(), controller.next_label
+        self.assertIsNone(visit.proposal)
+        edit = controller.prefill()
+        self.assertEqual(visit.part_ids, {})
+        self.assertEqual(controller.next_label, next_label)
+        self.assertTrue(set(np.unique(edit).tolist()) <= set(np.unique(controller.labels).tolist()))
+
     def test_outline_and_export_cleanup(self):
         import pandas as pd
         from flamingo_tools.annotation.issues import Item

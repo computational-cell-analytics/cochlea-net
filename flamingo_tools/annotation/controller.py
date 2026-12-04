@@ -11,6 +11,8 @@ The loop:
 - Reject drops a proposed cell, Defer moves the item to the end of the queue, Delete removes the cell.
 - A focus cell that the visit changes goes back into the queue only if the shape detectors flag it. A pending
   cell that the visit merges into another cell is closed (status 'merged').
+- A row partition is decided once: after the first Next, Accept or Reject of an item of its group (also after
+  Clear proposal), the other pending items of the group open without it.
 - Undo reverts the last action (also a Next or Accept without a change) and restores the loop as it was before
   it: the item is the current visit again, with the edit of that visit.
 - When the queue is empty, the detectors check the cells that changed after they were done. If they find
@@ -97,6 +99,13 @@ class Visit:
     @property
     def local_slices(self) -> np.ndarray:
         return np.asarray(self.slices, dtype=int) - self.roi[self.axis].start
+
+
+def partition_labels(proposal: Optional[np.ndarray]) -> set:
+    """The labels of the group of a partition proposal (n x 5), or an empty set for another proposal."""
+    if proposal is None or proposal.ndim != 2 or proposal.shape[1] != 5:
+        return set()
+    return {int(i) for i in np.unique(proposal[:, 3:]) if i > 0}
 
 
 def slice_axis_of(mask: np.ndarray) -> int:
@@ -367,11 +376,9 @@ class Controller:
         label_id = self._resolve_label(item)
         mask = self.labels == label_id
         proposal = self._open_proposal(item, label_id)
-        group = []
+        group = sorted(partition_labels(proposal))
         if proposal is not None:
             mask[tuple(proposal[:, :3].T)] = True
-            if proposal.shape[1] == 5:
-                group = sorted({int(i) for i in np.unique(proposal[:, 3:]) if i > 0})
         if not mask.any():
             anchor = tuple(int(a) for a in item.anchor)
             if self.outline is not None:
@@ -611,8 +618,27 @@ class Controller:
                 reasons.setdefault(finding.label_id, []).append(f"neighbour_{finding.reason}")
             self._close_merged(entry["delta"], visit.item)
         self._queue_cells(reasons)
+        self._drop_group_proposals(visit.item)
         self._close("done" if accept or entry is None else "pending")
         return entry is not None
+
+    def _drop_group_proposals(self, item: Item) -> None:
+        """Drop the partition of the other pending items of the group: the first visit decides it.
+
+        The region and the slices of a visit cover its whole proposal. The rest of a partition after a visit holds
+        the voxels that the user painted differently and the differences of the fill between the slices. In the
+        next visit, its new cells would get new labels again: specks of labels that belong to no cell.
+        """
+        group = partition_labels(item.proposal)
+        dropped = []
+        for other in self.items.values():
+            if other is item or other.status != "pending" or not partition_labels(other.proposal) & group:
+                continue
+            other.proposal = None
+            dropped.append(other.label_id)
+        if dropped:
+            names = ", ".join(self.name_of(label_id) for label_id in sorted(group))
+            self.messages.append(f"The row correction of {names} is not proposed again in this group.")
 
     def _close_merged(self, delta: Dict, current: Item) -> None:
         """Close the pending cell items whose label a commit removed, for example a fragment merged into its cell."""
@@ -635,8 +661,9 @@ class Controller:
 
     def reject(self) -> None:
         """Drop the item without a change, for example a wrong proposal."""
-        self.view()
+        visit = self.view()
         self.history.append(self._history_entry("reject"))
+        self._drop_group_proposals(visit.item)
         self._close("rejected")
 
     def defer(self) -> None:
