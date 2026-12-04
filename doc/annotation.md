@@ -195,9 +195,14 @@ the focus cells change, and only near the voxels that the edit changed:
    contact to the cell is a second cell with the same id: it gets a new label and the reason `split`. A smaller
    piece without any contact to the cell, or with an edge or corner contact only near the change, goes to the
    touching focus cell with the most contacts, or to the background.
-5. Holes: the holes of a changed cell near the change, in 3D and on the planes along each axis.
+5. Specks: on the planes between the edit slices, a piece of a changed cell with less than 2 um2 (`--min_area`)
+   that is not its largest piece in the plane and that touches the change goes to the touching focus cell with
+   the most contacts, or to the background. Where you erase a part of a cell, the fill keeps the detail of the
+   cell between the slices next to it; these specks are connected to the cell in 3D. A speck that does not touch
+   the change stays, for example one from before the edit. Then step 4 runs again, without new cells.
+6. Holes: the holes of a changed cell near the change, in 3D and on the planes along each axis.
 
-The preview (`g`) shows the cleaned result. `scripts/annotation/clean_annotation.py` runs steps 3-5 on a
+The preview (`g`) shows the cleaned result. `scripts/annotation/clean_annotation.py` runs steps 3, 4 and 6 on a
 finished annotation, for the cells that differ from the base. `scripts/annotation/replay_session.py` computes a
 finished session again with the current fill and cleanup, from your stored slice edits.
 
