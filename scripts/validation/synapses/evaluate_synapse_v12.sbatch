@@ -68,8 +68,9 @@ N_LINKS=$(find "$IHC_LINKS" -maxdepth 1 -name "*_ihc" | wc -l)
 
 # Prints "<threshold> <min_distance>" of the best val F1. Arguments: checkpoint, seed name.
 select_setting() {
-	python -m flamingo_tools.synapse_detection.gridsearch -m "$1" -s "$TRAIN/train_val_split.json" \
-		-i "$TRAIN/images" -l "$TRAIN/labels" --ihc_dir "$IHC_LINKS" | tee "$OUT/gridsearch_$2.txt" |
+	python "$SCRIPT_REPO"/scripts/validation/synapses/gridsearch_detection_params.py -m "$1" \
+		-s "$TRAIN/train_val_split.json" -i "$TRAIN/images" -l "$TRAIN/labels" --ihc_dir "$IHC_LINKS" |
+		tee "$OUT/gridsearch_$2.txt" |
 		sed -n 's/^Best: threshold \([0-9.]*\), min_distance \([0-9]*\).*/\1 \2/p'
 }
 

@@ -48,7 +48,7 @@ VOXEL_SIZE = (0.38, 0.38, 0.38)  # µm per voxel in x, y, z order.
 
 # Production values, kept in one place so a pipeline change is easy to mirror. The detect_synapses
 # template of slurm-workflows passes the same threshold. Every synapses.json entry written before
-# 2026-10-28 used min_distance 2. Select new values with flamingo_tools/synapse_detection/gridsearch.py
+# 2026-10-28 used min_distance 2. Select new values with gridsearch_detection_params.py
 # on the validation crops, not on these.
 PRODUCTION_THRESHOLD = get_default_detection_settings("Synapses")["threshold"]
 PRODUCTION_MIN_DISTANCE = get_default_detection_settings("Synapses")["min_distance"]

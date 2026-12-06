@@ -435,7 +435,7 @@ IHC=$ROOT/trained_models/IHC/v11_cochlea_distance_unet_IHC_supervised_2026-07-20
 # Train with the v11 recipe on the v11 data folder and its split.
 python scripts/synapse_marker_detection/train_synapse_detection.py -m <name> --random_state 42 -s <save_root>
 # Select the setting on the consensus val crops. --ihc_dir holds <crop>_ihc/segmentation.zarr.
-python -m flamingo_tools.synapse_detection.gridsearch -m <checkpoint>/latest.pt \
+python scripts/validation/synapses/gridsearch_detection_params.py -m <checkpoint>/latest.pt \
     --ihc_dir $ROOT/predictions/val_synapses/production_2026-09-25/v7
 # Score test v11 once, at the production setting. Use a new output root for every run.
 OUT=$ROOT/predictions/val_synapses/production_<date>/<name>

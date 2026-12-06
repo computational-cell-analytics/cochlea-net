@@ -29,6 +29,8 @@ setup(
             "flamingo_tools.table_info = flamingo_tools.analysis.cli:table_info",
             "flamingo_tools.correct_annotation = flamingo_tools.annotation.cli:correct_annotation",
             "flamingo_tools.export_data = flamingo_tools.export_data.cli:export_data",
+            "flamingo_tools.spot_intensity = flamingo_tools.synapse_detection.cli:spot_intensity",
+            "flamingo_tools.stain_comparison = flamingo_tools.synapse_detection.cli:stain_comparison",
             # TODO: MoBIE conversion
         ],
         "napari.manifest": [
