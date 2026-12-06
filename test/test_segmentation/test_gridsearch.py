@@ -48,11 +48,11 @@ class TestIHCGridsearch(unittest.TestCase):
                 self.assertTrue(label_path.endswith("_annotations.tif"))
 
     def test_gridsearch_returns_best_params(self):
-        from flamingo_tools.segmentation.gridsearch import gridsearch
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
         with tempfile.TemporaryDirectory() as tmp_dir:
             val_dir = self._create_val_dir(tmp_dir)
             model_path = self._create_model(tmp_dir)
-            best_params, best_score = gridsearch(
+            best_params, best_score = gridsearch_watershed_params(
                 val_dir, model_path,
                 grid_search_values=self.GRID_SEARCH_VALUES,
                 block_shape=(32, 64, 64), halo=(4, 8, 8),
@@ -66,12 +66,12 @@ class TestIHCGridsearch(unittest.TestCase):
             self.assertLessEqual(best_score, 1.0)
 
     def test_gridsearch_writes_per_image_json(self):
-        from flamingo_tools.segmentation.gridsearch import gridsearch
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
         with tempfile.TemporaryDirectory() as tmp_dir:
             val_dir = self._create_val_dir(tmp_dir)
             model_path = self._create_model(tmp_dir)
             result_dir = os.path.join(tmp_dir, "results")
-            gridsearch(
+            gridsearch_watershed_params(
                 val_dir, model_path,
                 result_dir=result_dir,
                 grid_search_values=self.GRID_SEARCH_VALUES,
@@ -89,14 +89,14 @@ class TestIHCGridsearch(unittest.TestCase):
                     self.assertIn("center_distance_threshold", rec)
 
     def test_gridsearch_resumes_from_cache(self):
-        from flamingo_tools.segmentation.gridsearch import gridsearch
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
         with tempfile.TemporaryDirectory() as tmp_dir:
             val_dir = self._create_val_dir(tmp_dir, n_images=1)
             model_path = self._create_model(tmp_dir)
             result_dir = os.path.join(tmp_dir, "results")
 
             # First run: writes JSON
-            params1, score1 = gridsearch(
+            params1, score1 = gridsearch_watershed_params(
                 val_dir, model_path,
                 result_dir=result_dir,
                 grid_search_values=self.GRID_SEARCH_VALUES,
@@ -104,7 +104,7 @@ class TestIHCGridsearch(unittest.TestCase):
             )
 
             # Second run: must load from cache (model path is invalid to verify no re-prediction)
-            params2, score2 = gridsearch(
+            params2, score2 = gridsearch_watershed_params(
                 val_dir, "nonexistent_model.pt",
                 result_dir=result_dir,
                 grid_search_values=self.GRID_SEARCH_VALUES,

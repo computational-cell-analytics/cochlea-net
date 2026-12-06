@@ -47,7 +47,7 @@ class TestDetectionGridsearch(unittest.TestCase):
                 "segmentation", data=segmentation
             )
             with mock.patch.object(gs, "prediction_impl", return_value=(None, heatmap)):
-                return gs.gridsearch(
+                return gs.gridsearch_detection_params(
                     "model.pt", ihc_dir, image_dir=image_dir, label_dir=label_dir, out_channels=1
                 )
 

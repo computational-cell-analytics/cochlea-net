@@ -2,8 +2,11 @@
 
 CI installs the package in editable mode, which also finds folders that find_packages() leaves out.
 """
+import importlib
 import os
 import runpy
+import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -34,6 +37,36 @@ class TestPackaging(unittest.TestCase):
 
     def test_napari_manifest_is_package_data(self):
         self.assertIn("napari.yaml", _setup_kwargs()["package_data"]["flamingo_tools"])
+
+
+# The packages that re-export names of their submodules.
+EXPORTING_PACKAGES = [
+    "flamingo_tools", "flamingo_tools.segmentation", "flamingo_tools.training", "flamingo_tools.postprocessing",
+    "flamingo_tools.export_data",
+]
+
+
+class TestLazyExports(unittest.TestCase):
+    def test_package_import_loads_no_heavy_dependency(self):
+        heavy = ["torch", "torch_em", "napari", "pybdv", "networkx", "elf.parallel", "skimage"]
+        code = (
+            f"import sys; import {', '.join(EXPORTING_PACKAGES)}; "
+            f"print(','.join(m for m in {heavy!r} if m in sys.modules))"
+        )
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.strip(), "")
+
+    def test_every_exported_name_resolves(self):
+        for name in EXPORTING_PACKAGES:
+            package = importlib.import_module(name)
+            for export in package.__all__:
+                self.assertTrue(callable(getattr(package, export)), f"{name}.{export}")
+            self.assertTrue(set(package.__all__) <= set(dir(package)))
+
+    def test_submodule_is_not_shadowed(self):
+        import flamingo_tools.segmentation.gridsearch as gridsearch
+
+        self.assertTrue(hasattr(gridsearch, "gridsearch_watershed_params"))
 
 
 if __name__ == "__main__":

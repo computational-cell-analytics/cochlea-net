@@ -1,5 +1,10 @@
 """Functionality for model training.
 """
 
-from .utils import get_3d_model, get_supervised_loader  # noqa: F401
-from .mean_teacher_training import mean_teacher_training  # noqa: F401
+from ..lazy_utils import lazy_exports
+
+__getattr__, __dir__, __all__ = lazy_exports(__name__, {
+    "get_3d_model": ".utils",
+    "get_supervised_loader": ".utils",
+    "mean_teacher_training": ".mean_teacher",
+})

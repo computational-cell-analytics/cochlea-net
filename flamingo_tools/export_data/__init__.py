@@ -8,16 +8,12 @@ Each export has two functions:
 
 The command line interface is `flamingo_tools.export_data`.
 """
-from .frequency import export_frequency, export_frequency_cochlea
-from .lower_resolution import export_lower_resolution, export_lower_resolution_cochlea
-from .marker import export_marker, export_marker_cochlea
-from .subtypes import export_subtypes, export_subtypes_cochlea
-from .synapses import export_synapses, export_synapses_cochlea
+from ..lazy_utils import lazy_exports
 
-__all__ = [
-    "export_frequency", "export_frequency_cochlea",
-    "export_lower_resolution", "export_lower_resolution_cochlea",
-    "export_marker", "export_marker_cochlea",
-    "export_subtypes", "export_subtypes_cochlea",
-    "export_synapses", "export_synapses_cochlea",
-]
+__getattr__, __dir__, __all__ = lazy_exports(__name__, {
+    "export_frequency": ".frequency", "export_frequency_cochlea": ".frequency",
+    "export_lower_resolution": ".lower_resolution", "export_lower_resolution_cochlea": ".lower_resolution",
+    "export_marker": ".marker", "export_marker_cochlea": ".marker",
+    "export_subtypes": ".subtypes", "export_subtypes_cochlea": ".subtypes",
+    "export_synapses": ".synapses", "export_synapses_cochlea": ".synapses",
+})

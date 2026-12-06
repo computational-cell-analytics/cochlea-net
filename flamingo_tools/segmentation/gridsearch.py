@@ -39,7 +39,7 @@ def _find_image_label_pairs(val_dir, annotation_suffix=_ANNOTATION_SUFFIX):
     return pairs
 
 
-def gridsearch(
+def gridsearch_watershed_params(
     val_dir,
     model_path,
     result_dir=None,
@@ -172,9 +172,9 @@ def get_or_compute_best_params(
         model_path: Path to the model file (used as the cache key).
         val_dir: Directory containing TIF image / annotation pairs.
         annotation_suffix: Suffix distinguishing label files from image files.
-        grid_search_values: Parameter sweep dict forwarded to :func:`gridsearch`.
+        grid_search_values: Parameter sweep dict forwarded to :func:`gridsearch_watershed_params`.
         **gridsearch_kwargs: Additional keyword arguments forwarded to
-            :func:`gridsearch` (e.g. ``block_shape``, ``halo``, ``min_size``).
+            :func:`gridsearch_watershed_params` (e.g. ``block_shape``, ``halo``, ``min_size``).
 
     Returns:
         Tuple ``(best_params, best_score)``.
@@ -187,7 +187,7 @@ def get_or_compute_best_params(
         print(f"Loaded cached best params from {cache_path}")
         return data["params"], data["score"]
 
-    best_params, best_score = gridsearch(
+    best_params, best_score = gridsearch_watershed_params(
         val_dir, model_path,
         annotation_suffix=annotation_suffix,
         grid_search_values=grid_search_values,

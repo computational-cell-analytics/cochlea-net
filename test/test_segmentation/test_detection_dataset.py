@@ -21,7 +21,7 @@ from flamingo_tools.synapse_detection.training import (
     DetectionLoss,
     EpochCosineSchedule,
     _samples_per_dataset,
-    get_3d_model,
+    get_synapse_unet,
 )
 
 try:
@@ -406,7 +406,7 @@ class TestModelNormalization(unittest.TestCase):
         normalization has to match between training and inference again.
         """
         torch.manual_seed(0)
-        model = get_3d_model(in_channels=1, out_channels=1).eval()
+        model = get_synapse_unet(in_channels=1, out_channels=1).eval()
         raw = torch.rand(1, 1, 16, 64, 64) * 4000
         with torch.no_grad():
             unnormalized = model(raw)
