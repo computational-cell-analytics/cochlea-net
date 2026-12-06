@@ -633,10 +633,14 @@ class TestPrepareCorrection(unittest.TestCase):
         self.assertGreater(np.ptp(resumed.outline((30, 50, 35))[:, 0]), 20)
 
     def test_resume_restart(self):
+        # The row items of this crop depend on the MKL rounding, because its cells are closer than the minimal tip
+        # spacing. Two missing cells give two items with every MKL code path.
+        self.s3[self.annotation == 2] = 0
         controller = self.prepare(annotation_path=self.annotation_path).controller
         controller.view()
         controller.defer()
         queue = list(controller.queue)
+        self.assertGreater(len(queue), 1)
         self.assertEqual(self.prepare(annotation_path=self.annotation_path).controller.queue, queue)
         restarted = self.prepare(annotation_path=self.annotation_path, restart=True).controller
         self.assertEqual(sorted(restarted.queue), sorted(queue))
