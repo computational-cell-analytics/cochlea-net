@@ -357,7 +357,7 @@ class TestExtractBlocksEndToEnd(unittest.TestCase):
         from io import StringIO
 
         import imageio.v3 as imageio
-        from flamingo_tools.postprocessing.extract_block_utils import _crop_file_name
+        from flamingo_tools.postprocessing.extract_block_utils import crop_file_name
         from flamingo_tools.postprocessing import cli
 
         output_dir = os.path.join(self.folder, "crops")
@@ -371,7 +371,7 @@ class TestExtractBlocksEndToEnd(unittest.TestCase):
         self.assertEqual(len(params["crop_centers"]), 4)
         self.assertEqual(params["path_method"], "graph")
 
-        expected = sorted(_crop_file_name(center, "M_T_L", "PV", ".tif") for center in params["crop_centers"])
+        expected = sorted(crop_file_name(center, "M_T_L", "PV", ".tif") for center in params["crop_centers"])
         self.assertEqual(sorted(os.listdir(output_dir)), expected)
         crop = imageio.imread(os.path.join(output_dir, expected[0]))
         self.assertEqual(crop.shape, (4, 8, 8))

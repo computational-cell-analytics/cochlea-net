@@ -241,7 +241,7 @@ template of slurm-workflows passes the threshold 0.5 and keeps the default `min_
 also detects with `min_distance` 1 since 2026-10-28.
 
 **Apply v12-ens like any other model file.** `load_model_from_path` builds the `MeanEnsemble`, and
-`_get_model_out_channels` reads the output channels of its members. So `--checkpoint_path` of
+`model_utils.model_out_channels` reads the output channels of its members. So `--checkpoint_path` of
 `flamingo_tools.run_detection`, `--model_synapse` of `prediction.py` and the gridsearch take the
 file as it is. There are four differences to a single network:
 
@@ -381,7 +381,7 @@ F1 on the six consensus crops at (0.5, 2), from `reproducibility/model_accuracy/
    +0.013 on the val crops and +0.012 to +0.018 on the test crops. The low threshold adds false
    positives that the two val crops do not show (v11-1 on base2: 37 at (0.10, 1), 3 at (0.5, 2)).
 10. **Block shape and halo matter, the normalization does not.** Predict with
-    `_PREDICTION_BLOCK_SHAPE` and `_PREDICTION_HALO`.
+    `PREDICTION_BLOCK_SHAPE` and `PREDICTION_HALO`.
 
 ### v3 seed replicates (Figure 2c)
 

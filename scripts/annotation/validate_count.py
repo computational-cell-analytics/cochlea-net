@@ -2,7 +2,7 @@
 
 The count is k = round(gap / spacing) - 1, with the gap between the positions of the two end cells along the row.
 The spacing rules:
-- crop: the median gap between neighbouring typical cells outside the stretch (`region._row_spacing`, the rule of
+- crop: the median gap between neighbouring typical cells outside the stretch (`region.row_spacing`, the rule of
   `--region`);
 - local_typical: the median of the 2 nearest gaps on each side of the stretch, between typical cells;
 - local_all: the same between all row cells of 5000 voxels or more (also the atypical ones).
@@ -25,7 +25,7 @@ import tifffile
 
 from flamingo_tools.annotation.ids import compact
 from flamingo_tools.annotation.issues import MIN_CELL_SIZE, cell_voxels
-from flamingo_tools.annotation.region import ANNOTATION, _Frame, _row_spacing, row_context
+from flamingo_tools.annotation.region import ANNOTATION, RowFrame, row_spacing, row_context
 
 from validate_region import OPEN_ISSUES, VOXEL_SIZE, gt_crops, stretches
 
@@ -51,14 +51,14 @@ def run_crop(crop):
         print(f"{crop['name']}: {error}")
         return []
     rows = []
-    for inner, ends in stretches(gt, _Frame(row, gt.shape, VOXEL_SIZE), LENGTHS):
+    for inner, ends in stretches(gt, RowFrame(row, gt.shape, VOXEL_SIZE), LENGTHS):
         labels = np.where(np.isin(gt, inner), 0, gt).astype("uint32")
         _, row = row_context(labels, {}, VOXEL_SIZE)
-        frame = _Frame(row, gt.shape, VOXEL_SIZE)
+        frame = RowFrame(row, gt.shape, VOXEL_SIZE)
         coords = cell_voxels(labels)
         candidates = {label_id: frame.candidate(ANNOTATION, voxels) for label_id, voxels in coords.items()}
         low, high = sorted(candidates[end].position for end in ends)
-        crop_spacing = _row_spacing(frame, coords, low, high)
+        crop_spacing = row_spacing(frame, coords, low, high)
         typical = [c.position for c in candidates.values() if c.eligible and not low < c.position < high]
         everything = [c.position for label_id, c in candidates.items()
                       if len(coords[label_id]) >= MIN_CELL_SIZE and c.distance < 15.0 and not low < c.position < high]

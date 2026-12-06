@@ -37,7 +37,7 @@ from scipy.spatial import cKDTree
 from scipy.stats import spearmanr
 
 from flamingo_tools.annotation.crop_reference import open_source
-from flamingo_tools.postprocessing.extract_block_utils import _crop_bounds, _crop_file_name, extract_block_json_wrapper
+from flamingo_tools.postprocessing.extract_block_utils import crop_bounds, crop_file_name, extract_block_json_wrapper
 from flamingo_tools.postprocessing.measurements import compute_object_measures
 from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality, ihc_row_quality
 from flamingo_tools.s3_utils import default_table_path
@@ -285,11 +285,11 @@ def extract_crops(out_dir, crop_root, halo, stain, overwrite=False):
         flagged = objects[objects["class"].isin(ERROR_CLASSES)]
         crop_rows, issue_rows = [], []
         for crop, center in zip(crops.itertuples(index=False), centers):
-            crop_name = _crop_file_name(center, cochlea, stain, "")
+            crop_name = crop_file_name(center, cochlea, stain, "")
             inside = (np.abs(flagged[COLUMNS].values - center) < crop_size / 2).all(axis=1)
             in_crop = flagged[inside]
-            seg_path = os.path.join(folder, _crop_file_name(center, cochlea, segmentation, ".tif"))
-            start, _ = _crop_bounds(center, halo, VOXEL_SIZE)
+            seg_path = os.path.join(folder, crop_file_name(center, cochlea, segmentation, ".tif"))
+            start, _ = crop_bounds(center, halo, VOXEL_SIZE)
             issue_rows += _issue_rows(crop_name, in_crop, tifffile.imread(seg_path), start)
             ids = {name: ",".join(str(i) for i in in_crop.loc[in_crop["class"] == name, "label_id"])
                    for name in ERROR_CLASSES}

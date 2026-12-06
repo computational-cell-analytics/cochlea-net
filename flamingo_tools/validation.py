@@ -36,7 +36,7 @@ def _normalize_cochlea_name(name):
     return f"{prefix}_{number:06d}_{postfix}"
 
 
-def _parse_annotation_path(annotation_path):
+def parse_annotation_path(annotation_path):
     fname = os.path.basename(annotation_path)
     name_parts = fname.split("_")
     cochlea = _normalize_cochlea_name(name_parts[0])
@@ -106,9 +106,9 @@ def fetch_data_for_evaluation(
 
     # Parse which ID and which cochlea from the name.
     if cochlea is None:
-        cochlea, slice_id = _parse_annotation_path(annotation_path)
+        cochlea, slice_id = parse_annotation_path(annotation_path)
     else:
-        _, slice_id = _parse_annotation_path(annotation_path)
+        _, slice_id = parse_annotation_path(annotation_path)
 
     # Compute the roi for the given z-extent.
     if z_extent == 0:

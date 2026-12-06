@@ -295,7 +295,7 @@ def _axis_field(
     return axes * np.where(axes @ reference["axis"] < 0, -1.0, 1.0)[:, None]
 
 
-def _valley(extent: np.ndarray, lo: int, hi: int) -> Optional[int]:
+def extent_valley(extent: np.ndarray, lo: int, hi: int) -> Optional[int]:
     """Return the position of the smallest column length in [lo, hi], or None if it is at the window edge.
 
     Of equal minima, the one nearest the middle is taken. A minimum at the window edge is a slope, not a neck.
@@ -315,7 +315,7 @@ def _neck(extent: np.ndarray, a: int, b: int) -> int:
     in the middle.
     """
     for lo, hi in ((a + (b - a) // 4, b - (b - a) // 4), (a, b)):
-        valley = _valley(extent, lo, hi)
+        valley = extent_valley(extent, lo, hi)
         if valley is not None:
             return valley
     return (a + b) // 2
@@ -390,7 +390,7 @@ def _partition_along_path(
         # The valley is searched within a quarter cell of each equal-size position, so no part is tiny.
         fractions = (np.arange(1, n_cells)[:, None] + np.array([-0.25, 0.25])) / n_cells
         windows = np.searchsorted(cumulative, cumulative[-1] * fractions)
-        bounds.extend(v if (v := _valley(extent, lo, hi)) is not None else (lo + hi) // 2 for lo, hi in windows)
+        bounds.extend(v if (v := extent_valley(extent, lo, hi)) is not None else (lo + hi) // 2 for lo, hi in windows)
     return np.searchsorted(sorted(bounds), index, side="right")
 
 

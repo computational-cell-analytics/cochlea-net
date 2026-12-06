@@ -6,7 +6,7 @@ from typing import List, Optional
 import pandas as pd
 from flamingo_tools.json_utils import check_new_key, update_json
 from flamingo_tools.validation import (
-    _parse_annotation_path, compute_scores_for_annotated_slice, compute_scores_from_counts,
+    parse_annotation_path, compute_scores_for_annotated_slice, compute_scores_from_counts,
     fetch_data_for_evaluation,
 )
 
@@ -100,7 +100,7 @@ def run_evaluation(
     for folder in annotation_folders:
         annotator = "consensus" if "consensus" in folder else folder[len("Annotations"):]
         for annotation_path in sorted(glob(os.path.join(root, folder, "*.csv"))):
-            cochlea, slice_id = _parse_annotation_path(annotation_path)
+            cochlea, slice_id = parse_annotation_path(annotation_path)
             if cochleae is None or cochlea in cochleae:
                 slices.append((annotator, annotation_path, cochlea, slice_id))
     if cochleae is not None:

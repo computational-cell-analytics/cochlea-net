@@ -38,7 +38,7 @@ from flamingo_tools.annotation.borders import interface, refine_partition
 from flamingo_tools.annotation.ids import IdMap, compact
 from flamingo_tools.annotation.issues import annotation_row_path, cell_voxels
 from flamingo_tools.postprocessing.ihc_morphology import (
-    correct_ihc_row, foot_points, ihc_row_reference, row_frame, _valley,
+    correct_ihc_row, foot_points, ihc_row_reference, row_frame, extent_valley,
 )
 
 ROOT = os.path.expanduser("~/Documents/lightsheet-cochlea/ihc_annotations")
@@ -164,7 +164,7 @@ def path_cut(voxels, points, axes, k):
     cumulative = np.cumsum(np.bincount(index, minlength=len(extent)))
     fractions = (np.arange(1, k)[:, None] + np.array([-0.25, 0.25])) / k
     windows = np.searchsorted(cumulative, cumulative[-1] * fractions)
-    bounds = [v if (v := _valley(extent, lo, hi)) is not None else (lo + hi) // 2 for lo, hi in windows]
+    bounds = [v if (v := extent_valley(extent, lo, hi)) is not None else (lo + hi) // 2 for lo, hi in windows]
     return np.searchsorted(sorted(bounds), index, side="right") + 1
 
 

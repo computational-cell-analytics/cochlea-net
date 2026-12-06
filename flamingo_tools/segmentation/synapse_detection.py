@@ -23,7 +23,7 @@ from elf.parallel.local_maxima import find_local_maxima
 from elf.parallel.distance_transform import map_points_to_objects
 from flamingo_tools.cpu_utils import available_cpus
 from flamingo_tools.file_utils import read_image_data
-from flamingo_tools.model_utils import get_default_detection_settings
+from flamingo_tools.model_utils import get_default_detection_settings, model_out_channels
 from flamingo_tools.segmentation.unet_prediction import _load_mean_std, prediction_impl, SelectChannel
 import flamingo_tools.s3_utils as s3_utils
 
@@ -40,8 +40,8 @@ _DETECTION_BLOCK_VOXELS = 32_000_000
 # Both the single-job and the parallel entry point must use the same values. The block is
 # tuned for the A100 and needs ~19 GB, so it applies to GPU runs only. The prediction array
 # always runs on a GPU, so its tasks agree on the grid.
-_PREDICTION_BLOCK_SHAPE = (64, 256, 256)
-_PREDICTION_HALO = (16, 64, 64)
+PREDICTION_BLOCK_SHAPE = (64, 256, 256)
+PREDICTION_HALO = (16, 64, 64)
 
 
 def _normalize_voxel_size(voxel_size):
@@ -64,19 +64,6 @@ def _normalize_voxel_size(voxel_size):
     return tuple(voxel_size)
 
 
-def _get_model_out_channels(model_path):
-    """Return the number of output channels of a model file or trainer checkpoint."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        obj = torch.load(model_path, map_location="cpu", weights_only=False)
-    if isinstance(obj, dict) and "model_state" in obj:
-        model_kwargs = obj["init"]["model_kwargs"]
-        # A MeanEnsemble keeps the arguments of its members under 'model_kwargs'.
-        model_kwargs = model_kwargs.get("model_kwargs", model_kwargs)
-        return model_kwargs.get("out_channels", 1)
-    return obj.state_dict()["out_conv.bias"].shape[0]
-
-
 def pad_to_block_shape(input_path: str, input_key: str, output_folder: str) -> Tuple[str, Tuple[int, ...]]:
     """Zero-pad a crop up to a multiple of the production block shape.
 
@@ -96,7 +83,7 @@ def pad_to_block_shape(input_path: str, input_key: str, output_folder: str) -> T
     """
     raw = np.asarray(zarr.open(store=input_path, mode="r")[input_key][:])
     shape = raw.shape
-    target = tuple(int(np.ceil(s / b) * b) for s, b in zip(shape, _PREDICTION_BLOCK_SHAPE))
+    target = tuple(int(np.ceil(s / b) * b) for s, b in zip(shape, PREDICTION_BLOCK_SHAPE))
     if target == shape:
         return input_path, shape
 
@@ -408,16 +395,16 @@ def _predict_synapses(
     # chunks of the input. The production block would need ~19 GB of host memory per block.
     have_cuda = torch.cuda.is_available()
     if block_shape is None and have_cuda:
-        block_shape = _PREDICTION_BLOCK_SHAPE
+        block_shape = PREDICTION_BLOCK_SHAPE
     if halo is None and have_cuda:
-        halo = _PREDICTION_HALO
+        halo = PREDICTION_HALO
     prediction_impl(
         input_path, input_key, output_folder, model_path,
         scale=None,
         block_shape=block_shape,
         halo=halo,
         apply_postprocessing=False,
-        output_channels=_get_model_out_channels(model_path),
+        output_channels=model_out_channels(model_path),
         prediction_instances=prediction_instances, slurm_task_id=slurm_task_id,
         mean=mean, std=std,
     )

@@ -314,7 +314,7 @@ and k = round(gap / spacing) - 1.
 
 | Spacing | 2 cells | 3 cells | 4 cells | 5 cells | All: correct | Mean abs. error |
 |---|---|---|---|---|---|---|
-| crop median (`region._row_spacing`, the `--region` rule) | 0.830 | 0.854 | 0.750 | 0.690 | 0.786 | 0.246 |
+| crop median (`region.row_spacing`, the `--region` rule) | 0.830 | 0.854 | 0.750 | 0.690 | 0.786 | 0.246 |
 | local, 2 gaps on each side, typical cells | 0.868 | 0.771 | 0.659 | 0.690 | 0.754 | 0.283 |
 | local, 2 gaps on each side, all row cells | 0.849 | 0.708 | 0.682 | 0.667 | 0.733 | 0.299 |
 

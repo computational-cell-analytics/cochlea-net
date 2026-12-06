@@ -18,7 +18,7 @@ from flamingo_tools.s3_utils import MOBIE_FOLDER, default_image_path, default_ta
 from flamingo_tools.voxel_utils import AXIS_PROJECTION, AXIS_ZYX_DIM, normalize_voxel_size, position_to_voxel
 
 
-def _crop_bounds(
+def crop_bounds(
     coords: List[float],
     roi_halo: List[int],
     voxel_size: Union[float, Tuple[float, float, float]],
@@ -43,7 +43,7 @@ def _crop_roi(
         voxel_size: The voxel size in micrometer, scalar or (x, y, z).
         shape: The shape of the volume, ZYX.
     """
-    full_begin, full_end = _crop_bounds(coords, roi_halo, voxel_size)
+    full_begin, full_end = crop_bounds(coords, roi_halo, voxel_size)
     begin = np.maximum(full_begin, 0)
     end = np.minimum(full_end, np.asarray(shape))
     if np.any(begin >= end):
@@ -54,7 +54,7 @@ def _crop_roi(
     return tuple(slice(int(b), int(e)) for b, e in zip(begin, end))
 
 
-def _crop_file_name(coords: List[float], dataset_name: Optional[str], suffix: Optional[str], extension: str) -> str:
+def crop_file_name(coords: List[float], dataset_name: Optional[str], suffix: Optional[str], extension: str) -> str:
     coord_string = "-".join([str(int(round(c))).zfill(4) for c in coords])
     prefix = "" if dataset_name is None else f"{dataset_name.replace('_', '-')}_"
     suffix = "" if suffix is None else f"_{suffix.replace('_', '-')}"
@@ -103,7 +103,7 @@ def extract_block_single(
     """
     if os.path.isdir(output_path):
         extension = ".tif" if output_key is None else ".n5"
-        output_path = os.path.join(output_path, _crop_file_name(coords, dataset_name, channel_name, extension))
+        output_path = os.path.join(output_path, crop_file_name(coords, dataset_name, channel_name, extension))
 
     if os.path.exists(output_path) and not force_overwrite:
         print(f"Skipping block extraction because {output_path} already exists.")
@@ -318,10 +318,10 @@ def save_mask_from_hull_vertices(
         voxel_size=voxel_size,
     )
     if shape is not None:
-        full_begin, _ = _crop_bounds(coords, roi_halo, voxel_size)
+        full_begin, _ = crop_bounds(coords, roi_halo, voxel_size)
         roi = _crop_roi(coords, roi_halo, voxel_size, shape)
         density_mask = density_mask[tuple(slice(r.start - b, r.stop - b) for r, b in zip(roi, full_begin))]
-    output_path = os.path.join(output_path, _crop_file_name(coords, dataset_name, "hull", ".tif"))
+    output_path = os.path.join(output_path, crop_file_name(coords, dataset_name, "hull", ".tif"))
     imageio.imwrite(output_path, density_mask, compression="zlib")
 
 
@@ -356,7 +356,7 @@ def extract_points_single(
     Returns:
         The path of the CSV file.
     """
-    output_file = os.path.join(output_path, _crop_file_name(coords, dataset_name, name, ".csv"))
+    output_file = os.path.join(output_path, crop_file_name(coords, dataset_name, name, ".csv"))
     if os.path.exists(output_file) and not force_overwrite:
         print(f"Skipping point extraction because {output_file} already exists.")
         return output_file

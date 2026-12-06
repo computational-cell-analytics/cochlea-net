@@ -113,7 +113,7 @@ def source_group(name: str) -> str:
     return f"v{source_rank(name)[0]}"
 
 
-class _Frame:
+class RowFrame:
     """The row frame of the crop: path points, local axes and the typical IHC."""
 
     def __init__(self, row: RowContext, shape: Sequence[int], voxel_size: float):
@@ -173,7 +173,7 @@ def row_context(
     return path, RowContext(points, axes, reference)
 
 
-def _row_spacing(frame: _Frame, coords: Dict[int, np.ndarray], low: float, high: float) -> float:
+def row_spacing(frame: RowFrame, coords: Dict[int, np.ndarray], low: float, high: float) -> float:
     """The median distance between neighbouring typical cells outside the stretch, in path pixels."""
     positions = []
     for voxels in coords.values():
@@ -220,13 +220,13 @@ def propose_region(
     if rule not in RULES:
         raise ValueError(f"Invalid rule {rule}. Choose one of {RULES}.")
     path, row = path_row or row_context(id_labels, sources, voxel_size)
-    frame = _Frame(row, base.shape, voxel_size)
+    frame = RowFrame(row, base.shape, voxel_size)
     id_coords = cell_voxels(id_labels)
     for end in ends:
         if end not in id_coords:
             raise ValueError(f"The end cell {end} is not in the labels.")
     low, high = sorted(frame.position(id_coords[end]) for end in ends)
-    spacing = _row_spacing(frame, id_coords, low, high)
+    spacing = row_spacing(frame, id_coords, low, high)
     n_cells = int(round((high - low) / spacing)) - 1
     if n_cells < 1:
         raise ValueError(f"The cells {ends} are neighbours ({(high - low) * voxel_size:.1f} um apart, spacing "
@@ -303,7 +303,7 @@ def end_base_labels(base: np.ndarray, id_labels: np.ndarray, ends: Sequence[int]
     return labels
 
 
-def _stretch_box(frame: _Frame, low: float, high: float, spacing: float) -> Tuple[slice, ...]:
+def _stretch_box(frame: RowFrame, low: float, high: float, spacing: float) -> Tuple[slice, ...]:
     """The bounding box of the path points of the stretch, with a margin of the IHC length."""
     points = frame.row.points[int(np.floor(low)):int(np.ceil(high)) + 1]
     margin = frame.row.reference["length_axis"] / frame.voxel_size + spacing
@@ -321,7 +321,7 @@ def _coords_in(labels: np.ndarray, box: Tuple[slice, ...]) -> Dict[int, np.ndarr
     return coords
 
 
-def _add_unions(pool: List[Candidate], frame: _Frame, shape: Sequence[int]) -> None:
+def _add_unions(pool: List[Candidate], frame: RowFrame, shape: Sequence[int]) -> None:
     """Add the union of each overlapping pair of candidates of two models. Its agreement is their overlap."""
     singles = [c for c in pool if c.group not in (ANNOTATION, "union")]
     for i, a in enumerate(singles):
@@ -347,7 +347,7 @@ def _select(pool: List[Candidate], slot: float, interval: float, rule: str) -> O
     return min(fallback, key=lambda c: c.score(slot, interval)) if fallback else None
 
 
-def _end_offset(frame: _Frame, coords: Dict[int, np.ndarray], ends: Sequence[int]) -> np.ndarray:
+def _end_offset(frame: RowFrame, coords: Dict[int, np.ndarray], ends: Sequence[int]) -> np.ndarray:
     """The mean offset of the end cell centers from the path, for the position of a missing cell."""
     offsets = []
     for end in ends:
@@ -357,7 +357,7 @@ def _end_offset(frame: _Frame, coords: Dict[int, np.ndarray], ends: Sequence[int
 
 
 def _stretch_labels(
-    base: np.ndarray, frame: _Frame, low: float, high: float, box: Tuple[slice, ...], kept: set,
+    base: np.ndarray, frame: RowFrame, low: float, high: float, box: Tuple[slice, ...], kept: set,
 ) -> List[int]:
     """The row labels of the base between the end cells, without the kept labels."""
     removed = []

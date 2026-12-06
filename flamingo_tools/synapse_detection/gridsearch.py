@@ -14,10 +14,10 @@ import pandas as pd
 import zarr
 from skimage.feature import peak_local_max
 
+from flamingo_tools.model_utils import model_out_channels
 from flamingo_tools.segmentation.synapse_detection import (
-    _PREDICTION_BLOCK_SHAPE,
-    _PREDICTION_HALO,
-    _get_model_out_channels,
+    PREDICTION_BLOCK_SHAPE,
+    PREDICTION_HALO,
     map_and_filter_detections,
     pad_to_block_shape,
 )
@@ -49,7 +49,7 @@ def _predict_heatmap(image_path, raw_key, model_path, out_channels):
         padded_path, shape = pad_to_block_shape(image_path, raw_key, tmp_dir)
         _, pred = prediction_impl(
             padded_path, raw_key, None, model_path,
-            scale=None, block_shape=_PREDICTION_BLOCK_SHAPE, halo=_PREDICTION_HALO,
+            scale=None, block_shape=PREDICTION_BLOCK_SHAPE, halo=PREDICTION_HALO,
             apply_postprocessing=False, output_channels=out_channels,
         )
     heatmap = pred[0] if pred.ndim == 4 else pred
@@ -116,7 +116,7 @@ def gridsearch(
         of every setting.
     """
     if out_channels is None:
-        out_channels = _get_model_out_channels(model_path)
+        out_channels = model_out_channels(model_path)
     if thresholds is None:
         thresholds = np.round(np.arange(0.05, 3.0, 0.05), 2)
 
