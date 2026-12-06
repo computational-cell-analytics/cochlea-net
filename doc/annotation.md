@@ -131,6 +131,10 @@ A proposal prefills the edit slices:
   the cells that share a corrected cell with it. A new cell of the correction gets a new label. The cells of the
   group are in the focus. Only the voxels that kept their label since the start take part, so an earlier visit
   wins over the proposal.
+- The borders of a partition proposal follow the shape of the group (`borders.refine_partition`). The row
+  correction cuts a merged label across the row path. The tool first moves each cut so that each cell is close to
+  an ellipsoid. Then it fits a plane through the concave crease of the outer surface where two cells meet. Where
+  the crease has too few voxels, the border of the first step stays.
 
 "Clear proposal" shows the current labels without the proposal, and the item stays open. "Reset" brings the
 proposal back. "Reject proposal" closes the item without a change.

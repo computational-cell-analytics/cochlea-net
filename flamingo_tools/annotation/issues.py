@@ -30,6 +30,8 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 from skimage.morphology import ball
 
+from .borders import refine_partition
+
 # The 5th percentile of the IHC length along the local axis in um, of the refined annotations of the IHC_v11
 # training crops (scripts/ihc_postprocessing/results/standard_ihc.tsv, feature 'length', tonotopy 'all').
 STANDARD_LENGTH_P5 = {"mouse": 19.5, "gerbil": 23.5}
@@ -404,7 +406,8 @@ def ihc_findings(
 
     - row_*: the report of `correct_ihc_row` on the annotation with its own row path. Rows with the class
       'uncertain' or 'off_row', the flag 'review', or an action other than 'keep'. The labels that the correction
-      splits, merges, repartitions or removes get the corrected partition as the proposal (`row_proposals`).
+      splits, merges, repartitions or removes get the corrected partition as the proposal (`row_proposals`). The
+      borders of the partition follow the shape of the merged labels (`borders.refine_partition`).
     - short: a complete row IHC whose length along the local axis is below the species 5th percentile, or
       below `short_factor` times the 75th percentile of the complete row IHCs of the crop. The second rule finds
       a row section of cut cells.
@@ -433,7 +436,9 @@ def ihc_findings(
 
     corrected, report, _ = correct_ihc_row(labels, path, reference, voxel_size)
     changed = report.loc[report["action"].isin(["split", "merge", "repartition", "remove"]), "label_id"]
-    proposals = row_proposals(labels, corrected, [int(i) for i in changed if int(i) in coords])
+    changed = [int(i) for i in changed if int(i) in coords]
+    corrected = refine_partition(labels, corrected, changed, voxel_size)
+    proposals = row_proposals(labels, corrected, changed)
     for record in report.to_dict("records"):
         label_id = int(record["label_id"])
         flagged = record["class"] in ("uncertain", "off_row") or record["review"] or record["action"] != "keep"
