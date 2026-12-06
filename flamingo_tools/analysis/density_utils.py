@@ -13,7 +13,7 @@ from skimage.measure import regionprops
 
 from flamingo_tools.analysis.seg_table_utils import filter_table
 from flamingo_tools.file_utils import read_image_data
-from flamingo_tools.s3_utils import default_table_path, read_table
+from flamingo_tools.s3_utils import default_image_path, default_table_path, read_table
 from flamingo_tools.json_utils import export_dictionary_as_json
 from flamingo_tools.postprocessing.extract_block_utils import extract_density_crops
 from flamingo_tools.voxel_utils import AXIS_PROJECTION, AXIS_ZYX_DIM, normalize_voxel_size
@@ -1002,13 +1002,7 @@ def calc_sgn_density(
         if seg_path is None and json_params is not None:
             dataset_name = json_params["dataset_name"]
             seg_channel = json_params.get("segmentation_channel", "SGN_v2")
-            if s3:
-                seg_path = f"{dataset_name}/images/ome-zarr/{seg_channel}.ome.zarr"
-            else:
-                seg_path = os.path.join(
-                    mobie_dir, dataset_name, "images", "ome-zarr",
-                    f"{seg_channel}.ome.zarr",
-                )
+            seg_path = default_image_path(dataset_name, seg_channel, s3=s3, mobie_dir=mobie_dir)
 
     # Load segmentation if overlap filtering is requested.
     segmentation = None

@@ -14,6 +14,7 @@ import zarr
 from elf.io import open_file
 from elf.parallel.local_maxima import find_local_maxima
 from flamingo_tools.cpu_utils import available_cpus
+from flamingo_tools.segmentation.synapse_detection import to_mobie_spot_table
 from flamingo_tools.segmentation.unet_prediction import prediction_impl
 from tqdm import tqdm
 
@@ -157,12 +158,8 @@ def sgn_detection(
             verbose=True, n_threads=n_threads,
         )
 
-        # Save the result in mobie compatible format.
-        detections = np.concatenate(
-            [np.arange(1, len(detections_maxima) + 1)[:, None], detections_maxima[:, ::-1]], axis=1
-        )
-        detections = pd.DataFrame(detections, columns=["spot_id", "x", "y", "z"])
-        detections.to_csv(detection_path, index=False, sep="\t")
+        # The detections stay in pixel coordinates.
+        to_mobie_spot_table(detections_maxima, voxel_size=(1, 1, 1)).to_csv(detection_path, index=False, sep="\t")
     else:
         detections_maxima = None
 

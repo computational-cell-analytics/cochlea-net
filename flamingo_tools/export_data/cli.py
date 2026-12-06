@@ -209,7 +209,7 @@ _COMMANDS = {
 }
 
 
-def _read_table(path: Optional[str]) -> Optional[pd.DataFrame]:
+def _read_optional_table(path: Optional[str]) -> Optional[pd.DataFrame]:
     return None if path is None else pd.read_csv(path, sep="\t")
 
 
@@ -297,8 +297,8 @@ def _run(args, mode):
         )
         if mode == _PATH:
             export_lower_resolution(
-                table=_read_table(args.table), sgn_table=_read_table(args.sgn_table),
-                ihc_table=_read_table(args.ihc_table), **source, **options, **common,
+                table=_read_optional_table(args.table), sgn_table=_read_optional_table(args.sgn_table),
+                ihc_table=_read_optional_table(args.ihc_table), **source, **options, **common,
             )
         else:
             export_lower_resolution_cochlea(
@@ -308,14 +308,14 @@ def _run(args, mode):
 
     elif command == "marker":
         if mode == _PATH:
-            export_marker(table=_read_table(args.table), **source, **common)
+            export_marker(table=_read_optional_table(args.table), **source, **common)
         else:
             export_marker_cochlea(channels=args.channels, table_path=args.table, **source, **common)
 
     elif command == "subtypes":
         options = dict(stains=args.stains, merge_masks=args.merge_masks)
         if mode == _PATH:
-            export_subtypes(table=_read_table(args.table), **source, **options, **common)
+            export_subtypes(table=_read_optional_table(args.table), **source, **options, **common)
         else:
             export_subtypes_cochlea(segmentation=args.segmentation, **source, **options, **common)
 
@@ -332,7 +332,7 @@ def _run(args, mode):
             if source["name"] is None:
                 source["name"] = _table_name(args.synapse_table)
             export_synapses(
-                synapse_table=_read_table(args.synapse_table), ihc_table=_read_table(args.ihc_table),
+                synapse_table=_read_optional_table(args.synapse_table), ihc_table=_read_optional_table(args.ihc_table),
                 **source, **options, **common,
             )
         else:
@@ -343,7 +343,7 @@ def _run(args, mode):
     elif command == "frequency":
         options = dict(components=args.components, colormap=args.colormap)
         if mode == _PATH:
-            export_frequency(table=_read_table(args.table), **source, **options, **common)
+            export_frequency(table=_read_optional_table(args.table), **source, **options, **common)
         else:
             export_frequency_cochlea(segmentation=args.segmentation, **source, **options, **common)
 

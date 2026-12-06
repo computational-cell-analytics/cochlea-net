@@ -31,7 +31,7 @@ from scipy.spatial import cKDTree
 from skimage.morphology import ball
 
 from ..voxel_utils import box_at_border, union_box, voxel_box, voxels_at_border
-from .borders import refine_partition
+from .borders import overlap_groups, refine_partition
 
 # The 5th percentile of the IHC length along the local axis in um, of the refined annotations of the IHC_v11
 # training crops (scripts/ihc_postprocessing/results/standard_ihc.tsv, feature 'length', tonotopy 'all').
@@ -341,29 +341,15 @@ def row_proposals(labels: np.ndarray, corrected: np.ndarray, label_ids: Sequence
         background. The input is the label of the voxel at the detection; the controller drops a row once the voxel
         changes.
     """
-    foreground = (labels > 0) | (corrected > 0)
-    pairs, counts = np.unique(np.stack([labels[foreground], corrected[foreground]]), axis=1, return_counts=True)
-    inputs = np.bincount(labels[foreground].astype("int64"))
-    outputs = np.bincount(corrected[foreground].astype("int64"))
-    # An input and an output with a large shared part belong to one group (union-find over the pairs).
-    parent: Dict[Tuple[str, int], Tuple[str, int]] = {}
-
-    def root(node):
-        while parent.setdefault(node, node) != node:
-            node = parent[node]
-        return node
-
-    for a, b, n in zip(*pairs, counts):
-        if a > 0 and b > 0 and (n >= 0.1 * inputs[a] or n >= 0.1 * outputs[b]):
-            parent[root(("in", int(a)))] = root(("out", int(b)))
+    group_of = {}
+    for group_in, group_out in overlap_groups(labels, corrected, None, 0.1):
+        group_of.update({label_id: (group_in, group_out) for label_id in group_in})
 
     boxes = {"in": ndimage.find_objects(labels), "out": ndimage.find_objects(corrected)}
     proposals = {}
     for label_id in label_ids:
-        group = root(("in", int(label_id)))
-        members = [node for node in list(parent) if root(node) == group]
-        group_in = sorted(i for kind, i in members if kind == "in") or [int(label_id)]
-        group_out = sorted(i for kind, i in members if kind == "out")
+        group_in, group_out = group_of.get(int(label_id), ([int(label_id)], []))
+        members = [("in", i) for i in group_in] + [("out", i) for i in group_out]
         member_boxes = [boxes[kind][i - 1] for kind, i in members if i <= len(boxes[kind])]
         member_boxes = [box for box in member_boxes if box is not None]
         if not member_boxes:

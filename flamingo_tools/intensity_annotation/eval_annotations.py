@@ -196,7 +196,7 @@ def find_inbetween_ids(
     arr_negexc: np.typing.ArrayLike,
     arr_allweak: np.typing.ArrayLike,
     roi_seg: np.typing.ArrayLike,
-) -> List[int]:
+) -> Tuple[List[int], List[int], List[int], List[int], List[int]]:
     """Identify list of segmentation IDs inbetween thresholds.
 
     Args:
@@ -205,7 +205,8 @@ def find_inbetween_ids(
         roi_seg: Region of interest of segmentation.
 
     Returns:
-        A list of the ids that are in between the respective thresholds.
+        The ids that are in between the respective thresholds, and the ids that overlap with the positive or
+        negative labels of each array: allweak_pos, negexc_neg, allweak_neg, negexc_pos.
     """
     negexc_neg = find_overlapping_masks(arr_negexc, roi_seg, label_id_base=NEGATIVE_LABEL)
     allweak_pos = find_overlapping_masks(arr_allweak, roi_seg, label_id_base=POSITIVE_LABEL)

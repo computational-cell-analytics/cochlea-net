@@ -1067,11 +1067,32 @@ def minimal_connection_distance(points):
     return max_edge
 
 
+# The parameters of the Greenwood function f(x) = A * (10 ** (a * x) - k) in kHz, with x the length fraction.
+GREENWOOD_PARAMS = {
+    # Ou and Bohne, Hear Res 2000, "EDGES": 1.5 to 86 kHz.
+    "mouse": {"A": 1.46, "a": 1.77, "k": 0},
+    # Keppeler et al., PNAS 2021, https://doi.org/10.1073/pnas.2014472118: 0.0105 to 43.82 kHz.
+    "gerbil": {"A": 0.35, "a": 2.1, "k": 0.7},
+    # OTOF mice: Mueller, Hearing Research 202 (2005) 63-73, https://doi.org/10.1016/j.heares.2004.08.011,
+    # f(x) = 10 ** (a * (k - (1 - x))) with a = 100 / 82.5 and k = 1.565, 4.84 to 78.8 kHz.
+    "mouse_otof": {"A": 1, "a": 100 / 82.5, "k": -0.684848485},
+}
+
+
+def greenwood_frequency(length_fraction, animal: str = "mouse"):
+    """Get the frequency in kHz at a length fraction, with the parameters `GREENWOOD_PARAMS[animal]`."""
+    params = GREENWOOD_PARAMS[animal]
+    return params["A"] * (10 ** (params["a"] * length_fraction) - params["k"])
+
+
+def greenwood_length_fraction(frequency, animal: str = "mouse"):
+    """Get the length fraction of a frequency in kHz, the inverse of `greenwood_frequency`."""
+    params = GREENWOOD_PARAMS[animal]
+    return np.log10(frequency / params["A"] + params["k"]) / params["a"]
+
+
 def map_frequency(path_dict: dict, animal: str = "mouse", otof: bool = False) -> dict:
-    """Map the frequency range of SGNs in the cochlea
-    using Greenwood function f(x) = A * (10 **(ax) - K).
-    Values for humans: a=2.1, k=0.88, A = 165.4 [kHz].
-    For mice: fit values between minimal (1kHz) and maximal (80kHz) values
+    """Map the frequency range of SGNs in the cochlea with the Greenwood function, see `GREENWOOD_PARAMS`.
 
     Args:
         path_dict: Dictionary of the nodes of the central path, each holding 'length_fraction'.
@@ -1082,43 +1103,13 @@ def map_frequency(path_dict: dict, animal: str = "mouse", otof: bool = False) ->
     Returns:
         The same dictionary, with 'frequency[kHz]' added to every node.
     """
-    if otof and animal == "mouse":
-        # freq_min = 4.84 kHz
-        # freq_max = 78.8 kHz
-        # Mueller, Hearing Research 202 (2005) 63-73, https://doi.org/10.1016/j.heares.2004.08.011
-        # function has format f(x) = 10 ** (a * (k - (1-x)))
-        var_a = 100 / 82.5
-        var_k = 1.565
-        var_A = 1
-        # bring it into same format as previous equation:
-        # f(x) = 10 ** (a * (k - (1-x)))
-        # f(x) = 10 ** (ax - (-a * (k-1)))
-        # f(x) = 10 ** (ax - c) with c = (-a * (k-1))
-        var_a = 100 / 82.5
-        var_k = -0.684848485
-        var_A = 1
-
-    elif animal == "mouse":
-        # freq_min = 1.5 kHz
-        # freq_max = 86 kHz
-        # ou bohne 2000 Hear res, "EDGES"
-        var_A = 1.46
-        var_a = 1.77
-        var_k = 0
-
-    elif animal == "gerbil":
-        # freq_min = 0.0105 kHz
-        # freq_max = 43.82 kHz
-        # values used by keppeler, PNAS 2021 Vol. 118 No. 18, https://doi.org/10.1073/pnas.2014472118
-        var_A = 0.35
-        var_a = 2.1
-        var_k = 0.7
-
-    else:
+    if animal not in ("mouse", "gerbil"):
         raise ValueError("Animal not supported. Use either 'mouse' or 'gerbil'.")
+    if otof and animal == "mouse":
+        animal = "mouse_otof"
 
     for key in path_dict.keys():
-        path_dict[key]["frequency[kHz]"] = var_A * (10 ** (var_a * path_dict[key]["length_fraction"]) - var_k)
+        path_dict[key]["frequency[kHz]"] = greenwood_frequency(path_dict[key]["length_fraction"], animal)
 
     return path_dict
 

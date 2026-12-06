@@ -67,21 +67,23 @@ def default_table_path(
     seg_channel: str,
     s3: bool = False,
     mobie_dir: str = MOBIE_FOLDER,
+    table_name: str = "default.tsv",
 ) -> str:
-    """Build the path of the default segmentation table of one cochlea.
+    """Build the path of a table of a segmentation of one cochlea, by default its segmentation table.
 
     Args:
         cochlea: Name of the cochlea, the "dataset_name" of a parameter file.
         seg_channel: Name of the segmentation channel.
         s3: Build a path relative to the S3 bucket instead of a local one.
         mobie_dir: Local MoBIE directory. Ignored when s3 is set.
+        table_name: File name of the table in the table folder of the segmentation.
 
     Returns:
-        Path of the segmentation table.
+        Path of the table.
     """
     if s3:
-        return f"{cochlea}/tables/{seg_channel}/default.tsv"
-    return os.path.join(mobie_dir, cochlea, "tables", seg_channel, "default.tsv")
+        return f"{cochlea}/tables/{seg_channel}/{table_name}"
+    return os.path.join(mobie_dir, cochlea, "tables", seg_channel, table_name)
 
 
 def default_image_path(

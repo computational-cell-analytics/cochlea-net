@@ -129,9 +129,9 @@ def _matches(patch: np.ndarray, reference: np.ndarray, min_correlation: float = 
 def open_source(cochlea: str, source: str):
     """The s0 array of an S3 source, as a lazy zarr array."""
     import zarr
-    from flamingo_tools.s3_utils import get_s3_path
+    from flamingo_tools.s3_utils import default_image_path, get_s3_path
 
-    store, _ = get_s3_path(f"{cochlea}/images/ome-zarr/{source}.ome.zarr")
+    store, _ = get_s3_path(default_image_path(cochlea, source, s3=True))
     return zarr.open(store, mode="r")["s0"]
 
 

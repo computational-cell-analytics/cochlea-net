@@ -65,7 +65,7 @@ def load_region_sources(
     return {name: read_reference(info, name, cache_dir) for name in available}
 
 
-def _region_items(
+def _propose_region_items(
     labels: np.ndarray,
     session: Session,
     regions: Sequence[Tuple[int, int]],
@@ -211,8 +211,8 @@ def prepare_correction(
         else:
             sources = {name: compact(source)[0] for name, source in sources.items()}
         base_source = "annotation" if edit_annotation else s3_name
-        items, row = _region_items(labels, session, regions, id_labels, id_original, sources, base_source,
-                                   settings.voxel_size)
+        items, row = _propose_region_items(labels, session, regions, id_labels, id_original, sources, base_source,
+                                           settings.voxel_size)
         if issue_rows is not None and len(issue_rows):
             findings = table_findings(issue_rows, labels, cell_voxels(labels), table_ids.get("original"),
                                       table_ids.get("source_labels"))

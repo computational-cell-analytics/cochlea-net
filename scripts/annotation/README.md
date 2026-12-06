@@ -733,6 +733,6 @@ the edit slices per unit (real + single), and the count:
   both are equal (border -0.08 um, -0.29..0.11). The pre-fixed rule (fewer slice errors on the rule set, interval
   without 0) keeps the combination.
 
-The refactored `refine_partition` (shared grouping `borders._groups`) gives the same partition as in round 9 in all
+The refactored `refine_partition` (shared grouping `borders.overlap_groups`) gives the same partition as in round 9 in all
 93 real cases. `refine_parts` gives back the start partition if a step empties a part, so the refinement keeps the
 count of `correct_ihc_row`. On the 35 crops, no part is empty.

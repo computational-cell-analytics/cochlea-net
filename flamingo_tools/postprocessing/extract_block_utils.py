@@ -13,6 +13,7 @@ from scipy.spatial import ConvexHull
 from skimage.draw import polygon as sk_polygon
 from skimage.transform import rescale
 
+from flamingo_tools.export_data.utils import crop_suffix
 from flamingo_tools.file_utils import read_image_data
 from flamingo_tools.s3_utils import MOBIE_FOLDER, default_image_path, default_table_path, read_table
 from flamingo_tools.voxel_utils import AXIS_PROJECTION, AXIS_ZYX_DIM, normalize_voxel_size, position_to_voxel
@@ -55,10 +56,10 @@ def _crop_roi(
 
 
 def crop_file_name(coords: List[float], dataset_name: Optional[str], suffix: Optional[str], extension: str) -> str:
-    coord_string = "-".join([str(int(round(c))).zfill(4) for c in coords])
-    prefix = "" if dataset_name is None else f"{dataset_name.replace('_', '-')}_"
-    suffix = "" if suffix is None else f"_{suffix.replace('_', '-')}"
-    return f"{prefix}crop_{coord_string}{suffix}{extension}"
+    """Get the file name of a block: <dataset>_crop_<x>-<y>-<z>_<suffix><extension>, with '-' for '_' in the names."""
+    prefix = "" if dataset_name is None else dataset_name.replace("_", "-")
+    suffix = None if suffix is None else suffix.replace("_", "-")
+    return f"{prefix}{crop_suffix(coords, suffix=suffix)}{extension}".removeprefix("_")
 
 
 def extract_block_single(

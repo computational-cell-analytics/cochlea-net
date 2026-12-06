@@ -129,13 +129,13 @@ class RowFrame:
         return float(np.median(self.foot_index(voxels)))
 
     def candidate(self, source: str, voxels: np.ndarray, base_label: Optional[int] = None) -> Candidate:
+        from flamingo_tools.postprocessing.ihc_morphology import path_direction
+
         reference, points = self.row.reference, self.row.points
         position = self.position(voxels)
         index = int(round(position))
         axis = self.row.axes[index]
-        tangent = points[min(index + 1, len(points) - 1)] - points[max(index - 1, 0)]
-        tangent = tangent - (tangent @ axis) * axis
-        tangent /= max(np.linalg.norm(tangent), 1e-6)
+        tangent = path_direction(points[min(index + 1, len(points) - 1)] - points[max(index - 1, 0)], axis)
         distance = self.tree.query(voxels.mean(axis=0))[0] * self.voxel_size
         return Candidate(
             source, source_group(source), source_rank(source), voxels, position,

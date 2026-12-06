@@ -235,7 +235,7 @@ def map_and_filter_detections(
     return detections
 
 
-def _to_mobie_format(coords: np.ndarray, voxel_size: Tuple[float, float, float]) -> pd.DataFrame:
+def to_mobie_spot_table(coords: np.ndarray, voxel_size: Tuple[float, float, float]) -> pd.DataFrame:
     """Convert (N, 3) [z, y, x] pixel coordinates to a MoBIE-compatible spot table."""
     coords = np.concatenate(
         [np.arange(1, len(coords) + 1)[:, None], coords[:, ::-1]], axis=1
@@ -292,13 +292,13 @@ def synapse_detection_from_prediction(
             pred, min_distance=min_distance, threshold_abs=threshold,
             block_shape=det_block_shape, n_threads=n_threads,
         )
-        detections = _to_mobie_format(coords, voxel_size)
+        detections = to_mobie_spot_table(coords, voxel_size)
         detections.to_csv(detection_path, index=False, sep="\t")
 
         if save_no_flow:
             base, ext = os.path.splitext(detection_path)
             no_flow_path = f"{base}_no-flow{ext}"
-            _to_mobie_format(no_flow_coords, voxel_size).to_csv(no_flow_path, index=False, sep="\t")
+            to_mobie_spot_table(no_flow_coords, voxel_size).to_csv(no_flow_path, index=False, sep="\t")
     else:
         print(f"Skipping peak detection. {detection_path} already exists.")
         detections = pd.read_csv(detection_path, sep="\t")

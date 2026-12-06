@@ -19,7 +19,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from skimage.segmentation import relabel_sequential
 
-from .s3_utils import get_s3_path, BUCKET_NAME, SERVICE_ENDPOINT
+from .s3_utils import BUCKET_NAME, SERVICE_ENDPOINT, default_image_path, default_table_path, get_s3_path
 
 # Column order of point annotations, which are stored in pixel coordinates.
 COORDINATE_COLUMNS = ["axis-0", "axis-1", "axis-2"]
@@ -45,8 +45,7 @@ def parse_annotation_path(annotation_path):
 
 
 def _get_table(fs, cochlea, seg_name):
-    internal_path = os.path.join(BUCKET_NAME, cochlea, "tables", seg_name, "default.tsv")
-    with fs.open(internal_path, "r") as f:
+    with fs.open(f"{BUCKET_NAME}/{default_table_path(cochlea, seg_name, s3=True)}", "r") as f:
         table = pd.read_csv(f, sep="\t")
     return table
 
@@ -118,9 +117,8 @@ def fetch_data_for_evaluation(
 
     if segmentation_folder is None:
         # Open the S3 connection, get the path to the SGN segmentation in S3.
-        internal_path = os.path.join(cochlea, "images", "ome-zarr", f"{seg_name}.ome.zarr")
         s3_store, fs = get_s3_path(
-            internal_path, bucket_name=BUCKET_NAME, service_endpoint=SERVICE_ENDPOINT
+            default_image_path(cochlea, seg_name, s3=True), bucket_name=BUCKET_NAME, service_endpoint=SERVICE_ENDPOINT
         )
         # Download the segmentation for this slice and the given z-extent.
         f = zarr.open(s3_store, mode="r")
@@ -166,8 +164,9 @@ def fetch_data_for_evaluation(
         imageio.imwrite(cache_path, segmentation, compression="zlib")
 
     if extra_data is not None:
-        internal_path = os.path.join(cochlea, "images", "ome-zarr", f"{extra_data}.ome.zarr")
-        s3_store, fs = get_s3_path(internal_path, bucket_name=BUCKET_NAME, service_endpoint=SERVICE_ENDPOINT)
+        s3_store, fs = get_s3_path(
+            default_image_path(cochlea, extra_data, s3=True), bucket_name=BUCKET_NAME, service_endpoint=SERVICE_ENDPOINT
+        )
         input_key = "s0"
         f = zarr.open(s3_store, mode="r")
         extra_im_data = f[input_key][roi]

@@ -74,9 +74,10 @@ def _instance_features(
     return features, coords, points
 
 
-def _path_direction(tangent: np.ndarray, axis: np.ndarray) -> np.ndarray:
+def path_direction(tangent: np.ndarray, axis: np.ndarray) -> np.ndarray:
+    """Return the unit direction of the path tangent across a unit axis: the tangent without its axis component."""
     direction = tangent - (tangent @ axis) * axis
-    return direction / np.linalg.norm(direction)
+    return direction / max(np.linalg.norm(direction), 1e-6)
 
 
 def _round(value: float) -> int:
@@ -588,7 +589,7 @@ def row_frame(
     for feature, voxels in zip(features.values(), coords.values()):
         feature["n_rel"] = feature["n_pixels"] / reference["n_pixels"]
         feature["length_axis"] = projected_extent(voxels, reference["axis"], voxel_size)
-        path_axis = _path_direction(feature["tangent"], reference["axis"])
+        path_axis = path_direction(feature["tangent"], reference["axis"])
         feature["length_path"] = projected_extent(voxels, path_axis, voxel_size)
         feature["short"] = feature["n_rel"] < 0.6 or feature["length_axis"] < 0.7 * reference["length_axis"]
         feature["row"] = feature["distance"] < max_row_distance
@@ -677,7 +678,7 @@ def ihc_row_reference(
         "n_pixels": float(scale * n_ref),
         "length_axis": float(scale * length_axis),
         "length_path": float(np.median([
-            projected_extent(voxels, _path_direction(feature["tangent"], axis), voxel_size)
+            projected_extent(voxels, path_direction(feature["tangent"], axis), voxel_size)
             for feature, voxels in aligned
         ])),
         "axis": axis,

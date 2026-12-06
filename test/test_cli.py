@@ -45,7 +45,7 @@ class TestStageArguments(unittest.TestCase):
         from flamingo_tools.segmentation import cli
 
         with mock.patch.object(sys, "argv", [command] + argv), \
-                mock.patch.object(cli, "_get_model_path", side_effect=lambda model_type, path: path or "default"):
+                mock.patch.object(cli, "_resolve_model_path", side_effect=lambda model_type, path: path or "default"):
             getattr(cli, command)()
 
     def check(self, module, function, command, argv, expected):
@@ -151,7 +151,8 @@ class TestSegmentationArguments(unittest.TestCase):
         from flamingo_tools.segmentation import cli, unet_prediction
 
         argv = ["run_segmentation", "-i", "in.n5", "-k", "s0", "-o", "out", "-m", model_type] + argv
-        with mock.patch.object(sys, "argv", argv), mock.patch.object(cli, "_get_model_path", return_value="model"), \
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(cli, "_resolve_model_path", return_value="model"), \
                 mock.patch.object(unet_prediction, "run_unet_prediction") as function:
             cli.run_segmentation()
         defaults = {"legacy_mask": False, "absolute_threshold": None, "background_factor": None}
