@@ -7,12 +7,12 @@ import numpy as np
 import pandas as pd
 
 from flamingo_tools.export_data.utils import (
-    cochlea_table, export_bounding_box, export_name, export_output_path, normalize_scales, normalize_voxel_size,
-    write_volume,
+    cochlea_table, export_bounding_box, export_name, export_output_path, normalize_scales, write_volume,
 )
 from flamingo_tools.file_utils import open_scale_level
 from flamingo_tools.postprocessing.sgn_subtype_utils import COCHLEAE, STAIN_TO_TYPE
 from flamingo_tools.s3_utils import MOBIE_FOLDER, default_image_path
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 # Merged masks use consecutive IDs after they select the types that apply to one cochlea.
 # This order gives N98L the IDs 1=Ia, 2=Ib, 3=Ic and 4=II.

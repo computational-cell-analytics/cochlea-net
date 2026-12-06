@@ -1,7 +1,7 @@
 import argparse
 
 import flamingo_tools.s3_utils as s3_utils
-from flamingo_tools.export_data.utils import normalize_voxel_size
+from flamingo_tools.voxel_utils import normalize_voxel_size
 from flamingo_tools.segmentation.sgn_detection import sgn_detection
 
 

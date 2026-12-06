@@ -348,9 +348,9 @@ class TestRefinedCentralPath(unittest.TestCase):
 class TestSharedPathSteps(unittest.TestCase):
 
     def test_run_length_skips_the_gaps_between_components(self):
-        from flamingo_tools.postprocessing.cochlea_mapping import _centroids_per_component, measure_run_length
+        from flamingo_tools.postprocessing.cochlea_mapping import centroids_per_component, measure_run_length
         table, _, _ = _make_arc_table()
-        components = _centroids_per_component(table, [1, 2, 3])
+        components = centroids_per_component(table, [1, 2, 3])
 
         without_gap, path_dict = measure_run_length(components, path_method="graph")
         with_gap, _ = measure_run_length(components, path_method="graph", include_gap=True)

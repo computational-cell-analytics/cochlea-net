@@ -9,7 +9,7 @@ import tifffile
 from tqdm import tqdm
 
 from ..cpu_utils import available_cpus
-from ..export_data.utils import normalize_voxel_size
+from ..voxel_utils import normalize_voxel_size
 
 # Label values used by the napari annotation layer, see `annotation_utils.annotation_napari`.
 NEGATIVE_LABEL = 1

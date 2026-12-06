@@ -21,6 +21,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy.spatial import cKDTree
 
+from ..voxel_utils import projected_extent
 from .cleanup import clean_labels
 from .crop_reference import model_rank
 from .issues import RowContext, annotation_row_path, cell_voxels, inner_point
@@ -139,15 +140,10 @@ class _Frame:
         return Candidate(
             source, source_group(source), source_rank(source), voxels, position,
             n_rel=len(voxels) / reference["n_pixels"],
-            length_axis=_extent(voxels, axis) * self.voxel_size / reference["length_axis"],
-            length_path=_extent(voxels, tangent) * self.voxel_size / reference["length_path"],
+            length_axis=projected_extent(voxels, axis, self.voxel_size) / reference["length_axis"],
+            length_path=projected_extent(voxels, tangent, self.voxel_size) / reference["length_path"],
             distance=distance, base_label=base_label,
         )
-
-
-def _extent(voxels: np.ndarray, direction: np.ndarray) -> float:
-    projection = voxels @ direction
-    return float(np.percentile(projection, 98) - np.percentile(projection, 2))
 
 
 def _iou(a: np.ndarray, b: np.ndarray, shape: Sequence[int]) -> float:

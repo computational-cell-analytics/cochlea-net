@@ -10,6 +10,8 @@ from typing import Callable, Collection, Dict, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage
 
+from ..voxel_utils import voxel_box
+
 
 FACES_2D = ndimage.generate_binary_structure(2, 1)
 FACES_3D = ndimage.generate_binary_structure(3, 1)
@@ -146,8 +148,7 @@ def _smooth(labels: np.ndarray, movable: np.ndarray, targets: Collection[int], s
     """Set the movable voxels to the label with the largest smoothed mask, if it is a target label, in place."""
     pad = int(np.ceil(3 * sigma)) + 1
     voxels = np.argwhere(movable)
-    box = tuple(slice(max(lo - pad, 0), min(hi + pad + 1, size))
-                for lo, hi, size in zip(voxels.min(axis=0), voxels.max(axis=0), labels.shape))
+    box = voxel_box(voxels, labels.shape, pad)
     region, inside = labels[box], movable[box]
     competitors = np.unique(region)
     best = np.full(region.shape, -1.0, dtype="float32")

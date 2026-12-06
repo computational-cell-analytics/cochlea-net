@@ -131,7 +131,7 @@ class TestExtractBlockSingle(unittest.TestCase):
         self.assertEqual(imageio.imread(path).shape, (6, 6, 8))
 
     def test_hull_mask_is_clipped_like_crop(self):
-        from flamingo_tools.analysis.density_utils import hull_to_mask
+        from flamingo_tools.postprocessing.extract_block_utils import hull_to_mask
         from flamingo_tools.postprocessing.extract_block_utils import save_mask_from_hull_vertices
 
         coords, roi_halo = [0.5, 0.5, 2], [4, 3, 3]
@@ -148,7 +148,7 @@ class TestExtractBlockSingle(unittest.TestCase):
 
     def test_hull_mask_uses_crop_voxel_grid(self):
         """A crop center between voxels gives a mask on the voxel grid of the crop."""
-        from flamingo_tools.analysis.density_utils import hull_to_mask
+        from flamingo_tools.postprocessing.extract_block_utils import hull_to_mask
 
         # The center (10.2, 5.1, 8.3) um lies in the voxel (z, y, x) = (8, 10, 20). The crop starts at x = 8 um,
         # so its voxel centers in x are 8.0, 8.5, ... um, and 9.5, 10.0 and 10.5 um lie inside the hull.

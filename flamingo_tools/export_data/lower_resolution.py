@@ -10,11 +10,12 @@ from elf.parallel import isin
 from flamingo_tools.cpu_utils import available_cpus
 from flamingo_tools.export_data.utils import (
     cochlea_table, crop_filter_volume, export_bounding_box, export_name, export_output_path,
-    filter_volume_downscale_factors, normalize_scales, normalize_voxel_size, write_volume,
+    filter_volume_downscale_factors, normalize_scales, write_volume,
 )
 from flamingo_tools.file_utils import is_label_dtype, open_scale_level
 from flamingo_tools.postprocessing.label_components import filter_cochlea_volume, filter_cochlea_volume_single
 from flamingo_tools.s3_utils import MOBIE_FOLDER, default_image_path
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 DEFAULT_CHANNELS = ("PV", "Vglut3", "CTBP2")
 

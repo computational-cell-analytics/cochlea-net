@@ -13,6 +13,7 @@ import tifffile
 import zarr
 
 from flamingo_tools.s3_utils import BUCKET_NAME, MOBIE_FOLDER, create_s3_target, default_table_path, read_table
+from flamingo_tools.voxel_utils import normalize_voxel_size, position_to_voxel
 
 # Short aliases for source names that differ between cochleae, mapped to
 # (source type, name prefix, preferred source names). A cochlea often holds several versions of a
@@ -34,26 +35,6 @@ CROP_FILE_PATTERN = re.compile(
 # Physical size of one cell of the down-sampled cochlea filter volume, in µm.
 # 48 * 0.38 reproduces the down-sampling factor that was hard-coded for isotropic 0.38 µm data.
 FILTER_CELL_SIZE = 48 * 0.38
-
-
-def normalize_voxel_size(voxel_size: Union[float, Sequence[float]]) -> Tuple[float, float, float]:
-    """Normalize a voxel size to a (x, y, z) tuple of three values.
-
-    Args:
-        voxel_size: Voxel size in µm, either a single value for isotropic data, a sequence with a
-            single value, or a sequence of three values in (x, y, z) order.
-
-    Returns:
-        Voxel size as a tuple of three values in (x, y, z) order.
-    """
-    if isinstance(voxel_size, (int, float)):
-        return (float(voxel_size),) * 3
-    values = tuple(float(v) for v in voxel_size)
-    if len(values) == 1:
-        values = values * 3
-    if len(values) != 3:
-        raise ValueError(f"voxel_size must have 1 or 3 values, got {len(values)}.")
-    return values
 
 
 def normalize_scales(scale: Union[int, Sequence[int]]) -> List[int]:
@@ -114,8 +95,7 @@ def compute_crop_bb(
     if roi_halo is None and axis is None:
         raise ValueError("roi_halo is required unless axis is also given.")
 
-    voxel_size_zyx = np.array(normalize_voxel_size(voxel_size)[::-1])
-    center_zyx = np.round(np.array(crop_center[::-1]) / (voxel_size_zyx * 2 ** scale)).astype(int)
+    center_zyx = position_to_voxel(crop_center, voxel_size, scale)
 
     if roi_halo is None:
         start = np.zeros(3, dtype=int)

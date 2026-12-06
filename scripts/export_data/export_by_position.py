@@ -32,10 +32,11 @@ from flamingo_tools.export_data import (
     export_synapses_cochlea,
 )
 from flamingo_tools.export_data.utils import (
-    crop_suffix, discover_crops, discover_source_types, find_crop_files, layer_kind, normalize_voxel_size,
-    resolve_source_name, source_types, synapse_source_for_ihc,
+    crop_suffix, discover_crops, discover_source_types, find_crop_files, layer_kind, resolve_source_name,
+    source_types, synapse_source_for_ihc,
 )
 from flamingo_tools.s3_utils import BUCKET_NAME, SERVICE_ENDPOINT, get_s3_path
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 DEFAULT_POSITIONS = {"length_fraction": {"apex": [0.15], "mid": [0.5], "base": [0.85]}}
 

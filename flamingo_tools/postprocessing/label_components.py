@@ -13,8 +13,13 @@ from bioimage_cpp.utils import Blocking
 from elf.io import open_file
 from flamingo_tools.cpu_utils import available_cpus
 from flamingo_tools.json_utils import archive_processing_params, load_processing_params
+from flamingo_tools.postprocessing.cochlea_mapping import (
+    arc_length, auto_max_edge_distance, component_graph, find_most_distant_nodes, measure_run_length,
+    order_components, path_dict_from_components, path_dict_to_central_path_table, resample_path,
+)
 from flamingo_tools.s3_utils import (default_table_path, read_table, MOBIE_FOLDER,
                                      table_name_prefix)
+from flamingo_tools.voxel_utils import downscaled_centroids, normalize_voxel_size
 from scipy.ndimage import distance_transform_edt, binary_dilation, binary_closing
 from scipy.sparse import csr_matrix
 from scipy.spatial import distance
@@ -137,12 +142,7 @@ def compute_table_on_the_fly(
     Returns:
         The segmentation table.
     """
-    if not isinstance(voxel_size, float):
-        if len(voxel_size) == 1:
-            voxel_size = voxel_size * 3
-        assert len(voxel_size) == 3
-    else:
-        voxel_size = (voxel_size,) * 3
+    voxel_size = normalize_voxel_size(voxel_size)
 
     props = measure.regionprops(segmentation)
     label_ids = np.array([prop.label for prop in props])
@@ -244,60 +244,6 @@ def filter_segmentation(
     )
 
     return n_ids, n_ids_filtered
-
-
-def downscaled_centroids(
-    centroids: np.ndarray,
-    scale_factor: Union[int, Sequence[int]],
-    ref_dimensions: Optional[Tuple[float, float, float]] = None,
-    component_labels: Optional[List[int]] = None,
-    downsample_mode: str = "accumulated",
-) -> np.typing.NDArray:
-    """Downscale centroids in dataframe.
-
-    Args:
-        centroids: Centroids of SGN segmentation, ndarray of shape (N, 3)
-        scale_factor: Factor for downscaling coordinates, either a single value or one value per
-            axis, in the same axis order as the centroids.
-        ref_dimensions: Reference dimensions for downscaling. Taken from centroids if not supplied.
-        component_labels: List of component labels, which has to be supplied for the downsampling mode 'components'
-        downsample_mode: Flag for downsampling, either 'accumulated', 'capped', or 'components'.
-
-    Returns:
-        The downscaled array
-    """
-    factors = np.broadcast_to(np.asarray(scale_factor), (3,))
-    centroids_scaled = [(c[0] / factors[0], c[1] / factors[1], c[2] / factors[2]) for c in centroids]
-
-    if ref_dimensions is None:
-        ref_dimensions = (max([c[0] for c in centroids]),
-                          max([c[1] for c in centroids]),
-                          max([c[2] for c in centroids]))
-
-    bounding_dimensions_scaled = tuple(round(b // f + 1) for b, f in zip(ref_dimensions, factors))
-    new_array = np.zeros(bounding_dimensions_scaled)
-
-    if downsample_mode == "accumulated":
-        for c in centroids_scaled:
-            new_array[int(c[0]), int(c[1]), int(c[2])] += 1
-
-    elif downsample_mode == "capped":
-        for c in centroids_scaled:
-            new_array[int(c[0]), int(c[1]), int(c[2])] = 1
-
-    elif downsample_mode == "components":
-        if component_labels is None:
-            raise KeyError("Component labels must be supplied for downsampling with mode 'components'.")
-        for comp, centr in zip(component_labels, centroids_scaled):
-            if comp != 0:
-                new_array[int(centr[0]), int(centr[1]), int(centr[2])] = comp
-
-    else:
-        raise ValueError("Choose one of the downsampling modes 'accumulated', 'capped', or 'components'.")
-
-    new_array = np.round(new_array).astype(int)
-
-    return new_array
 
 
 def graph_connected_components(coords: dict, max_edge_distance: float, min_component_length: int):
@@ -586,8 +532,6 @@ def _compute_path_from_table(
     Returns:
         Total path length in µm and the raw path_dict from measure_run_length.
     """
-    from flamingo_tools.postprocessing.cochlea_mapping import measure_run_length
-
     centroids_components = []
     for label in component_list:
         subset = table[table["component_labels"] == label]
@@ -599,8 +543,6 @@ def _compute_path_from_table(
 
 def _central_path_table(path_dict: dict, total_distance: float) -> pd.DataFrame:
     """Convert a path_dict without a frequency mapping to a central path table."""
-    from flamingo_tools.postprocessing.cochlea_mapping import path_dict_to_central_path_table
-
     for item in path_dict.values():
         item["length[µm]"] = item["length_fraction"] * total_distance
         item["frequency[kHz]"] = 0.0
@@ -652,11 +594,7 @@ def ihc_row_path(centroids: np.ndarray) -> np.ndarray:
     Returns:
         The path in micrometers, in (x, y, z) order, resampled at 1 micrometer.
     """
-    from flamingo_tools.postprocessing.cochlea_mapping import (
-        _auto_max_edge_distance, _component_graph, find_most_distant_nodes, resample_path,
-    )
-
-    graph = _component_graph(centroids, _auto_max_edge_distance([centroids]))
+    graph = component_graph(centroids, auto_max_edge_distance([centroids]))
     nodes = nx.shortest_path(graph, *find_most_distant_nodes(graph), weight=lambda u, v, edge: edge["weight"] ** 2)
     return resample_path(centroids[nodes], 1.0)
 
@@ -665,7 +603,7 @@ def linked_row_path(table: pd.DataFrame, component_list: List[int]) -> np.ndarra
     """Compute the central path of an IHC row with one or more components.
 
     Each listed component gets its own path (`ihc_row_path`). The paths are linked end to start in the order
-    of the list, as in the tonotopic mapping (`_order_components`), and straight lines bridge the gaps. The
+    of the list, as in the tonotopic mapping (`order_components`), and straight lines bridge the gaps. The
     order is necessary: a component can pass closer to the middle of another component than to its end, for
     example on the next turn of the spiral. One path through all components can miss a part of a row with
     gaps.
@@ -680,15 +618,13 @@ def linked_row_path(table: pd.DataFrame, component_list: List[int]) -> np.ndarra
     Raises:
         ValueError: If a listed component holds less than 2 instances.
     """
-    from flamingo_tools.postprocessing.cochlea_mapping import _order_components, resample_path
-
     coords = table[["anchor_x", "anchor_y", "anchor_z"]].values
     labels = table["component_labels"].values
     for component in component_list:
         n_instances = (labels == component).sum()
         if n_instances < 2:
             raise ValueError(f"Component {component} holds {n_instances} instances. A path needs at least 2.")
-    paths = _order_components([ihc_row_path(coords[labels == component]) for component in component_list])
+    paths = order_components([ihc_row_path(coords[labels == component]) for component in component_list])
     return resample_path(np.concatenate(paths), 1.0)
 
 
@@ -834,10 +770,8 @@ def _check_labeling_params(
 
 def _row_path_table(row_path: np.ndarray) -> pd.DataFrame:
     """Convert the path of a refined IHC row to a central path table."""
-    from flamingo_tools.postprocessing.cochlea_mapping import _path_dict_from_components, arc_length
-
     length = arc_length(row_path)[-1]
-    return _central_path_table(_path_dict_from_components([row_path], length), length)
+    return _central_path_table(path_dict_from_components([row_path], length), length)
 
 
 class ComponentLabeling(NamedTuple):

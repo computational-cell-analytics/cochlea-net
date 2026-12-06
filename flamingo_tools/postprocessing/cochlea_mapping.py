@@ -8,8 +8,8 @@ the segmented structure: Rosenthal's canal for SGNs, the row of inner hair cells
 component, then links, orients and measures the components with code that is shared by every
 method:
 
-    CENTRAL_PATH_METHODS[path_method]  ->  _order_components  ->  _orient_apex_base
-                                       ->  _total_distance    ->  _path_dict_from_components
+    CENTRAL_PATH_METHODS[path_method]  ->  order_components  ->  _orient_apex_base
+                                       ->  _total_distance    ->  path_dict_from_components
 
 Adding a central path method
 ----------------------------
@@ -49,10 +49,10 @@ from scipy.ndimage import distance_transform_edt, binary_dilation, binary_closin
 from scipy.interpolate import interp1d
 from scipy.spatial import cKDTree, ConvexHull
 
-from flamingo_tools.postprocessing.label_components import downscaled_centroids
 from flamingo_tools.json_utils import load_processing_params, STEP_KEYS
 from flamingo_tools.s3_utils import (default_table_path, read_table, MOBIE_FOLDER,
                                      table_name_prefix)
+from flamingo_tools.voxel_utils import downscaled_centroids
 
 
 def path_dict_to_central_path_table(path_dict):
@@ -646,13 +646,13 @@ def component_paths_edt_refined(
             for path, centroids in zip(initial, centroids_components)]
 
 
-def _auto_max_edge_distance(centroids_components: List[np.ndarray]) -> int:
+def auto_max_edge_distance(centroids_components: List[np.ndarray]) -> int:
     """Edge distance that makes every component connected on its own.
 
     Each component needs a threshold of at least its largest minimum-spanning-tree edge to become
     one connected graph. The largest of those over all components is used for all of them, so that
     every component is built with the same rule. This says nothing about connecting the components
-    to each other, which `_order_components` does geometrically instead.
+    to each other, which `order_components` does geometrically instead.
 
     Args:
         centroids_components: List of centroids per component, each of shape (N, 3), in µm.
@@ -665,7 +665,7 @@ def _auto_max_edge_distance(centroids_components: List[np.ndarray]) -> int:
     return round(max_edge_distance + 0.5)
 
 
-def _component_graph(centroids: np.ndarray, max_edge_distance: float) -> nx.Graph:
+def component_graph(centroids: np.ndarray, max_edge_distance: float) -> nx.Graph:
     """Build a graph of one component, with an edge between every pair closer than a threshold.
 
     Args:
@@ -717,7 +717,7 @@ def component_paths_graph(
             source and the target of the shortest path, which are not interchangeable for an
             unweighted path.
         max_edge_distance: Two nodes get an edge when they are this far apart or closer, in µm.
-            Derived from all components with `_auto_max_edge_distance` if None.
+            Derived from all components with `auto_max_edge_distance` if None.
 
     Returns:
         One ordered path per component, in the order of the input, in µm and in (x, y, z) order.
@@ -729,12 +729,12 @@ def component_paths_graph(
             the component list instead.
     """
     if max_edge_distance is None:
-        max_edge_distance = _auto_max_edge_distance(centroids_components)
+        max_edge_distance = auto_max_edge_distance(centroids_components)
         print("Automatically determined max edge distance", max_edge_distance)
 
     paths = []
     for centroids in centroids_components:
-        graph = _component_graph(centroids, max_edge_distance)
+        graph = component_graph(centroids, max_edge_distance)
         if not nx.is_connected(graph):
             raise ValueError(
                 f"A component is not connected at a maximal edge distance of {max_edge_distance} µm. "
@@ -840,7 +840,7 @@ def _resolve_ambiguous_junction(
     return 0 if scores[0] >= scores[1] else 1
 
 
-def _order_components(
+def order_components(
     paths: List[np.ndarray],
     ambiguous_margin: float = 200.0,
     min_flow_length: float = 600.0,
@@ -944,7 +944,7 @@ def _total_distance(paths: List[np.ndarray]) -> float:
     return sum([math.dist(p[num + 1], p[num]) for p in paths for num in range(len(p) - 1)])
 
 
-def _path_dict_from_components(paths: List[np.ndarray], total_distance: float) -> dict:
+def path_dict_from_components(paths: List[np.ndarray], total_distance: float) -> dict:
     """Collect the nodes of all components with their position and fractional run length.
 
     The fractional run length continues across a component boundary without a jump, so the space
@@ -994,7 +994,7 @@ def measure_run_length(
 
     1) Find one central path per component. This is the only cell type specific step and is
        selected with `path_method`. See `CENTRAL_PATH_METHODS`.
-    2) Flip the paths so that consecutive components connect end to start, see `_order_components`.
+    2) Flip the paths so that consecutive components connect end to start, see `order_components`.
     3) Assign the apex and the base position, see `_orient_apex_base`.
     4) Measure the run length of every node. The space between two components is skipped unless
        `include_gap` is set, in which case the components are joined into one path first.
@@ -1029,7 +1029,7 @@ def measure_run_length(
         centroids_components, apex_higher=apex_higher, **(method_kwargs or {}),
     )
 
-    paths = _order_components(paths, ambiguous_margin=ambiguous_margin, min_flow_length=min_flow_length)
+    paths = order_components(paths, ambiguous_margin=ambiguous_margin, min_flow_length=min_flow_length)
     paths = _orient_apex_base(paths, apex_higher=apex_higher)
 
     if include_gap:
@@ -1038,7 +1038,7 @@ def measure_run_length(
     total_distance = _total_distance(paths)
     print(f"The total path has length {round(total_distance)} µm. Gaps between components included: {include_gap}.")
 
-    return total_distance, _path_dict_from_components(paths, total_distance)
+    return total_distance, path_dict_from_components(paths, total_distance)
 
 
 def minimal_connection_distance(points):
@@ -1202,7 +1202,7 @@ def node_dict_from_path_dict(
     return node_dict
 
 
-def _centroids_per_component(table: pd.DataFrame, component_label: List[int]) -> List[List[tuple]]:
+def centroids_per_component(table: pd.DataFrame, component_label: List[int]) -> List[List[tuple]]:
     """Split the centroids of a segmentation table into one list of (x, y, z) per component label.
 
     The order of `component_label` is kept, because it is the order in which the components are
@@ -1246,7 +1246,7 @@ def equidistant_centers(
         One position per block, taken from the nodes of the central path. The dtype follows the
         path method, so it is int64 for 'edt' and float64 for the others.
     """
-    centroids_components = _centroids_per_component(table, component_label)
+    centroids_components = centroids_per_component(table, component_label)
     _, path_dict = measure_run_length(
         centroids_components, path_method=_resolve_path_method(cell_type, path_method), include_gap=include_gap,
     )
@@ -1282,9 +1282,9 @@ def tonotopic_mapping(
         include_gap: Include the distance between different components for calculating the run length.
         ambiguous_margin: Fall back to flow-based component linking (instead of closest endpoint
             distance) when the two closest candidate distances for a junction are within this many µm of
-            each other. See `_order_components`.
+            each other. See `order_components`.
         min_flow_length: Minimal arc length (µm) both components of a junction must have for the
-            flow-based fallback to be used. See `_order_components`.
+            flow-based fallback to be used. See `order_components`.
         path_method: Method used to find the central path. The default of the cell type is used if None.
             See `CENTRAL_PATH_METHODS`.
 
@@ -1302,7 +1302,7 @@ def tonotopic_mapping(
         component_mapping = component_label
 
     if central_path_df is None:
-        centroids_components = _centroids_per_component(table, component_mapping)
+        centroids_components = centroids_per_component(table, component_mapping)
         total_distance, path_dict = measure_run_length(
             centroids_components, path_method=_resolve_path_method(cell_type, path_method),
             apex_higher=apex_higher, include_gap=include_gap,

@@ -18,6 +18,7 @@ from skimage.morphology import h_maxima
 
 from flamingo_tools.analysis.training_data_utils import filter_segmentation_3d
 from flamingo_tools.postprocessing.cochlea_mapping import moving_average_3d, path_tangents, resample_path
+from flamingo_tools.voxel_utils import box_at_border, projected_extent, voxels_at_border
 
 # The columns of the IHC tip tables of find_ihc_tips_height and find_ihc_tips_path.
 TIP_COLUMNS = ["side", "z", "y", "x", "label_id", "cell"]
@@ -67,16 +68,10 @@ def _instance_features(
             "index": index,
             "axis": vectors[:, -1],
             "elongation": float(np.sqrt(values[-1] / max(values[-2], 1e-6))),
-            "border": any(sl.start == 0 or sl.stop == size for sl, size in zip(bbox, segmentation.shape)),
+            "border": box_at_border(bbox, segmentation.shape),
         }
         coords[label_id] = voxels
     return features, coords, points
-
-
-def _extent(voxels: np.ndarray, direction: np.ndarray, voxel_size: float) -> float:
-    """Return the 2-98 percentile span of the voxels along a direction, in micrometer."""
-    projection = voxels @ direction
-    return float(np.percentile(projection, 98) - np.percentile(projection, 2)) * voxel_size
 
 
 def _path_direction(tangent: np.ndarray, axis: np.ndarray) -> np.ndarray:
@@ -86,10 +81,6 @@ def _path_direction(tangent: np.ndarray, axis: np.ndarray) -> np.ndarray:
 
 def _round(value: float) -> int:
     return int(np.floor(value + 0.5))
-
-
-def _at_border(voxels: np.ndarray, shape: Tuple[int, ...]) -> np.ndarray:
-    return ((voxels == 0) | (voxels == np.array(shape) - 1)).any(axis=1)
 
 
 def _extreme_voxels(key: np.ndarray, value: np.ndarray) -> np.ndarray:
@@ -183,7 +174,7 @@ def find_ihc_tips_height(
         peaks = np.array(maximum_position(image, maxima, range(1, n_maxima + 1)), dtype=int).reshape(-1, 2)
         candidates = voxel_of_column[tuple(peaks.T)]
         valid = candidates >= 0
-        valid[valid] = ~_at_border(voxels[candidates[valid]], shape)
+        valid[valid] = ~voxels_at_border(voxels[candidates[valid]], shape)
         peaks, candidates = peaks[valid], candidates[valid]
         keep = _spaced(peaks, value[candidates], min_spacing / voxel_size)
         tips[side], positions[side] = candidates[keep], peaks[keep]
@@ -273,7 +264,7 @@ def find_ihc_tips_path(
         angle = np.degrees(np.arccos(np.clip(value[candidates] / np.maximum(radius[candidates], 1e-6), -1.0, 1.0)))
         valid = (
             (angle <= max_tip_angle) & (distance >= tip_distance[0]) & (distance <= tip_distance[1])
-            & ~_at_border(voxels[candidates], shape)
+            & ~voxels_at_border(voxels[candidates], shape)
         )
         peaks, candidates = peaks[valid, None], candidates[valid]
         keep = _spaced(peaks, value[candidates], min_spacing / voxel_size)
@@ -596,8 +587,9 @@ def row_frame(
     features, coords, points = _instance_features(segmentation, path, voxel_size)
     for feature, voxels in zip(features.values(), coords.values()):
         feature["n_rel"] = feature["n_pixels"] / reference["n_pixels"]
-        feature["length_axis"] = _extent(voxels, reference["axis"], voxel_size)
-        feature["length_path"] = _extent(voxels, _path_direction(feature["tangent"], reference["axis"]), voxel_size)
+        feature["length_axis"] = projected_extent(voxels, reference["axis"], voxel_size)
+        path_axis = _path_direction(feature["tangent"], reference["axis"])
+        feature["length_path"] = projected_extent(voxels, path_axis, voxel_size)
         feature["short"] = feature["n_rel"] < 0.6 or feature["length_axis"] < 0.7 * reference["length_axis"]
         feature["row"] = feature["distance"] < max_row_distance
         # A short fragment can have the size of a cell but not its axis. A merge of cells
@@ -670,7 +662,7 @@ def ihc_row_reference(
     axis = np.linalg.eigh(tensor)[1][:, -1]
     # Few cells that lean in different directions can leave no aligned instance.
     aligned = [(feature, voxels) for feature, voxels in confident if abs(feature["axis"] @ axis) > 0.9] or confident
-    length_axis = np.median([_extent(voxels, axis, voxel_size) for _, voxels in aligned])
+    length_axis = np.median([projected_extent(voxels, axis, voxel_size) for _, voxels in aligned])
 
     columns = []
     for voxels in member_voxels:
@@ -685,7 +677,8 @@ def ihc_row_reference(
         "n_pixels": float(scale * n_ref),
         "length_axis": float(scale * length_axis),
         "length_path": float(np.median([
-            _extent(voxels, _path_direction(feature["tangent"], axis), voxel_size) for feature, voxels in aligned
+            projected_extent(voxels, _path_direction(feature["tangent"], axis), voxel_size)
+            for feature, voxels in aligned
         ])),
         "axis": axis,
     }
@@ -881,7 +874,7 @@ def correct_ihc_row(
             selection = np.flatnonzero(components == component)
             in_component = tip_components == component
             centers = pd.Series(tip_index[in_component]).groupby(tip_cells[in_component]).mean()
-            at_border = _at_border(voxels[selection], segmentation.shape).any()
+            at_border = voxels_at_border(voxels[selection], segmentation.shape).any()
             # A component with less than the minimal cell size is a part of a cell, also if it has a tip.
             if len(selection) < min_cell_size * reference["n_pixels"] and not at_border:
                 short_parts.append(voxels[selection])

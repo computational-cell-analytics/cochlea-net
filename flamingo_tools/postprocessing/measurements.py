@@ -26,6 +26,7 @@ from flamingo_tools.postprocessing.label_components import compute_table_on_the_
 import flamingo_tools.s3_utils as s3_utils
 from flamingo_tools.json_utils import load_processing_params
 from flamingo_tools.s3_utils import default_table_path, MOBIE_FOLDER
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 
 def _measure_volume_and_surface(
@@ -610,12 +611,7 @@ def object_measures_single(
             f"for {len(image_paths)} image path(s)."
         )
 
-    if not isinstance(voxel_size, float):
-        if len(voxel_size) == 1:
-            voxel_size = voxel_size * 3
-        assert len(voxel_size) == 3
-    else:
-        voxel_size = (voxel_size,) * 3
+    voxel_size = normalize_voxel_size(voxel_size)
 
     if bg_cache_paths is None:
         bg_cache_paths = [None for _ in range(len(image_paths))]

@@ -17,6 +17,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage
 
+from ..voxel_utils import union_box
+
 FACES = ndimage.generate_binary_structure(3, 1)
 
 
@@ -275,9 +277,7 @@ def _cells_box(
     cell_boxes = [boxes[c - 1] for c in cells if c - 1 < len(boxes) and boxes[c - 1] is not None]
     if not cell_boxes:
         return None, []
-    low = [max(0, min(b[d].start for b in cell_boxes) - pad) for d in range(len(shape))]
-    high = [min(shape[d], max(b[d].stop for b in cell_boxes) + pad) for d in range(len(shape))]
-    box = tuple(slice(lo, hi) for lo, hi in zip(low, high))
+    box = union_box(cell_boxes, shape, pad)
     return box, [sl.start == 0 for sl in box] + [sl.stop == n for sl, n in zip(box, shape)]
 
 
