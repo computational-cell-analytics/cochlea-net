@@ -23,7 +23,7 @@ def add_syn_per_ihc(args):
         if args.seg_version is None:
             seg_version = SYNAPSE_DICT[cochlea]["ihc_table_name"]
         else:
-            seg_version = "IHC_v4b"
+            seg_version = args.seg_version
 
         print(f"Evaluating cochlea {cochlea}.")
 
@@ -33,7 +33,7 @@ def add_syn_per_ihc(args):
         if args.component_list is None:
             component_list = SYNAPSE_DICT[cochlea].get("component_list", [1])
         else:
-            component_list = [1]
+            component_list = args.component_list
 
         s3_path = os.path.join(f"{cochlea}", "tables", seg_version, "default.tsv")
         tsv_path, fs = get_s3_path(s3_path, bucket_name=BUCKET_NAME,
@@ -81,10 +81,13 @@ def main():
     parser.add_argument("-c", "--cochlea", type=str, nargs="+", default=list(SYNAPSE_DICT.keys()),
                         help="Cochlea(e) to process.")
     parser.add_argument("-o", "--output_folder", type=str, default=None, help="Path to output folder.")
-    parser.add_argument("-s", "--seg_version", type=str, default=None, help="Path to output folder.")
+    parser.add_argument("-s", "--seg_version", type=str, default=None,
+                        help="The IHC segmentation, e.g. IHC_v11. Default: 'ihc_table_name' of the cochlea in "
+                             "SYNAPSE_DICT.")
     parser.add_argument("--ihc_syn", action="store_true", help="Consider only IHC with synapses.")
     parser.add_argument("--component_list", type=int, nargs="+", default=None,
-                        help="List of IHC components.")
+                        help="List of IHC components. Default: 'component_list' of the cochlea in SYNAPSE_DICT, "
+                             "or [1].")
 
     args = parser.parse_args()
 

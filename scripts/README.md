@@ -1,62 +1,26 @@
-# Segmentation for large lightsheet volumes
+# Scripts
 
+The `flamingo_tools.*` commands cover the processing pipeline: data conversion, segmentation, detection, component labeling, tonotopic mapping, SGN density and export.
+See [the documentation](../doc/documentation.md) for these commands. The scripts in this folder cover training, evaluation, analysis and figures.
 
-## Installation
-
-Needs [torch-em](https://github.com/constantinpape/torch-em) in the python environment. See [here](https://github.com/constantinpape/torch-em?tab=readme-ov-file#installation) for installation instructions. (If possible use `mamba` instead of `conda`.)
-After setting up the environment you also have to add support for the MoBIE python library via
-```
-conda install -c conda-forge mobie_utils
-```
-
-
-## Training
-
-Contains the scripts for training a U-Net that predicts foreground probabilties and normalized object distances.
-It also contains a documentation for how to run training on new annotated data.
-
-
-## Prediction
-
-Contains the scripts for running segmentation for a large volume with a distance prediction U-Net, postprocessing the segmentation
-and exporting the segmentation result to MoBIE
-
-To run the full segmentation workflow, including the export to MoBIE you can use the `segmentation_workflow.py` script as follows:
-```
-python segmentation_workflow.py -i /path/to/volume.xml -o /path/to/output_folder -s /path/to/seg_results --scale 0 --mobie_dataset name_in_mobie --model /path/to/model.pt
-```
-
-Here, `-i` must point to the xml file of the fused data exported from BigSticher, `-o` indicates the output folder where the MoBIE project with the semgentation result will be saved, `-s` is a folder where intermediate segmentation results will be saved, `--scale` indicates the scale to use for the segmentation, `--mobie_dataset` the (optional) name of the data in MoBIE and `--model` the path to the segmentation model.
-
-### Individual Workflow Steps
-
-You can also run individual steps of the workflow, like prediction and segmentation:
-
-You can run it like this for an input volume that is stored in n5, e.g. the fused export from bigstitcher:
-```
-python run_prediction_distance_unet.py -i /path/to/volume.n5 -k setup0/timepoint0/s0 -m /path/to/model -o /path/to/output_folder
-```
-Here, `-i` specifies the input filepath, `-o` the folder where the results are saved and `-k` the internal path in the n5 file.
-The `-m` argument specifies the filepath to the model for prediction. You need to give the path to the folder that contains the checkpoint (the `best.pt` file).
-
-You can also run the script for a tif file. In this case you don't need the `-k` parameter:
-```
-python run_prediction_distance_unet.py -i /path/to/volume.tif -m /path/to/model -o /path/to/output_folder
-```
-
-The result will be stored as `segmentation.zarr` in the output folder, where also the intermediate files `prediction.zarr` and `seeds.zarr` are saved.
-
-In order to downsample the segmentation on the fly for the segmentation process you can use the argument `--scale`.
-E.g. run the command
-```
-python run_prediction_distance_unet.py ... --scale 2
-```
-to downsample the input by a factor of 2. Note that the segmentation result will be automatically rescaled back to the full shape of the input at the end.
-
-In addition, the script `postprocess_seg.py` can be used to filter out false positive nucleus segmentations from regions in the segmentation with a low density of segmented nuclei.
-
-You can use the script `to_tif.py` to convert the zarr object to a tif volume for easier viewing (won't work for large volumes!).
-
+| Folder | Content |
+|---|---|
+| `analysis/` | Analysis tables: the main table of a cochlea, the SGN subtypes, edits of the central path and statistics of the training data, see [analysis](../doc/analysis.md). |
+| `annotation/` | Tools for the correction of IHC and SGN annotations, see [README](annotation/README.md) and [annotation](../doc/annotation.md). |
+| `baselines/` | Segmentation baselines (Cellpose, micro-sam, Stardist and others) and their evaluation, see [README](baselines/README.md). |
+| `bioimageio/` | Export of the published models to BioImage.IO and a visual check of the published models. |
+| `data_transfer/` | Transfers from and to the raw-data share and a check of n5 containers, see [data transfer](../doc/data_transfer.md). |
+| `export_data/` | Export of image data and segmentations at given positions, see [export data](../doc/export_data.md). |
+| `figures/` | The figures of the paper and of later analyses, see [paper figures](../doc/paper_figures.md). |
+| `ihc_postprocessing/` | Evaluation of the IHC row correction and the IHC count, see [README](ihc_postprocessing/README.md). |
+| `intensity_annotation/` | napari tools to set the marker thresholds of a stain. |
+| `la-vision/` | The OTOF expression analysis of the LaVision data. |
+| `measurements/` | Evaluation of marker and subtype annotations, synapse measurements and colocalization. |
+| `prediction/` | U-Net prediction with custom block shapes, the watershed parameter search, the MoBIE import and a check of the input normalization. |
+| `sgn_detection/` | SGN detection for low-resolution LaVision data. |
+| `synapse_marker_detection/` | Training and export of the synapse detection model, see [synapse models](../doc/synapse_models.md). |
+| `training/` | Training of the U-Nets and build of the training data sets, see [README](training/README.md). |
+| `validation/` | Evaluation of the SGN, IHC and synapse models against the test annotations. |
 
 ## Troubleshooting an n5 input
 
@@ -64,7 +28,7 @@ If a prediction fails with `'Group' object has no attribute 'shape'`, the key po
 directory without valid array metadata. This happens when a container was copied incompletely.
 Check the container with:
 ```
-python check_n5_container.py /path/to/volume.n5 -k setup0/timepoint0/s0
+python data_transfer/check_n5_container.py /path/to/volume.n5 -k setup0/timepoint0/s0
 ```
 The script reports the structure, the chunk files that are truncated or absent, and whether the
 installed readers can open the format at all. It exits non-zero when it finds a problem.

@@ -389,9 +389,6 @@ def label_components_ihc(
     return table
 
 
-label_components_sgn = label_components_ihc
-
-
 def dilate_and_trim(
     arr_orig: np.ndarray,
     edt: np.ndarray,

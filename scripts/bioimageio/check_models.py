@@ -1,3 +1,8 @@
+"""Run the published models on their sample data and show the results in napari.
+
+The outputs go to result_<model> in the working directory.
+"""
+import argparse
 import os
 import subprocess
 from shutil import copyfile
@@ -76,33 +81,17 @@ def check_detection_model():
 
 
 def main():
-    # SGN segmentation:
-    # - Prediction works well on the CPU.
-    # - Prediction works well on the GPU.
-    # check_segmentation_model("SGN")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("models", nargs="+", choices=list(data_dict), help="The models to check.")
+    parser.add_argument("--check_prediction", action="store_true",
+                        help="Also show the prediction of a segmentation model.")
+    args = parser.parse_args()
 
-    # IHC segmentation:
-    # - Prediction works well on the CPU.
-    # - Prediction works well on the GPU.
-    # check_segmentation_model("IHC")
-
-    # SGN segmentation (lowres):
-    # - Prediction works well on the CPU.
-    # - Prediction works well on the GPU.
-    check_segmentation_model(
-        "SGN-lowres",
-        # boundary_distance_threshold=0.5, center_distance_threshold=None,
-    )
-
-    # IHC segmentation (lowres):
-    # - Prediction works well on the CPU.
-    # - Prediction works well on the GPU.
-    # check_segmentation_model("IHC-lowres")
-
-    # Synapse detection:
-    # - Prediction works well on the CPU.
-    # - Prediction works well on the GPU.
-    # check_detection_model()
+    for model_name in args.models:
+        if model_name == "Synapses":
+            check_detection_model()
+        else:
+            check_segmentation_model(model_name, check_prediction=args.check_prediction)
 
 
 if __name__ == "__main__":

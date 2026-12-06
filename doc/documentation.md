@@ -202,7 +202,7 @@ Its project `cochlea-net` provides pipelines for:
 - the detection of ribbon synapses.
 
 Each user keeps the account-specific values in a settings file. A parameter file per cochlea holds the values of a job.
-The script `scripts/deploy_process.py` fills the templates with these values and submits the steps of a pipeline as a chain of Slurm jobs.
+The command `slurm_wf.deploy` fills the templates with these values and submits the steps of a pipeline as a chain of Slurm jobs.
 The repository also archives the metadata of each job.
 
 The documentation of slurm-workflows explains:

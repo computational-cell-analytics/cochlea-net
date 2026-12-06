@@ -1,4 +1,4 @@
-# Analysis Reuslts OTOF La-Vision Data
+# Analysis Results OTOF La-Vision Data
 
 ## From Rankovic et al.
 

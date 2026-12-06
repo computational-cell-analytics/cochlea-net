@@ -435,46 +435,6 @@ def export_crop_centers(
     return output_path
 
 
-def export_position_for_crop_centers(
-    json_files: List[str],
-    save_path: str,
-):
-    """Create an Excel spreadsheet or a CSV table which summarizes the location of the crops.
-    """
-    dict_list = []
-    for json_file in json_files:
-        with open(json_file, "r") as f:
-            param_dicts = json.loads(f.read())
-        if not isinstance(param_dicts, list):
-            param_dicts = [param_dicts]
-        for params in param_dicts:
-            cochlea = params["dataset_name"]
-            total_centers = params["crop_centers"]
-            total_length_fractions = params["length_fraction_centers"]
-            for center, fraction in zip(total_centers, total_length_fractions):
-                center_dic = {"Cochlea": cochlea}
-                center_dic["X"] = center[0]
-                center_dic["Y"] = center[1]
-                center_dic["Z"] = center[2]
-                center_dic["length_fraction"] = fraction
-                dict_list.append(center_dic)
-
-    data = pd.DataFrame(dict_list)
-
-    ext = os.path.splitext(save_path)[1]
-    if ext == "":  # No file extension given, By default we save to CSV.
-        file_path = f"{save_path}.csv"
-        data.to_csv(file_path, index=False)
-    elif ext == ".csv":  # Extension was specified as csv
-        file_path = save_path
-        data.to_csv(file_path, index=False)
-    elif ext == ".xlsx":  # We also support excel.
-        file_path = save_path
-        data.to_excel(file_path, index=False)
-    else:
-        raise ValueError("Invalid extension for table: {ext}. We support .csv or .xlsx.")
-
-
 def create_2d_training_data(
     input_dir,
     output_dir,

@@ -765,48 +765,12 @@ def distance_watershed_implementation(
         return None
 
 
-def calc_mean_and_std(input_path: str, input_key: str, output_folder: str) -> None:
-    """Calculate mean and standard deviation of the input volume.
-
-    The parameters are saved in 'mean_std.json' in the output folder. This is a legacy option:
-    the prediction no longer needs them, because the U-Nets standardize every block in their
-    first layer. The prediction stages use an existing 'mean_std.json', which reproduces an
-    older prediction bit for bit. Call this after the mask is created, because the statistics
-    are computed inside 'mask.zarr'.
-
-    Args:
-        input_path: The file path to the image data.
-        input_key: The key / internal path of the image data.
-        output_folder: The output folder for storing the segmentation related data.
-    """
-    json_file = os.path.join(output_folder, "mean_std.json")
-    mask_path = os.path.join(output_folder, "mask.zarr")
-
-    input_ = read_image_data(input_path, input_key)
-    chunks = getattr(input_, "chunks", (64, 64, 64))
-
-    # The mask is optional: prediction without masking has no mask.zarr in the output folder.
-    if os.path.exists(mask_path):
-        image_mask = z5py.File(mask_path, "r")["mask"]
-        if image_mask.shape != input_.shape:
-            image_mask = ResizedVolume(image_mask, input_.shape, order=0)
-    else:
-        image_mask = None
-
-    # Compute the global mean and standard deviation.
-    n_threads = min(16, available_cpus())
-    mean, std = parallel.mean_and_std(
-        input_, block_shape=tuple([2 * i for i in chunks]), n_threads=n_threads, verbose=True, mask=image_mask
-    )
-    ddict = {"mean": float(mean), "std": float(std)}
-    with open(json_file, "w") as f:
-        json.dump(ddict, f)
-
-
 def _load_mean_std(output_folder: str) -> Tuple[Optional[float], Optional[float]]:
-    """Read the legacy normalization values, see `calc_mean_and_std`.
+    """Read the legacy normalization values from 'mean_std.json' in the output folder.
 
-    Without 'mean_std.json' the prediction uses the raw values.
+    Older predictions wrote the global mean and standard deviation of the volume to this file.
+    The prediction no longer needs them, because the U-Nets standardize every block in their first layer.
+    An existing file reproduces an older prediction bit for bit. Without the file, the prediction uses the raw values.
     """
     mean_std_file = os.path.join(output_folder, "mean_std.json")
     if not os.path.isfile(mean_std_file):

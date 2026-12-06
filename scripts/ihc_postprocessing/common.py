@@ -1,5 +1,6 @@
 """Shared code of the IHC count analysis: the annotated crops, the S3 windows and the windowed row correction."""
 import glob
+import importlib.util
 import os
 import re
 import sys
@@ -18,10 +19,22 @@ from flamingo_tools.postprocessing.label_components import linked_row_path, refi
 from flamingo_tools.s3_utils import get_s3_path
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-for folder in ("training", "validation", os.path.join("validation", "IHCs"), "figures"):
+for folder in ("training", "validation", "figures"):
     sys.path.append(os.path.join(SCRIPTS, folder))
 from export_training_data import DATASETS  # noqa: E402
-from run_evaluation import COMPONENT_DICT  # noqa: E402
+
+
+def _load_script(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# validation/SGNs and validation/synapses also have a run_evaluation.py, so an import by module name is ambiguous.
+COMPONENT_DICT = _load_script(
+    "ihc_run_evaluation", os.path.join(SCRIPTS, "validation", "IHCs", "run_evaluation.py")
+).COMPONENT_DICT
 
 REPOSITORY = os.path.join(SCRIPTS, "..")
 CROP_ROOT = os.path.expanduser("~/Documents/lightsheet-cochlea/IHC_v11_training_data_refined")

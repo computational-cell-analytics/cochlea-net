@@ -531,7 +531,7 @@ the earlier runs did is irrelevant for the same reason. Gaps and conflicts in th
 - The commands of the v5 folds and of the v5 replicates are not recorded. The val crops of each
   run are in its checkpoint, in `init["val_dataset"]`.
 - The thresholds behind `v5_f1val_threshold` and `v5_train_threshold` in
-  `plot_supp_fig2.py` are not recorded.
+  `scripts/figures/segmentation_accuracy.py` are not recorded.
 - That the `v7` and `v8` data folders equal the v5/v6 data is stated, but not shown.
 - `v6-1` has no score.
 

@@ -5,6 +5,7 @@ version = runpy.run_path("flamingo_tools/version.py")["__version__"]
 setup(
     name="cochlea_net",
     packages=find_packages(exclude=["test"]),
+    package_data={"flamingo_tools": ["napari.yaml"]},
     version=version,
     author="Constantin Pape; Martin Schilling",
     license="MIT",

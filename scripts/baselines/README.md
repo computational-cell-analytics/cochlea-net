@@ -9,6 +9,16 @@ HCAT, a specialized tool for the segmentation of IHCs, was omitted because it is
 
 Follow [instructions](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html).
 
+`micro-sam_finetune.py` fine-tunes micro-sam on the 2D training data of `create_2d_training_data_for_baselines.py`.
+`export_micro_sam.py` exports a fine-tuned checkpoint to the file that `micro-sam-finetuned_apply_IHC.py` and `micro-sam-finetuned_apply_SGN.py` read.
+`<trained_models>` is the `trained_models` folder of the cochlea-lightsheet project:
+```
+python export_micro_sam.py -c <trained_models>/IHC/cochlea_micro_sam_2026-07-28_micro-sam_ihc-v11_2d/best.pt \
+    -o <trained_models>/IHC/cochlea_micro_sam_2026-07-28_micro-sam_ihc-v11_2d.pt
+python export_micro_sam.py -c https://owncloud.gwdg.de/index.php/s/v8QBny7BOtwiHoM/download \
+    -o <trained_models>/SGN/cochlea_micro-sam_sgn-v2_2d_2026-05-05.pt
+```
+
 ## Cellpose-SAM
 
 Instalation:
@@ -49,16 +59,9 @@ python3.11 -m pip install stardist
 python3.11 -m pip install 'numpy<2'
 ```
 
-## Baseline for nucleus segmentation
+## Evaluation
 
-NIS3d (light-sheet imaged data) with annotated nuclei.
-Data was retrieved using this [torch-em script](https://github.com/constantinpape/torch-em/blob/main/torch_em/data/datasets/light_microscopy/nis3d.py).
-The following summary is adapted from the same script:
-* The NIS3D dataset contains fluorescence microscopy volumetric images of
-multiple species (drosophila, zebrafish, etc) for nucleus segmentation.
-* The dataset is from the [publication](https://proceedings.neurips.cc/paper_files/paper/2023/hash/0f2cd3d09a132757555b602e2dd43784-Abstract-Datasets_and_Benchmarks.html)
-* The original codebase for downloading the data and other stuff is located [here](https://github.com/yu-lab-vt/NIS3D)
-* The dataset is open-sourced at [zenodo](https://zenodo.org/records/11456029).
-
-The dataset contains volumetric images for two samples of drosophilia, zebrafish, and mouse.
-One sample each is used for training. The other samples are split for validation and testing.
+`eval_baseline.py` scores the segmentations of all baselines against the annotations of the validation crops.
+It prints the precision, recall, F1-score and run time of each baseline.
+With `-o <folder>`, it also writes `SGN.json` and `IHC.json`.
+The copies in `reproducibility/model_accuracy/` are the input of the figure scripts.

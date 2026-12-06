@@ -6,7 +6,6 @@ from typing import Tuple
 import imageio.v3 as imageio
 import pooch
 from skimage.data import binary_blobs, cells3d
-from skimage.measure import label
 
 from .file_utils import get_cache_dir
 from .postprocessing.label_components import compute_table_on_the_fly
@@ -55,33 +54,6 @@ def get_test_volume_and_segmentation(folder: str) -> Tuple[str, str, str]:
 
     table_path = os.path.join(folder, "default.tsv")
     table = compute_table_on_the_fly(segmentation, voxel_size=0.38)
-    table.to_csv(table_path, sep="\t", index=False)
-
-    return image_path, segmentation_path, table_path
-
-
-def create_image_data_and_segmentation(folder: str, size: int = 256) -> Tuple[str, str, str]:
-    """Create test data containing an image, a corresponding segmentation and segmentation table.
-
-    Args:
-        folder: The test data folder. The data will be written to this folder.
-
-    Returns:
-        The path to the image, stored as tif.
-        The path to the segmentation, stored as tif.
-        The path to the segmentation table, stored as tsv.
-    """
-    os.makedirs(folder, exist_ok=True)
-    data = binary_blobs(size, n_dim=3).astype("uint8") * 255
-    seg = label(data)
-
-    image_path = os.path.join(folder, "image.tif")
-    segmentation_path = os.path.join(folder, "segmentation.tif")
-    imageio.imwrite(image_path, data)
-    imageio.imwrite(segmentation_path, seg)
-
-    table_path = os.path.join(folder, "default.tsv")
-    table = compute_table_on_the_fly(seg, voxel_size=0.38)
     table.to_csv(table_path, sep="\t", index=False)
 
     return image_path, segmentation_path, table_path

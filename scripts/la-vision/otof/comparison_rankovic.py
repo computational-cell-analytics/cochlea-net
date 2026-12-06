@@ -1,8 +1,9 @@
+import os
 import sys
 
 import matplotlib.pyplot as plt
 
-sys.path.append("../../figures")
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "figures"))
 
 
 def plot_tonotopy(bin_labels, values, names, expression_eff_list):

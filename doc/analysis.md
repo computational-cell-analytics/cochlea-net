@@ -379,9 +379,9 @@ The item `custom_thresholds` records this case.
 
 #### Variability of the subtypes
 A pair of stains gives a subtype, see `STAIN_TO_TYPE` in `flamingo_tools/postprocessing/sgn_subtype_utils.py`.
-To evaluate the variability of the subtypes, give the directory with the threshold variance files to `scripts/assign_subtypes.py`:
+To evaluate the variability of the subtypes, give the directory with the threshold variance files to `scripts/analysis/assign_subtypes.py`:
 ```bash
-python scripts/assign_subtypes.py -c M_LR_N152_L -o <output_dir> --variance <variance_dir>
+python scripts/analysis/assign_subtypes.py -c M_LR_N152_L -o <output_dir> --variance <variance_dir>
 ```
 The script searches the directory for the default file name of each subtype stain of the cochlea.
 For the files that it finds, the script applies the thresholds of each annotator to the full cochlea again.
@@ -572,7 +572,7 @@ python scripts/measurements/synapse_colocalization.py \
 ```
 The result has 486 valid IHCs, 6701 CTBP2 synapses, 3371 RibA synapses, and 3119 matched pairs.
 Thus, 92.5 % of the RibA synapses and 46.5 % of the CTBP2 synapses colocalize.
-The docstring of `fig_06d` in `scripts/figures/plot_fig6.py` has the same numbers, but with the two stains swapped.
+The docstring of `fig_06d` in `scripts/figures/plot_fig6.py` (at the tag `1.0.0`) has the same numbers, but with the two stains swapped.
 
 ## Synapse intensity
 

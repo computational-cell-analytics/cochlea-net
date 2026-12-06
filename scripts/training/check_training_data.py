@@ -8,11 +8,6 @@ import numpy as np
 from train_distance_unet import get_image_and_label_paths
 from tqdm import tqdm
 
-# Root folder on my laptop.
-# This is just for convenience, so that I don't have to pass
-# the root argument during development.
-ROOT_CP = "/home/pape/Work/data/moser/lightsheet"
-
 
 def check_visually(images, labels):
     for im, label in tqdm(zip(images, labels), total=len(images)):
@@ -39,8 +34,7 @@ def check_labels(images, labels):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--root", "-i", help="The root folder with the annotated training crops.",
-        default=ROOT_CP,
+        "--root", "-i", help="The root folder with the annotated training crops.", required=True,
     )
     parser.add_argument("--check_labels", "-l", action="store_true")
     args = parser.parse_args()

@@ -10,7 +10,7 @@ import numpy as np
 import z5py
 
 SCRIPT_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "check_n5_container.py"
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "data_transfer", "check_n5_container.py"
 )
 
 
