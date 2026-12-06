@@ -6,8 +6,8 @@ import imageio.v3 as imageio
 import napari
 import numpy as np
 import pandas as pd
-import nifty.tools as nt
 
+from bioimage_cpp.utils import take_dict
 from elf.parallel import seeded_watershed, distance_transform, isin
 from flamingo_tools.s3_utils import BUCKET_NAME, create_s3_target
 from skimage.measure import regionprops
@@ -54,7 +54,7 @@ def get_expression_mask(ihcs, table, marker_column):
     remapping.update({int(label_id): int(expression_value)
                       for label_id, expression_value
                       in zip(table.label_id.values, table[marker_column].values)})
-    return nt.takeDict(remapping, ihcs)
+    return take_dict(remapping, ihcs)
 
 
 def dilate_ihcs(seg, dilation=2):

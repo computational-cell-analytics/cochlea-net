@@ -7,51 +7,9 @@ import pandas as pd
 
 import flamingo_tools.intensity_annotation.eval_annotations as eval_utils
 from flamingo_tools.s3_utils import get_s3_path
-from flamingo_tools.postprocessing.sgn_subtype_utils import STAIN_TO_TYPE, COCHLEAE, subtype_measurement_table
+from flamingo_tools.export_data.subtypes import label_ids_for_subtype, types_for_stain
+from flamingo_tools.postprocessing.sgn_subtype_utils import COCHLEAE, subtype_measurement_table
 # from skimage.segmentation import relabel_sequential
-
-
-def types_for_stain(stains):
-    stains.sort()
-    assert len(stains) in (1, 2)
-    if len(stains) == 1:
-        combinations = [f"{stains[0]}+", f"{stains[0]}-"]
-    else:
-        combinations = [
-            f"{stains[0]}+/{stains[1]}+",
-            f"{stains[0]}+/{stains[1]}-",
-            f"{stains[0]}-/{stains[1]}+",
-            f"{stains[0]}-/{stains[1]}-"
-        ]
-    types = list(set([STAIN_TO_TYPE[stain] for stain in combinations]))
-    return types
-
-
-def stain_expression_from_subtype(subtype, stains):
-    assert len(stains) in (1, 2)
-    dic_list = []
-    if len(stains) == 1:
-        possible_key = [
-            key for key in STAIN_TO_TYPE.keys()
-            if STAIN_TO_TYPE[key] == subtype and len(key.split("/")) != 2 and stains[0] in key
-        ][0]
-        dic = {stains[0]: possible_key[-1:]}
-        dic_list.append(dic)
-
-    else:
-        possible_keys = [
-            key for key in STAIN_TO_TYPE.keys()
-            if STAIN_TO_TYPE[key] == subtype and len(key.split("/")) > 1 and all([stain in key for stain in stains])
-        ]
-        for key in possible_keys:
-            stain1 = key.split("/")[0][:-1]
-            stain2 = key.split("/")[1][:-1]
-            expression1 = key.split("/")[0][-1:]
-            expression2 = key.split("/")[1][-1:]
-            dic = {stain1: expression1, stain2: expression2}
-            dic_list.append(dic)
-
-    return dic_list
 
 
 def read_table(table_path):
@@ -59,30 +17,6 @@ def read_table(table_path):
     tsv_path, fs = get_s3_path(table_path)
     with fs.open(tsv_path, "r") as f:
         return pd.read_csv(f, sep="\t")
-
-
-def filter_subtypes(table_seg, subtype, stains=None):
-    """Filter segmentation with marker labels.
-    Positive segmentation instances are set to 1, negative to 2.
-    """
-    # get stains
-    if stains is None:
-        stains = [column.split("_")[1] for column in list(table_seg.columns) if "marker_" in column]
-        stains.sort()
-
-    stain_dict = stain_expression_from_subtype(subtype, stains)
-    if len(stain_dict) == 0:
-        raise ValueError("The dictionary containing stain information must have at least one entry. Check parameters.")
-
-    label_ids_subtype = []
-    for dic in stain_dict:
-        subset = table_seg.copy()
-        for stain in dic.keys():
-            expression_value = 1 if dic[stain] == "+" else 2
-            subset = subset[subset[f"marker_{stain}"] == expression_value]
-
-        label_ids_subtype.extend(list(subset["label_id"]))
-    return label_ids_subtype
 
 
 def seg_name_for_cochlea(cochlea):
@@ -118,7 +52,7 @@ def assign_subtypes(cochlea, output_folder, subtype_column="subtype_label"):
         table[subtype_column] = subtype_labels
         for subtype in subtypes:
 
-            label_ids_subtype = filter_subtypes(table, subtype=subtype, stains=subtype_stains)
+            label_ids_subtype = label_ids_for_subtype(table, subtype, subtype_stains)
             print(f"Subtype '{subtype}' with {len(label_ids_subtype)} instances.")
             table.loc[table["label_id"].isin(label_ids_subtype), subtype_column] = subtype
 
@@ -163,7 +97,7 @@ def count_subtypes(table_seg, stains, subtypes, component_labels=None):
     for stain in stains:
         assigned = assigned[assigned[f"marker_{stain}"].isin([1, 2])]
 
-    counts = {subtype: len(filter_subtypes(assigned, subtype=subtype, stains=list(stains)))
+    counts = {subtype: len(label_ids_for_subtype(assigned, subtype, list(stains)))
               for subtype in subtypes}
     n_assigned = len(assigned)
     return {
