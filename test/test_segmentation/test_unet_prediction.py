@@ -485,7 +485,7 @@ class TestFindMask(unittest.TestCase):
 
 
 class TestPreprocessSlurmArguments(unittest.TestCase):
-    """The slurm templates pass every argument of the mask step as a string."""
+    """The mask stage passes its arguments to find_mask."""
 
     def _call(self, **kwargs):
         from unittest import mock
@@ -496,18 +496,18 @@ class TestPreprocessSlurmArguments(unittest.TestCase):
         return find_mask.call_args.kwargs
 
     def test_default_rule(self):
-        kwargs = self._call(seg_class="ihc", absolute_threshold="None", legacy_mask="false", background_factor="None")
+        kwargs = self._call(seg_class="ihc")
         self.assertEqual(kwargs["absolute_threshold"], None)
         self.assertEqual(kwargs["legacy_mask"], False)
         self.assertEqual(kwargs["background_factor"], None)
 
     def test_legacy_rule(self):
-        kwargs = self._call(seg_class="ihc", absolute_threshold="150", legacy_mask="true")
+        kwargs = self._call(seg_class="ihc", absolute_threshold=150.0, legacy_mask=True)
         self.assertEqual(kwargs["absolute_threshold"], 150.0)
         self.assertEqual(kwargs["legacy_mask"], True)
 
     def test_background_factor(self):
-        kwargs = self._call(seg_class="sgn", legacy_mask="", background_factor="1.2")
+        kwargs = self._call(seg_class="sgn", background_factor=1.2)
         self.assertEqual(kwargs["background_factor"], 1.2)
         self.assertEqual(kwargs["legacy_mask"], False)
 

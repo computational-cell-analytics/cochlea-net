@@ -269,7 +269,7 @@ def get_s3_path(
 
 def resolve_path(
     path: Optional[Union[str, Store]],
-    from_s3: Union[bool, str, None] = False,
+    from_s3: bool = False,
     bucket_name: Optional[str] = None,
     service_endpoint: Optional[str] = None,
     credential_file: Optional[str] = None,
@@ -281,9 +281,7 @@ def resolve_path(
 
     Args:
         path: The path to resolve. It is relative to the bucket when `from_s3` is set.
-        from_s3: Whether to read this path from the bucket. The slurm entry points take their
-            arguments from the environment, so the strings "", "0", "false" and "no" are
-            accepted as off.
+        from_s3: Whether to read this path from the bucket.
         bucket_name: S3 bucket name.
         service_endpoint: S3 service endpoint.
         credential_file: Credential file containing access key and secret key.
@@ -291,8 +289,6 @@ def resolve_path(
     Returns:
         The S3 store for the path, or the path unchanged.
     """
-    if isinstance(from_s3, str):
-        from_s3 = from_s3.strip().lower() not in ("", "0", "false", "no")
     if path is None or not from_s3:
         return path
     s3_path, _ = get_s3_path(
@@ -304,7 +300,7 @@ def resolve_path(
 
 def read_table(
     table_path: str,
-    s3: Union[bool, str, None] = False,
+    s3: bool = False,
     bucket_name: Optional[str] = None,
     service_endpoint: Optional[str] = None,
     credential_file: Optional[str] = None,
@@ -313,7 +309,7 @@ def read_table(
 
     Args:
         table_path: The path to the table. It is relative to the bucket when `s3` is set.
-        s3: Whether to read the table from the bucket. Strings are read as in `resolve_path`.
+        s3: Whether to read the table from the bucket.
         bucket_name: S3 bucket name.
         service_endpoint: S3 service endpoint.
         credential_file: Credential file containing access key and secret key.
@@ -321,8 +317,6 @@ def read_table(
     Returns:
         The table.
     """
-    if isinstance(s3, str):
-        s3 = s3.strip().lower() not in ("", "0", "false", "no")
     if not s3:
         return pd.read_csv(table_path, sep="\t")
     tsv_path, fs = get_s3_path(
