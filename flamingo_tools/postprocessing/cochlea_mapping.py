@@ -768,23 +768,11 @@ CENTRAL_PATH_METHODS = {
 # Used when a caller names no method. 'edt' stays available to reproduce the CochleaNet paper.
 DEFAULT_PATH_METHOD = {"sgn": "edt_refined", "ihc": "graph"}
 
-# Transitional notice. The default central path method for SGNs changed from 'edt' to
-# 'edt_refined'. Remove this message once the transition period is over.
-_DEFAULT_METHOD_NOTICE = {
-    "edt_refined": (
-        "Using the refined central path method 'edt_refined', which is the new default. It "
-        "recentres the path on the cross-sections of Rosenthal's canal, so the run length and "
-        "the mapped frequency differ from earlier results. Pass path_method='edt' to reproduce "
-        "the mapping used for the CochleaNet paper."
-    ),
-}
-
 
 def _resolve_path_method(cell_type: str, path_method: Optional[str] = None) -> str:
     """Resolve the central path method for a cell type.
 
-    The cell type is validated whether or not a method is given. Resolving to the default prints
-    a one-off notice, because the default for SGNs changed from 'edt' to 'edt_refined'.
+    The cell type is validated whether or not a method is given.
 
     Args:
         cell_type: Cell type of the segmentation. Either 'sgn' or 'ihc', in any case.
@@ -804,8 +792,6 @@ def _resolve_path_method(cell_type: str, path_method: Optional[str] = None) -> s
 
     if path_method is None:
         path_method = DEFAULT_PATH_METHOD[str(cell_type).lower()]
-        if path_method in _DEFAULT_METHOD_NOTICE:
-            print(_DEFAULT_METHOD_NOTICE[path_method])
     elif path_method not in CENTRAL_PATH_METHODS:
         raise ValueError(f"Unrecognized path method: {path_method}. "
                          f"Choose one of {sorted(CENTRAL_PATH_METHODS)}.")

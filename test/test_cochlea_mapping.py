@@ -1,6 +1,4 @@
-import io
 import unittest
-from contextlib import redirect_stdout
 
 import numpy as np
 import pandas as pd
@@ -175,20 +173,6 @@ class TestPathMethodRegistry(unittest.TestCase):
         self.assertIn("edt_refined", str(raised.exception))
         with self.assertRaises(ValueError):
             measure_run_length([np.zeros((4, 3))], path_method="skeleton")
-
-    def test_notice_is_printed_only_for_the_new_default(self):
-        from flamingo_tools.postprocessing.cochlea_mapping import _resolve_path_method
-        stream = io.StringIO()
-        with redirect_stdout(stream):
-            _resolve_path_method("sgn")
-        self.assertIn("edt_refined", stream.getvalue())
-
-        stream = io.StringIO()
-        with redirect_stdout(stream):
-            _resolve_path_method("sgn", "edt_refined")
-            _resolve_path_method("sgn", "edt")
-            _resolve_path_method("ihc")
-        self.assertEqual(stream.getvalue(), "")
 
 
 # Measured on Linux before the two run-length functions were unified. Do not update these to make
