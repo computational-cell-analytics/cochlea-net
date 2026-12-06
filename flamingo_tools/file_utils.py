@@ -103,7 +103,7 @@ def _check_array(node, input_path, input_key):
     raise ValueError(
         f"The key '{input_key}' in {input_path} is a group, not an array. It contains {children}. "
         "An n5 dataset without a valid 'attributes.json' reads as a group. "
-        "Check the container with scripts/check_n5_container.py."
+        "Check the container with scripts/data_transfer/check_n5_container.py."
     )
 
 
