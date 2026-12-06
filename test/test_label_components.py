@@ -128,7 +128,7 @@ class TestRefineIhcRow(unittest.TestCase):
             self.assertFalse(os.path.exists(out_path))
 
     def _label_with_prompt(self, cell_type, answers, **kwargs):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
         from flamingo_tools.postprocessing.label_components import label_components_single
 
         with TemporaryDirectory() as tmp_dir:
@@ -194,7 +194,7 @@ class TestRefineIhcRow(unittest.TestCase):
         self.assertEqual(calls, ["show", "ask", "ask", "ask", "ask"])
 
     def test_replay_archive_keeps_both_component_lists(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
         from flamingo_tools.postprocessing.label_components import label_components_json_wrapper
 
         entry = {

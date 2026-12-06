@@ -186,7 +186,7 @@ Run `flamingo_tools.<COMMAND> -h` (for example `flamingo_tools.run_segmentation 
 
 The `flamingo_tools` python library contains the functions of CochleaNet:
 - `flamingo_tools.export_data`: exports image data and analysis results at a lower resolution, from a file or from a cochlea in a MoBIE project.
-- `flamingo_tools.measurements`: measures morphological attributes and intensity statistics of segmented cells.
+- `flamingo_tools.postprocessing.measurements`: measures morphological attributes and intensity statistics of segmented cells.
 - `flamingo_tools.mobie`: exports flamingo image data or segmentation results to a MoBIE project.
 - `flamingo_tools.postprocessing`: labels connected components and maps the tonotopy of segmented cells.
 - `flamingo_tools.segmentation`: applies segmentation and detection models to large volumetric image data.

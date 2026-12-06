@@ -9,7 +9,7 @@ import tifffile
 from tqdm import tqdm
 
 from ..cpu_utils import available_cpus
-from ..export_data_utils import normalize_voxel_size
+from ..export_data.utils import normalize_voxel_size
 
 # Label values used by the napari annotation layer, see `annotation_utils.annotation_napari`.
 NEGATIVE_LABEL = 1
@@ -118,7 +118,7 @@ def get_roi(
 ) -> Tuple[slice, ...]:
     """Get the region of interest that an exported crop was taken from.
 
-    The crop was written by `export_data_utils.compute_crop_bb`, which clamps the bounding box to
+    The crop was written by `export_data.utils.compute_crop_bb`, which clamps the bounding box to
     the volume with `start = max(0, center - halo)` and `stop = min(shape, center + halo)`. A crop
     at a volume border is therefore smaller than 2 * halo and not centered on `coord`, so its halo
     cannot be recovered as `shape // 2`. Clamping the start into `[0, data_shape - crop_shape]`

@@ -6,7 +6,7 @@ import torch_em.self_training as self_training
 from torchvision import transforms
 
 from ..model_utils import load_model_from_path
-from .util import get_supervised_loader, get_3d_model
+from .utils import get_supervised_loader, get_3d_model
 
 
 def weak_augmentations(p: float = 0.75) -> callable:

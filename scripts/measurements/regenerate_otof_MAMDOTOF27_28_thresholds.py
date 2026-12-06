@@ -18,7 +18,7 @@ from flamingo_tools.analysis.seg_table_utils import filter_table
 from flamingo_tools.intensity_annotation.eval_annotations import (
     apply_nearest_threshold, get_length_fraction_from_center, length_fraction_limits, percentage,
 )
-from flamingo_tools.json_util import export_dictionary_as_json
+from flamingo_tools.json_utils import export_dictionary_as_json
 from flamingo_tools.s3_utils import get_s3_path, MOBIE_FOLDER
 
 # Component labels copied from reproducibility/processing/M_AMD_OTOF2[78]_[LR]_IHC.json.

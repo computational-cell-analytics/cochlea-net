@@ -9,7 +9,7 @@ from napari.utils.notifications import show_info
 from qtpy.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QComboBox
 
 from .base_widget import BaseWidget
-from .util import _load_custom_model, _available_devices, _get_current_tiling
+from .utils import _load_custom_model, _available_devices, _get_current_tiling
 from ..model_utils import (
     MODELS, get_model, get_device, get_default_tiling, get_default_segmentation_settings
 )

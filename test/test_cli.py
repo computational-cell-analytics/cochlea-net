@@ -357,7 +357,7 @@ class TestExtractBlocksEndToEnd(unittest.TestCase):
         from io import StringIO
 
         import imageio.v3 as imageio
-        from flamingo_tools.extract_block_util import _crop_file_name
+        from flamingo_tools.postprocessing.extract_block_utils import _crop_file_name
         from flamingo_tools.postprocessing import cli
 
         output_dir = os.path.join(self.folder, "crops")

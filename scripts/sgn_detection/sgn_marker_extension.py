@@ -7,7 +7,7 @@ import zarr
 from elf.io import open_file
 import scipy.ndimage as ndimage
 
-from flamingo_tools.export_data_utils import normalize_voxel_size
+from flamingo_tools.export_data.utils import normalize_voxel_size
 from flamingo_tools.s3_utils import get_s3_path
 from flamingo_tools.segmentation.sgn_detection import distance_based_marker_extension
 from flamingo_tools.file_utils import read_image_data

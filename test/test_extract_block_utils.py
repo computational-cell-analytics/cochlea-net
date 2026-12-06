@@ -11,7 +11,7 @@ class TestExtractDensityCrops(unittest.TestCase):
     shape = (40, 40, 40)  # Z, Y, X
 
     def setUp(self):
-        from flamingo_tools.extract_block_util import extract_density_crops
+        from flamingo_tools.postprocessing.extract_block_utils import extract_density_crops
         self.extract_density_crops = extract_density_crops
 
         self.tmpdir = tempfile.TemporaryDirectory()
@@ -103,7 +103,7 @@ class TestExtractBlockSingle(unittest.TestCase):
         os.makedirs(self.output_dir)
 
     def _extract(self, coords, roi_halo, **kwargs):
-        from flamingo_tools.extract_block_util import extract_block_single
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_single
 
         extract_block_single(
             self.input_path, coords, output_path=self.output_dir, channel_name="PV", input_key=None,
@@ -132,7 +132,7 @@ class TestExtractBlockSingle(unittest.TestCase):
 
     def test_hull_mask_is_clipped_like_crop(self):
         from flamingo_tools.analysis.density_utils import hull_to_mask
-        from flamingo_tools.extract_block_util import save_mask_from_hull_vertices
+        from flamingo_tools.postprocessing.extract_block_utils import save_mask_from_hull_vertices
 
         coords, roi_halo = [0.5, 0.5, 2], [4, 3, 3]
         hull_vertices = [[[0.0, 0.0], [3.0, 0.0], [3.0, 2.0], [0.0, 2.0]]]
@@ -162,7 +162,7 @@ class TestExtractBlockSingle(unittest.TestCase):
     def test_json_entries_do_not_share_keys(self):
         import json
         import zarr
-        from flamingo_tools.extract_block_util import extract_block_json_wrapper
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
         mobie_dir = os.path.join(self.tmpdir.name, "mobie")
         for cochlea in ("M_A_L", "M_B_R"):
@@ -183,7 +183,7 @@ class TestExtractBlockSingle(unittest.TestCase):
         self.assertEqual(second.shape, (4, 4, 4))
 
     def test_image_channel_suffix_without_json(self):
-        from flamingo_tools.extract_block_util import extract_block_json_wrapper
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
         extract_block_json_wrapper(
             self.output_dir, input_path=self.input_path, coords=[10, 5, 8], image_channel="PV", input_key=None,
@@ -194,7 +194,7 @@ class TestExtractBlockSingle(unittest.TestCase):
     def test_point_tables_need_one_cochlea(self):
         import json
         import pandas as pd
-        from flamingo_tools.extract_block_util import extract_block_json_wrapper
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
         json_file = os.path.join(self.tmpdir.name, "crops.json")
         params = {"image_channel": "PV", "crop_centers": [[10, 5, 8]], "roi_halo": [4, 3, 3]}
@@ -206,7 +206,7 @@ class TestExtractBlockSingle(unittest.TestCase):
 
     def test_point_table_without_positions_stops_before_extraction(self):
         import pandas as pd
-        from flamingo_tools.extract_block_util import extract_block_json_wrapper
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
         points = pd.DataFrame({"anchor_x": [10.0], "anchor_y": [5.0], "anchor_z": [8.0]})
         with self.assertRaises(ValueError):
@@ -218,7 +218,7 @@ class TestExtractBlockSingle(unittest.TestCase):
         import json
         import pandas as pd
         import zarr
-        from flamingo_tools.extract_block_util import extract_block_json_wrapper
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
         mobie_dir = os.path.join(self.tmpdir.name, "mobie")
         for cochlea, x in (("M_A_L", 10.0), ("M_B_R", 11.0)):
@@ -254,7 +254,7 @@ class TestExtractBlockSingle(unittest.TestCase):
     def test_invalid_point_source_stops_before_extraction(self):
         import json
         import pandas as pd
-        from flamingo_tools.extract_block_util import extract_block_json_wrapper
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
         json_file = os.path.join(self.tmpdir.name, "crops.json")
         with open(json_file, "w") as f:
@@ -279,7 +279,7 @@ class TestExtractBlockSingle(unittest.TestCase):
     def test_json_entry_without_crop_centers(self):
         """A file of flamingo_tools.json_extract_blocks has no crop centers until '--find_centers' finds them."""
         import json
-        from flamingo_tools.extract_block_util import extract_block_json_wrapper
+        from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
         json_file = os.path.join(self.tmpdir.name, "crops.json")
         with open(json_file, "w") as f:
@@ -301,7 +301,7 @@ class TestExtractPoints(unittest.TestCase):
 
     def test_points_in_crop(self):
         import pandas as pd
-        from flamingo_tools.extract_block_util import extract_points_single
+        from flamingo_tools.postprocessing.extract_block_utils import extract_points_single
 
         points = pd.DataFrame({
             "spot_id": [1, 2, 3],

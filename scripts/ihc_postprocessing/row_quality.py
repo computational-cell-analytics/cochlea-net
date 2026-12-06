@@ -37,8 +37,8 @@ from scipy.spatial import cKDTree
 from scipy.stats import spearmanr
 
 from flamingo_tools.annotation.crop_reference import open_source
-from flamingo_tools.extract_block_util import _crop_bounds, _crop_file_name, extract_block_json_wrapper
-from flamingo_tools.measurements import compute_object_measures
+from flamingo_tools.postprocessing.extract_block_utils import _crop_bounds, _crop_file_name, extract_block_json_wrapper
+from flamingo_tools.postprocessing.measurements import compute_object_measures
 from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality, ihc_row_quality
 from flamingo_tools.s3_utils import default_table_path
 

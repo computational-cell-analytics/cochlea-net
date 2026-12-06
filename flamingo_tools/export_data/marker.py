@@ -6,7 +6,7 @@ from typing import List, Optional, Sequence, Tuple, Union
 import numpy as np
 import pandas as pd
 
-from flamingo_tools.export_data_utils import (
+from flamingo_tools.export_data.utils import (
     cochlea_table, export_bounding_box, export_name, export_output_path, normalize_scales, normalize_voxel_size,
     write_volume,
 )

@@ -20,11 +20,11 @@ from skimage.transform import downscale_local_mean
 from scipy.ndimage import binary_dilation
 from tqdm import tqdm
 
-from .cpu_utils import available_cpus
-from .file_utils import read_image_data
-from .postprocessing.label_components import compute_table_on_the_fly
+from flamingo_tools.cpu_utils import available_cpus
+from flamingo_tools.file_utils import read_image_data
+from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
 import flamingo_tools.s3_utils as s3_utils
-from flamingo_tools.json_util import load_processing_params
+from flamingo_tools.json_utils import load_processing_params
 from flamingo_tools.s3_utils import default_table_path, MOBIE_FOLDER
 
 

@@ -50,7 +50,7 @@ def load_region_sources(
     info: Optional[CropInfo], names: Union[str, Sequence[str]], cache_dir: str,
 ) -> Dict[str, np.ndarray]:
     """The S3 IHC model segmentations of a crop for the region proposal: 'all', or the listed sources."""
-    from flamingo_tools.export_data_utils import source_types
+    from flamingo_tools.export_data.utils import source_types
 
     if info is None:
         print("The crop has no S3 position, so the region proposal uses the annotation only.")

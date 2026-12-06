@@ -219,7 +219,7 @@ class TestVoxelSizeOrdering(unittest.TestCase):
     VOXEL_SIZE = (1.0, 2.0, 4.0)
 
     def setUp(self):
-        from flamingo_tools.measurements import _get_bounding_box_and_center
+        from flamingo_tools.postprocessing.measurements import _get_bounding_box_and_center
         from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
 
         self.compute_table = compute_table_on_the_fly

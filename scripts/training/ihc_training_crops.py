@@ -4,7 +4,7 @@ from typing import List, Tuple
 
 from flamingo_tools.analysis.training_data_utils import export_crop_centers
 from flamingo_tools.postprocessing.synapse_per_ihc_utils import SYNAPSE_DICT
-from flamingo_tools.extract_block_util import extract_block_json_wrapper
+from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 
 TRAINING_COCHLEAE = [
     "M_AMD_N142_R",

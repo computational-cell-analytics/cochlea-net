@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 import pandas as pd
-from flamingo_tools.json_util import update_json
+from flamingo_tools.json_utils import update_json
 from flamingo_tools.validation import compute_consensus_scores, evaluate_pairwise_agreement, match_detections
 
 # The regular root folder.

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 class TestUpdateJson(unittest.TestCase):
     def test_update_json_creates_file(self):
-        from flamingo_tools.json_util import update_json
+        from flamingo_tools.json_utils import update_json
 
         with TemporaryDirectory() as tmp_dir:
             # The nested directory does not exist yet.
@@ -18,7 +18,7 @@ class TestUpdateJson(unittest.TestCase):
             self.assertEqual(data, {"AMD": {"precision": 0.9}})
 
     def test_update_json_merges_keys(self):
-        from flamingo_tools.json_util import update_json
+        from flamingo_tools.json_utils import update_json
 
         with TemporaryDirectory() as tmp_dir:
             output_path = os.path.join(tmp_dir, "consensus_SGN.json")
@@ -33,7 +33,7 @@ class TestUpdateJson(unittest.TestCase):
             self.assertEqual(data["EK"], {"precision": 0.85})
 
     def test_check_new_key(self):
-        from flamingo_tools.json_util import check_new_key, update_json
+        from flamingo_tools.json_utils import check_new_key, update_json
 
         with TemporaryDirectory() as tmp_dir:
             output_path = os.path.join(tmp_dir, "IHC_3D.json")
@@ -69,7 +69,7 @@ class TestLoadProcessingParams(unittest.TestCase):
         return path
 
     def test_common_keys_reach_every_step(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         with TemporaryDirectory() as tmp_dir:
             path = self._write(tmp_dir, self.ENTRY)
@@ -80,7 +80,7 @@ class TestLoadProcessingParams(unittest.TestCase):
                 self.assertEqual(params[0]["segmentation_channel"], "IHC_v9")
 
     def test_section_keys_stay_in_their_step(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         with TemporaryDirectory() as tmp_dir:
             path = self._write(tmp_dir, self.ENTRY)
@@ -95,7 +95,7 @@ class TestLoadProcessingParams(unittest.TestCase):
             self.assertNotIn("use_bg_mask", components)
 
     def test_component_list_path_keeps_the_common_list(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         with TemporaryDirectory() as tmp_dir:
             path = self._write(tmp_dir, self.ENTRY)
@@ -108,7 +108,7 @@ class TestLoadProcessingParams(unittest.TestCase):
                 self.assertEqual(load_processing_params(path, step)[0]["component_list"], [1])
 
     def test_empty_section_yields_the_common_keys(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         with TemporaryDirectory() as tmp_dir:
             path = self._write(tmp_dir, self.ENTRY)
@@ -119,7 +119,7 @@ class TestLoadProcessingParams(unittest.TestCase):
     def test_flat_file_is_passed_through(self):
         """A block extraction entry is recognised by its crop centers. doc/analysis.md feeds
         those to flamingo_tools.object_measures, so they must keep working unvalidated."""
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         flat = {
             "dataset_name": "M_LR_000153_L",
@@ -140,7 +140,7 @@ class TestLoadProcessingParams(unittest.TestCase):
     def test_flat_file_needs_no_segmentation_channel(self):
         """25 of the 75 block extraction entries describe raw image crops and name no
         segmentation, so the sectioned requirement must not apply to them."""
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         flat = {
             "dataset_name": "M_LR_000145_L",
@@ -154,7 +154,7 @@ class TestLoadProcessingParams(unittest.TestCase):
 
     def test_misspelled_section_raises(self):
         """The whole point of the strict reader: a typo must not be read as a legacy flat file."""
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         entry = {
             "dataset_name": "M_X", "segmentation_channel": "IHC_v11", "cell_type": "ihc",
@@ -166,7 +166,7 @@ class TestLoadProcessingParams(unittest.TestCase):
                 load_processing_params(path, "label_components")
 
     def test_sectioned_file_without_any_section_yields_nothing(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         entry = {"dataset_name": "M_Y", "segmentation_channel": "SGN_v2", "cell_type": "sgn"}
         with TemporaryDirectory() as tmp_dir:
@@ -178,7 +178,7 @@ class TestLoadProcessingParams(unittest.TestCase):
         """Both parameter folders must be readable by all three steps."""
         import glob
 
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "reproducibility")
@@ -191,7 +191,7 @@ class TestLoadProcessingParams(unittest.TestCase):
 
     def test_voxel_size_is_common(self):
         """scripts/analysis/create_main_table.py reads voxel_size with a flat update."""
-        from flamingo_tools.json_util import COMMON_KEYS, STEP_KEYS
+        from flamingo_tools.json_utils import COMMON_KEYS, STEP_KEYS
 
         self.assertIn("voxel_size", COMMON_KEYS)
         for keys in STEP_KEYS.values():
@@ -199,7 +199,7 @@ class TestLoadProcessingParams(unittest.TestCase):
 
     def test_absent_section_yields_nothing(self):
         """A folder-wide loop must not stop at a cochlea which skipped the step."""
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         entry = {key: value for key, value in self.ENTRY.items() if key != "object_measures"}
         with TemporaryDirectory() as tmp_dir:
@@ -207,7 +207,7 @@ class TestLoadProcessingParams(unittest.TestCase):
             self.assertEqual(load_processing_params(path, "object_measures"), [])
 
     def test_absent_section_of_one_entry_is_skipped(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         second = {key: value for key, value in self.ENTRY.items() if key != "object_measures"}
         second["dataset_name"] = "M_AMD_000127_L"
@@ -217,7 +217,7 @@ class TestLoadProcessingParams(unittest.TestCase):
             self.assertEqual([p["dataset_name"] for p in params], ["M_AMD_000126_L"])
 
     def test_unknown_keys_raise(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         cases = [
             dict(self.ENTRY, min_component_lenght=10),          # misspelled, at the top level
@@ -234,7 +234,7 @@ class TestLoadProcessingParams(unittest.TestCase):
                     load_processing_params(path, "label_components")
 
     def test_required_keys_are_enforced(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         entry = {key: value for key, value in self.ENTRY.items() if key != "segmentation_channel"}
         with TemporaryDirectory() as tmp_dir:
@@ -243,7 +243,7 @@ class TestLoadProcessingParams(unittest.TestCase):
                 load_processing_params(path, "label_components")
 
     def test_unknown_step_raises(self):
-        from flamingo_tools.json_util import load_processing_params
+        from flamingo_tools.json_utils import load_processing_params
 
         with TemporaryDirectory() as tmp_dir:
             path = self._write(tmp_dir, self.ENTRY)
@@ -254,8 +254,8 @@ class TestLoadProcessingParams(unittest.TestCase):
         """Guard STEP_KEYS against drifting away from the functions it feeds."""
         import inspect
 
-        from flamingo_tools.json_util import COMMON_KEYS, STEP_KEYS
-        from flamingo_tools.measurements import object_measures_single
+        from flamingo_tools.json_utils import COMMON_KEYS, STEP_KEYS
+        from flamingo_tools.postprocessing.measurements import object_measures_single
         from flamingo_tools.postprocessing.cochlea_mapping import tonotopic_mapping_single
         from flamingo_tools.postprocessing.label_components import label_components_single, label_components_table
 
@@ -281,7 +281,7 @@ class TestLoadProcessingParams(unittest.TestCase):
 class TestArchiveProcessingParams(unittest.TestCase):
 
     def test_archive_processing_params(self):
-        from flamingo_tools.json_util import archive_processing_params, load_processing_params
+        from flamingo_tools.json_utils import archive_processing_params, load_processing_params
 
         entry = dict(TestLoadProcessingParams.ENTRY)
         with TemporaryDirectory() as tmp_dir:

@@ -12,7 +12,7 @@ from bioimage_cpp.utils import Blocking
 
 from elf.io import open_file
 from flamingo_tools.cpu_utils import available_cpus
-from flamingo_tools.json_util import archive_processing_params, load_processing_params
+from flamingo_tools.json_utils import archive_processing_params, load_processing_params
 from flamingo_tools.s3_utils import (default_table_path, read_table, MOBIE_FOLDER,
                                      table_name_prefix)
 from scipy.ndimage import distance_transform_edt, binary_dilation, binary_closing

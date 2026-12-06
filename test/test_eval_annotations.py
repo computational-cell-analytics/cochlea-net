@@ -23,7 +23,7 @@ class TestEvalAnnotations(unittest.TestCase):
 
     # The ROI must match the crop that `compute_crop_bb` wrote, also when the crop was clipped.
     def test_get_roi_matches_compute_crop_bb(self):
-        from flamingo_tools.export_data_utils import compute_crop_bb
+        from flamingo_tools.export_data.utils import compute_crop_bb
         from flamingo_tools.intensity_annotation.eval_annotations import get_roi
 
         data_shape = (300, 3886, 4000)

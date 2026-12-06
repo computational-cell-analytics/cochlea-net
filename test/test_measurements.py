@@ -18,7 +18,7 @@ class TestMeasurements(unittest.TestCase):
         self.image_path, self.seg_path, self.table_path = get_test_volume_and_segmentation(self.folder)
 
     def test_compute_object_measures(self):
-        from flamingo_tools.measurements import compute_object_measures
+        from flamingo_tools.postprocessing.measurements import compute_object_measures
 
         output_path = os.path.join(self.folder, "measurements.tsv")
         compute_object_measures(
@@ -56,7 +56,7 @@ class TestMeasurements(unittest.TestCase):
     # - with background subtraction
     # - and using a mask for the background subtraction
     def test_compute_object_measures_gfp(self):
-        from flamingo_tools.measurements import compute_object_measures, compute_sgn_background_mask
+        from flamingo_tools.postprocessing.measurements import compute_object_measures, compute_sgn_background_mask
 
         dilation = 4
         background_mask = compute_sgn_background_mask(self.image_path, self.seg_path, scale_factor=(2, 4, 4))
@@ -76,13 +76,13 @@ class TestMeasurements(unittest.TestCase):
             self.assertIn(col, table.columns)
 
     def test_object_measures_single_needs_output(self):
-        from flamingo_tools.measurements import object_measures_single
+        from flamingo_tools.postprocessing.measurements import object_measures_single
 
         with self.assertRaises(ValueError):
             object_measures_single(self.table_path, self.seg_path, [self.image_path], out_paths=[])
 
     def test_object_measures_bg_cache_paths_without_json(self):
-        from flamingo_tools.measurements import object_measures_json_wrapper
+        from flamingo_tools.postprocessing.measurements import object_measures_json_wrapper
 
         out_path = os.path.join(self.folder, "measurements.tsv")
         cache_paths = [os.path.join(self.folder, f"bg_{i}.zarr") for i in range(2)]
@@ -98,7 +98,7 @@ class TestObjectFeatures(unittest.TestCase):
 
     def test_normalize_background(self):
         """Every intensity measure drops by the background level, and the spread stays unchanged."""
-        from flamingo_tools.measurements import _default_object_features, BACKGROUND_NORMALIZED_MEASURES
+        from flamingo_tools.postprocessing.measurements import _default_object_features, BACKGROUND_NORMALIZED_MEASURES
 
         background, voxel_size = 100, (0.38, 0.38, 0.38)
         rng = np.random.default_rng(0)
@@ -153,7 +153,7 @@ class TestObjectFeatures(unittest.TestCase):
 
     def test_ellipsoid_features(self):
         """The moment ellipsoid of a rotated solid ellipsoid has its semi-axes and its main axis."""
-        from flamingo_tools.measurements import _ellipsoid_features
+        from flamingo_tools.postprocessing.measurements import _ellipsoid_features
         from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
 
         voxel_size = 0.38

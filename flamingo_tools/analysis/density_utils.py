@@ -14,7 +14,7 @@ from skimage.measure import regionprops
 from flamingo_tools.analysis.seg_table_utils import filter_table
 from flamingo_tools.file_utils import read_image_data
 from flamingo_tools.s3_utils import default_table_path, read_table
-from flamingo_tools.json_util import export_dictionary_as_json
+from flamingo_tools.json_utils import export_dictionary_as_json
 
 REFERENCE_PRESETS = {
     "apex": 0.15,
@@ -1142,7 +1142,7 @@ def calc_sgn_density(
             export_dictionary_as_json(block_list, json_output, force_overwrite=force_overwrite)
 
         if crop_output is not None:
-            from flamingo_tools.extract_block_util import extract_density_crops
+            from flamingo_tools.postprocessing.extract_block_utils import extract_density_crops
 
             dataset_name = json_params.get("dataset_name") if json_params is not None else None
             extract_density_crops(

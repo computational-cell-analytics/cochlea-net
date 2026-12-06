@@ -12,7 +12,7 @@ import pandas as pd
 from matplotlib.offsetbox import AnnotationBbox, HPacker, TextArea, VPacker
 from matplotlib.ticker import MaxNLocator
 
-from flamingo_tools.json_util import STEP_KEYS, load_processing_params
+from flamingo_tools.json_utils import STEP_KEYS, load_processing_params
 from flamingo_tools.postprocessing.label_components import label_components_table
 from flamingo_tools.s3_utils import create_s3_target
 

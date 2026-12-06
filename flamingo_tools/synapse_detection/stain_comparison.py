@@ -15,7 +15,7 @@ from typing import Dict, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from flamingo_tools.json_util import export_dictionary_as_json
+from flamingo_tools.json_utils import export_dictionary_as_json
 from flamingo_tools.s3_utils import read_table
 from flamingo_tools.validation import compute_scores_from_counts, match_detections
 

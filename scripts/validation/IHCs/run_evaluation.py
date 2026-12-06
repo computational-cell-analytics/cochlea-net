@@ -3,7 +3,7 @@ import os
 from glob import glob
 
 import pandas as pd
-from flamingo_tools.json_util import check_new_key, update_json
+from flamingo_tools.json_utils import check_new_key, update_json
 from flamingo_tools.validation import (
     _parse_annotation_path, compute_scores_for_annotated_slice, compute_scores_from_counts,
     fetch_data_for_evaluation,

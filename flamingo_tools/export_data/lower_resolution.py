@@ -8,7 +8,7 @@ import pandas as pd
 from elf.parallel import isin
 
 from flamingo_tools.cpu_utils import available_cpus
-from flamingo_tools.export_data_utils import (
+from flamingo_tools.export_data.utils import (
     cochlea_table, crop_filter_volume, export_bounding_box, export_name, export_output_path,
     filter_volume_downscale_factors, normalize_scales, normalize_voxel_size, write_volume,
 )

@@ -129,7 +129,7 @@ flagged instances come first, and they do not overlap each other or the existing
 The ellipsoid table comes from the feature set 'ellipsoid' of the object measures (30-70 s per cochlea from S3):
 ```python
 import pandas as pd
-from flamingo_tools.measurements import compute_object_measures
+from flamingo_tools.postprocessing.measurements import compute_object_measures
 from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality, ihc_row_quality
 from flamingo_tools.s3_utils import default_table_path, read_table
 

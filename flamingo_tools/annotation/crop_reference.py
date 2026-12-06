@@ -66,7 +66,7 @@ def crop_candidates(name: str) -> Tuple[Optional[str], Optional[np.ndarray], Opt
 
     The triplet is returned as it is written, see `position_hypotheses` for its meaning.
     """
-    from flamingo_tools.export_data_utils import parse_crop_file
+    from flamingo_tools.export_data.utils import parse_crop_file
 
     entry = _table_entry(name)
     standardized = entry["Standardized"] if entry else name
@@ -202,7 +202,7 @@ def locate_crop(
     Returns:
         The crop position, or None if it is unknown (the reason is printed). The source types of the cochlea.
     """
-    from flamingo_tools.export_data_utils import source_types
+    from flamingo_tools.export_data.utils import source_types
 
     found_cochlea, triplet, stain, resized = crop_candidates(name)
     cochlea = cochlea or found_cochlea

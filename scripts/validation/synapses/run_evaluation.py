@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from elf.io import open_file
 
-from flamingo_tools.json_util import check_new_key
+from flamingo_tools.json_utils import check_new_key
 from flamingo_tools.synapse_detection.detection_dataset import read_csv_points
 from flamingo_tools.validation import compute_scores_from_counts, match_detections
 

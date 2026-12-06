@@ -50,7 +50,7 @@ from scipy.interpolate import interp1d
 from scipy.spatial import cKDTree, ConvexHull
 
 from flamingo_tools.postprocessing.label_components import downscaled_centroids
-from flamingo_tools.json_util import load_processing_params, STEP_KEYS
+from flamingo_tools.json_utils import load_processing_params, STEP_KEYS
 from flamingo_tools.s3_utils import (default_table_path, read_table, MOBIE_FOLDER,
                                      table_name_prefix)
 
