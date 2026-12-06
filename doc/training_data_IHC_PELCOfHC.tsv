@@ -1,0 +1,35 @@
+Name	Cochlea	Cohort	Split	Reference	Export_patch	n_IHC_reference	n_IHC	n_voxels_changed	replay_voxels	hand_voxels	conflict_voxels	Changes
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	M_AMD_N140_L	PELCOfHC1	train	edit	True	25	25	50	11	2322	0	replay 11 vox; hand edit 2322 vox; plane holes 39 vox
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	M_AMD_N140_L	PELCOfHC1	train	tool	True	30	29	288	15	0	0	replay 15 vox; 2 particles (32 vox); plane holes 241 vox
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	M_AMD_N140_L	PELCOfHC1	train	edit	True	20	20	28	0	779	0	replay 0 vox; hand edit 779 vox; plane holes 28 vox
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	M_AMD_N140_L	PELCOfHC1	train	edit	True	33	33	200	0	1851	0	replay 0 vox; hand edit 1851 vox; 1 particles (61 vox); 3D holes 20 vox; plane holes 119 vox
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	M_AMD_N140_R	PELCOfHC1	train	tool	True	27	27	49	0	0	0	replay 0 vox; plane holes 49 vox
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	M_AMD_N140_R	PELCOfHC1	train	tool	True	33	33	32	0	0	0	replay 0 vox; plane holes 32 vox
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	M_AMD_N140_R	PELCOfHC1	train	tool	True	25	25	440	0	0	0	replay 0 vox; 3D holes 14 vox; plane holes 426 vox
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	M_AMD_N140_R	PELCOfHC1	train	tool	True	27	26	731	143	0	0	replay 143 vox; 1 particles (1 vox); 3D holes 17 vox; plane holes 570 vox
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	M_AMD_N140_R	PELCOfHC1	train	tool	True	27	27	151	0	0	0	replay 0 vox; plane holes 151 vox
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	M_AMD_N142_L	PELCOfHC1	train	tool	True	33	33	84	0	0	0	replay 0 vox; plane holes 84 vox
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	M_AMD_N142_L	PELCOfHC1	train	tool	True	26	25	37	0	0	0	replay 0 vox; 1 particles (29 vox); plane holes 8 vox
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	M_AMD_N142_L	PELCOfHC1	train	tool	True	26	26	44	0	0	0	replay 0 vox; plane holes 44 vox
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	M_AMD_N142_L	PELCOfHC1	train	tool	True	23	23	118	104	0	0	replay 104 vox; plane holes 14 vox
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	M_AMD_N142_L	PELCOfHC1	train	tool	True	26	26	447	354	0	0	replay 354 vox; 3D holes 2 vox; plane holes 91 vox
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	M_AMD_N142_R	PELCOfHC1	train	clean	False	35	35	352	259	0	0	replay 259 vox; 3D holes 11 vox; plane holes 82 vox
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	M_AMD_N142_R	PELCOfHC1	train	clean	False	31	30	808	754	0	0	replay 754 vox; 1 particles (35 vox); plane holes 19 vox
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	M_AMD_N142_R	PELCOfHC1	train	clean	False	28	28	83	48	0	0	replay 48 vox; plane holes 35 vox
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	M_AMD_N142_R	PELCOfHC1	train	clean	False	24	24	46	11	0	0	replay 11 vox; plane holes 35 vox
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	M_AMD_N75_L	PELCOfHC2	train	clean_final	False	30	30	139	110	3688	0	replay 110 vox; hand edit 3688 vox; 4 particles (5 vox); plane holes 30 vox
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	M_AMD_N75_L	PELCOfHC2	train	clean_final	False	27	27	32	32	65	0	replay 32 vox; hand edit 65 vox
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	M_AMD_N75_L	PELCOfHC2	train	clean	False	32	32	108	23	0	0	replay 23 vox; plane holes 85 vox
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	M_AMD_N75_L	PELCOfHC2	train	clean_final	False	19	19	27	11	266	14	replay 11 vox; hand edit 266 vox; conflicts 14 vox; 3D holes 1 vox; plane holes 15 vox
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	M_AMD_N75_L	PELCOfHC2	train	clean_final	False	32	31	90	36	530	0	replay 36 vox; hand edit 530 vox; 1 particles (54 vox)
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	M_AMD_N75_R	PELCOfHC2	train	tool	True	22	22	79	52	0	0	replay 52 vox; plane holes 27 vox
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	M_AMD_N75_R	PELCOfHC2	train	tool	True	18	18	3	0	0	0	replay 0 vox; plane holes 3 vox
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	M_AMD_N75_R	PELCOfHC2	train	tool	True	19	19	15	0	0	0	replay 0 vox; plane holes 15 vox
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	M_AMD_N75_R	PELCOfHC2	train	tool	True	30	30	46	19	0	0	replay 19 vox; plane holes 27 vox
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	M_AMD_N75_R	PELCOfHC2	train	tool	True	35	35	36	0	0	0	replay 0 vox; plane holes 36 vox
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	M_AMD_N140_L	PELCOfHC1	val	edit	True	30	30	9	8	4408	0	replay 8 vox; hand edit 4408 vox; 1 particles (2 vox); plane holes 3 vox
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	M_AMD_N140_R	PELCOfHC1	val	tool	True	33	33	102	0	0	0	replay 0 vox; 3D holes 6 vox; plane holes 96 vox
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	M_AMD_N142_L	PELCOfHC1	val	tool	True	27	27	145	47	0	0	replay 47 vox; 3D holes 16 vox; plane holes 82 vox
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	M_AMD_N142_R	PELCOfHC1	val	clean	False	32	31	304	262	0	0	replay 262 vox; 1 particles (7 vox); 3D holes 3 vox; plane holes 32 vox
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	M_AMD_N75_L	PELCOfHC2	val	clean_final	False	29	29	334	274	4091	0	replay 274 vox; hand edit 4091 vox; plane holes 60 vox
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	M_AMD_N75_R	PELCOfHC2	val	tool	True	26	26	59	48	0	0	replay 48 vox; plane holes 11 vox

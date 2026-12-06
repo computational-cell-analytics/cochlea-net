@@ -3,7 +3,7 @@ from datetime import datetime
 
 import numpy as np
 from micro_sam.training import default_sam_loader, train_sam
-from train_distance_unet import get_image_and_label_paths, select_paths
+from train_distance_unet import get_split_paths
 
 ROOT_CLUSTER = "/scratch-grete/usr/nimcpape/data/moser/lightsheet/training"
 
@@ -38,9 +38,8 @@ def main():
     name = f"cochlea_micro_sam_{run_name}"
     n_objects_per_batch = args.n_objects_per_batch
 
-    image_paths, label_paths = get_image_and_label_paths(root)
-    train_image_paths, train_label_paths = select_paths(image_paths, label_paths, split="train", filter_empty=True)
-    val_image_paths, val_label_paths = select_paths(image_paths, label_paths, split="val", filter_empty=True)
+    train_image_paths, train_label_paths = get_split_paths(root, "train", filter_empty=True)
+    val_image_paths, val_label_paths = get_split_paths(root, "val", filter_empty=True)
 
     patch_shape = (1, 256, 256)
     max_sampling_attempts = 2500

@@ -9,6 +9,8 @@ from flamingo_tools.training import get_supervised_loader, get_3d_model
 from sklearn.model_selection import train_test_split
 
 ROOT_CLUSTER = "/scratch-grete/usr/nimcpape/data/moser/lightsheet/training"
+SPLITS = ("train", "val")
+TRAIN_FRACTION = 0.85
 
 
 def get_image_and_label_paths(root):
@@ -50,44 +52,51 @@ def get_image_and_label_paths_sep_folders(root):
     return image_paths, label_paths, stratify
 
 
-def select_paths(image_paths, label_paths, split, filter_empty, stratify, random_split=True):
+def has_split_folders(root):
+    return all(os.path.isdir(os.path.join(root, split)) for split in SPLITS)
+
+
+def get_split_paths(root, split, filter_empty=False, separate_folders=False):
+    """Get the image and label paths of one split.
+
+    The folders `train` and `val` of the root define a fixed split. A root without them gets a random split with
+    TRAIN_FRACTION of the crops for training (random_state 42). For `separate_folders` (`images` and `labels`),
+    the random split is stratified by the sub-folders. `filter_empty` excludes the crops with 'empty' in their
+    path below the root.
+    """
+    if split not in SPLITS:
+        raise ValueError(f"The split must be one of {SPLITS}, not '{split}'.")
+    fixed_split = not separate_folders and has_split_folders(root)
+    if separate_folders:
+        image_paths, label_paths, stratify = get_image_and_label_paths_sep_folders(root)
+    elif fixed_split:
+        image_paths, label_paths, stratify = get_image_and_label_paths(os.path.join(root, split))
+    else:
+        image_paths, label_paths, stratify = get_image_and_label_paths(root)
+
     if filter_empty:
-        image_paths = [imp for imp in image_paths if "empty" not in imp]
-        label_paths = [imp for imp in label_paths if "empty" not in imp]
-    assert len(image_paths) == len(label_paths)
+        keep = [i for i, path in enumerate(image_paths) if "empty" not in os.path.relpath(path, root)]
+        image_paths = [image_paths[i] for i in keep]
+        label_paths = [label_paths[i] for i in keep]
+        stratify = None if stratify is None else [stratify[i] for i in keep]
 
-    n_files = len(image_paths)
-    train_fraction = 0.85
+    if fixed_split:
+        print(f"{split}: {len(image_paths)} image crops from the folder {split}")
+        return image_paths, label_paths
 
-    n_train = int(train_fraction * n_files)
-    if split == "train" and random_split:
-        image_paths, _, label_paths, _ = train_test_split(
-            image_paths, label_paths, train_size=n_train, random_state=42, stratify=stratify
-        )
-    elif split == "train":
-        image_paths = image_paths[:n_train]
-        label_paths = label_paths[:n_train]
-    elif split == "val" and random_split:
-        _, image_paths, _, label_paths = train_test_split(
-            image_paths, label_paths, train_size=n_train, random_state=42, stratify=stratify
-        )
-    elif split == "val":
-        image_paths = image_paths[n_train:]
-        label_paths = label_paths[n_train:]
-
+    n_train = int(TRAIN_FRACTION * len(image_paths))
+    train_images, val_images, train_labels, val_labels = train_test_split(
+        image_paths, label_paths, train_size=n_train, random_state=42, stratify=stratify
+    )
+    image_paths, label_paths = (train_images, train_labels) if split == "train" else (val_images, val_labels)
+    print(f"{split}: {len(image_paths)} image crops from a random split")
     return image_paths, label_paths
 
 
 def get_loader(root, split, patch_shape, batch_size, filter_empty, separate_folders, anisotropy):
-    if separate_folders:
-        image_paths, label_paths, stratify = get_image_and_label_paths_sep_folders(root)
-    else:
-        image_paths, label_paths, stratify = get_image_and_label_paths(root)
-    this_image_paths, this_label_paths = select_paths(image_paths, label_paths, split, filter_empty, stratify=stratify)
-
+    this_image_paths, this_label_paths = get_split_paths(root, split, filter_empty, separate_folders)
     assert len(this_image_paths) == len(this_label_paths)
     assert len(this_image_paths) > 0
-    print(split, ":", len(this_image_paths), "image crops")
 
     if split == "train":
         n_samples = 250 * batch_size
@@ -106,7 +115,8 @@ def get_loader(root, split, patch_shape, batch_size, filter_empty, separate_fold
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--root", "-i", help="The root folder with the annotated training crops.",
+        "--root", "-i", help="The root folder with the annotated training crops. The folders 'train' and 'val' "
+        "of the root define the split. Without them, the crops are split at random.",
         default=ROOT_CLUSTER,
     )
     parser.add_argument(
