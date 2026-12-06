@@ -9,6 +9,16 @@ HCAT, a specialized tool for the segmentation of IHCs, was omitted because it is
 
 Follow [instructions](https://computational-cell-analytics.github.io/micro-sam/micro_sam.html).
 
+`micro-sam_finetune.py` fine-tunes micro-sam on the 2D training data of `create_2d_training_data_for_baselines.py`.
+`export_micro_sam.py` exports a fine-tuned checkpoint to the file that `micro-sam-finetuned_apply_IHC.py` and `micro-sam-finetuned_apply_SGN.py` read.
+`<trained_models>` is the `trained_models` folder of the cochlea-lightsheet project:
+```
+python export_micro_sam.py -c <trained_models>/IHC/cochlea_micro_sam_2026-07-28_micro-sam_ihc-v11_2d/best.pt \
+    -o <trained_models>/IHC/cochlea_micro_sam_2026-07-28_micro-sam_ihc-v11_2d.pt
+python export_micro_sam.py -c https://owncloud.gwdg.de/index.php/s/v8QBny7BOtwiHoM/download \
+    -o <trained_models>/SGN/cochlea_micro-sam_sgn-v2_2d_2026-05-05.pt
+```
+
 ## Cellpose-SAM
 
 Instalation:
