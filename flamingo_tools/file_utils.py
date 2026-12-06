@@ -50,9 +50,13 @@ def _parse_shape(metadata_file):
             if line.startswith("Number of planes saved"):
                 depth = int(line.split(" ")[-1])
 
-    assert depth is not None
-    assert height is not None
-    assert width is not None
+    keys = {"Number of planes saved": depth, "AOI height": height, "AOI width": width}
+    missing = [key for key, value in keys.items() if value is None]
+    if missing:
+        raise RuntimeError(
+            f"The settings file {metadata_file} has no {', '.join(repr(key) for key in missing)} "
+            "line(s). Make sure that the file is complete."
+        )
     return (depth, height, width)
 
 
