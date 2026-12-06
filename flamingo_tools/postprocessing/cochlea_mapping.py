@@ -1057,11 +1057,12 @@ def minimal_connection_distance(points):
 GREENWOOD_PARAMS = {
     # Ou and Bohne, Hear Res 2000, "EDGES": 1.5 to 86 kHz.
     "mouse": {"A": 1.46, "a": 1.77, "k": 0},
-    # Keppeler et al., PNAS 2021, https://doi.org/10.1073/pnas.2014472118: 0.0105 to 43.82 kHz.
+    # Keppeler et al., PNAS 2021, https://doi.org/10.1073/pnas.2014472118: 0.105 to 43.82 kHz.
     "gerbil": {"A": 0.35, "a": 2.1, "k": 0.7},
     # OTOF mice: Mueller, Hearing Research 202 (2005) 63-73, https://doi.org/10.1016/j.heares.2004.08.011,
-    # f(x) = 10 ** (a * (k - (1 - x))) with a = 100 / 82.5 and k = 1.565, 4.84 to 78.8 kHz.
-    "mouse_otof": {"A": 1, "a": 100 / 82.5, "k": -0.684848485},
+    # Fig. 5: d = 156.5 - 82.5 * log10(f), with d the distance from the base in %. With x = 1 - d / 100,
+    # f(x) = 10 ** (56.5 / 82.5) * 10 ** (100 / 82.5 * x): 4.84 to 78.9 kHz.
+    "mouse_otof": {"A": 10 ** (56.5 / 82.5), "a": 100 / 82.5, "k": 0},
 }
 
 
