@@ -76,6 +76,24 @@ The consensus test sets of the model evaluation:
 - The IHC and synapse test counts include only the rows with the `annotator` value `consensus`.
 - The `test` crops of `synapses_v3.tsv` (7 crops, 1,644 single-annotator puncta) are an older test set. They are not the consensus test set.
 
+## IHC_v12
+
+`IHC_v12.tsv` lists the training data of the next IHC network.
+It combines two crop sets:
+- the finalized `IHC_v11` crops: 89 crops with the split of the `IHC_v11` checkpoint (75 train, 14 val);
+- the corrected crops of the PELCOfHC cochleae `M-AMD-N140`, `M-AMD-N142` and `M-AMD-N75` (L and R): 34 crops with one val crop per cochlea (28 train, 6 val).
+
+Each crop keeps the split of its set.
+Thus `IHC_v11` and `IHC_v12` do not train on the 20 val crops, and both networks can be compared on them.
+The val crops come from many cochleae, but no cochlea is held out completely: the test data of the model evaluation check new cochleae.
+
+`train_distance_unet.py` takes the split from the folders `train` and `val`.
+Thus the column `Dataset` of `IHC_v12.tsv` is the split of the checkpoint.
+The training set has 103 crops with 2,191 IHCs, and the validation set has 20 crops with 439 IHCs (cells with at least 1000 pixels).
+
+The script `scripts/training/2026-12_build_ihc_training_data_v12.py` builds the `train` and `val` folders and the table.
+It checks that no val crop overlaps a train crop of the same cochlea.
+
 ## Export for publication
 
 The script `scripts/training/export_training_data.py` copies the training data of `SGN_v2`, `IHC_v11`, `synapses_v3`, `SGN-lowres_v5` and `IHC-lowres_v3` to a new folder with publication names.

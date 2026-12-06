@@ -25,6 +25,32 @@
       }
     }
   },
+  "IHC_v12": {
+    "n_crops": 123,
+    "n_crops_train": 103,
+    "n_crops_val": 20,
+    "n_instances": 2630,
+    "n_instances_train": 2191,
+    "n_instances_val": 439,
+    "species": {
+      "gerbil": {
+        "n_crops": 36,
+        "n_crops_train": 28,
+        "n_crops_val": 8,
+        "n_instances": 358,
+        "n_instances_train": 279,
+        "n_instances_val": 79
+      },
+      "mouse": {
+        "n_crops": 87,
+        "n_crops_train": 75,
+        "n_crops_val": 12,
+        "n_instances": 2272,
+        "n_instances_train": 1912,
+        "n_instances_val": 360
+      }
+    }
+  },
   "SGN_v2": {
     "n_crops": 48,
     "n_crops_train": 45,

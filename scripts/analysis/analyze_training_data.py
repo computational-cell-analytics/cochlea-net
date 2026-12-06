@@ -24,6 +24,10 @@ DEFAULT_TABLES = {
         "data_dir": os.path.join(TRAINING_DATA_DIR, "IHC/IHC_v11_2026-07"),
         "label_dir": None,
     },
+    "IHC_v12.tsv": {
+        "data_dir": os.path.join(TRAINING_DATA_DIR, "IHC/IHC_v12_2026-12"),
+        "label_dir": None,
+    },
     "SGN_v2.tsv": {
         "data_dir": os.path.join(TRAINING_DATA_DIR, "SGN/2025-05_supervised"),  # noqa
         "label_dir": None,
