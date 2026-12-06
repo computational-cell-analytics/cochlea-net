@@ -4,6 +4,7 @@ and block extraction.
 
 from ..lazy_utils import lazy_exports
 
-__getattr__, __dir__, __all__ = lazy_exports(__name__, {
+_EXPORTS = {
     "filter_segmentation": ".label_components",
-})
+}
+__getattr__, __dir__ = lazy_exports(__name__, _EXPORTS)

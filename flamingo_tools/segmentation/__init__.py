@@ -3,8 +3,9 @@
 
 from ..lazy_utils import lazy_exports
 
-__getattr__, __dir__, __all__ = lazy_exports(__name__, {
+_EXPORTS = {
     "get_or_compute_best_params": ".gridsearch",
     "gridsearch_watershed_params": ".gridsearch",
     "run_unet_prediction": ".unet_prediction",
-})
+}
+__getattr__, __dir__ = lazy_exports(__name__, _EXPORTS)

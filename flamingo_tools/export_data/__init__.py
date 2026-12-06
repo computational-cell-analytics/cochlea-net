@@ -10,10 +10,13 @@ The command line interface is `flamingo_tools.export_data`.
 """
 from ..lazy_utils import lazy_exports
 
-__getattr__, __dir__, __all__ = lazy_exports(__name__, {
+_EXPORTS = {
     "export_frequency": ".frequency", "export_frequency_cochlea": ".frequency",
     "export_lower_resolution": ".lower_resolution", "export_lower_resolution_cochlea": ".lower_resolution",
     "export_marker": ".marker", "export_marker_cochlea": ".marker",
     "export_subtypes": ".subtypes", "export_subtypes_cochlea": ".subtypes",
     "export_synapses": ".synapses", "export_synapses_cochlea": ".synapses",
-})
+}
+__getattr__, __dir__ = lazy_exports(__name__, _EXPORTS)
+# The package page lists the export functions, and pdoc documents no submodule of this package.
+__all__ = list(_EXPORTS)

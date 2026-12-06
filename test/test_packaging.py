@@ -59,9 +59,9 @@ class TestLazyExports(unittest.TestCase):
     def test_every_exported_name_resolves(self):
         for name in EXPORTING_PACKAGES:
             package = importlib.import_module(name)
-            for export in package.__all__:
+            for export in package._EXPORTS:
                 self.assertTrue(callable(getattr(package, export)), f"{name}.{export}")
-            self.assertTrue(set(package.__all__) <= set(dir(package)))
+            self.assertTrue(set(package._EXPORTS) <= set(dir(package)))
 
     def test_submodule_is_not_shadowed(self):
         import flamingo_tools.segmentation.gridsearch as gridsearch
