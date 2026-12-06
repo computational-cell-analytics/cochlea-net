@@ -70,6 +70,8 @@ class TestController(unittest.TestCase):
         from scipy import ndimage
 
         redetect = mock.Mock(return_value=[])
+        # The halves of a cut cell are cells, not remnants (the synthetic cells have about 1300 voxels).
+        self.settings.split_size = 100
         controller = self.controller(redetect=redetect)
         visit = controller.view()
         # The cells 3 and 5 touch cell 4, so they can change; no other cell is in the region.
@@ -309,6 +311,180 @@ class TestController(unittest.TestCase):
         controller.next(edit)
         self.assertLess((self.labels == 5).sum(), before)
 
+    def test_merged_item_closes(self):
+        from flamingo_tools.annotation.issues import Item
+
+        # Cell 4 is split into an upper (4) and a lower half (8), and both halves have an item.
+        self.labels = self.gt.copy()
+        self.labels[(self.gt == 4) & (np.indices(self.gt.shape)[0] >= 30)] = 8
+        items = [Item(0, "cell", (25, 37, 20), 4, ["size"]), Item(1, "cell", (35, 37, 20), 8, ["size"]),
+                 Item(2, "cell", (30, 55, 20), 6, ["size"])]
+        # Label 8 is a fragment of the median cell size, so the slices cover it.
+        with mock.patch("flamingo_tools.annotation.controller.median_cell_size", return_value=3000.0):
+            controller = self.controller(items)
+            self.assertEqual(controller.view().label_id, 4)
+            self.assertIn(8, controller.visit.focus)
+            edit = controller.prefill()
+            edit[edit == 8] = 4
+            self.assertTrue(controller.accept(edit))
+        # The visit merged label 8 away, so its item is closed without a visit.
+        self.assertFalse((self.labels == 8).any())
+        self.assertEqual(controller.items[1].status, "merged")
+        self.assertEqual(controller.queue, [2])
+        self.assertTrue(any("merged into 4" in message for message in controller.messages))
+        # The undo of the visit opens the item again.
+        self.assertEqual(controller.undo_last(), "accept")
+        self.assertEqual(controller.items[1].status, "pending")
+        self.assertEqual(controller.queue, [0, 1, 2])
+
+    def test_partition_proposal(self):
+        from flamingo_tools.annotation.issues import Item
+
+        # Cell 4 holds cell 5. The proposal splits it again: part 4 keeps the label, part -1 is a new cell.
+        self.labels = np.where(self.gt == 5, 4, self.gt).astype("uint32")
+        group = np.isin(self.gt, [4, 5])
+        voxels = np.argwhere(group)
+        parts = np.where(self.gt[group] == 5, -1, 4)
+        proposal = np.column_stack([voxels, parts, np.full(len(voxels), 4)])
+        controller = self.controller([Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_split"], proposal=proposal)])
+        visit = controller.view()
+        edit = controller.prefill()
+        self.assertEqual(len(visit.part_ids), 1)
+        new_id = visit.part_ids[-1]
+        self.assertIn(new_id, visit.editable)
+        # The prefill is the same on a second call: the new cell keeps its label.
+        np.testing.assert_array_equal(controller.prefill(), edit)
+        # Clear proposal: the edit shows the current labels.
+        controller.clear_proposal()
+        self.assertFalse((controller.prefill() == new_id).any())
+        # A reset brings the proposal back; the new visit gives the new cell another label.
+        controller.reset()
+        edit = controller.prefill()
+        new_id = controller.visit.part_ids[-1]
+        self.assertTrue(controller.next(edit))
+        self.assertGreater(dice(self.labels == 4, self.gt == 4), 0.9)
+        self.assertGreater(dice(self.labels == new_id, self.gt == 5), 0.9)
+
+    def partition(self, labels_ids, moved_from, moved_to, y_limit):
+        """A partition proposal of a group: the voxels of `moved_from` with y <= y_limit go to `moved_to`."""
+        group = np.isin(self.labels, labels_ids)
+        voxels = np.argwhere(group)
+        inputs = self.labels[group].astype("int64")
+        parts = np.where((inputs == moved_from) & (voxels[:, 1] <= y_limit), moved_to, inputs)
+        return np.column_stack([voxels, parts, inputs])
+
+    def test_partition_decided_once(self):
+        from flamingo_tools.annotation.issues import Item
+
+        def items():
+            proposal = self.partition([4, 5], 5, 4, 43)
+            return [Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_repartition"], proposal=proposal),
+                    Item(1, "cell", (30, 46, 20), 5, ["row_uncertain_repartition"], proposal=proposal.copy())]
+
+        # The user clears the partition: the other item of the group opens without it.
+        controller = self.controller(items())
+        controller.view()
+        controller.clear_proposal()
+        controller.accept(controller.prefill())
+        self.assertIsNone(controller.items[1].proposal)
+        self.assertTrue(any("not proposed again" in message for message in controller.messages))
+        self.assertIsNone(controller.view().proposal)
+        # The undo brings it back.
+        self.assertEqual(controller.undo_last(), "accept")
+        self.assertIsNotNone(controller.items[1].proposal)
+
+        # The user takes the partition: the other item also opens without it.
+        self.labels[...] = self.gt
+        self.labels[(self.gt == 4) & (np.indices(self.gt.shape)[0] >= 38)] = 0
+        controller = self.controller(items())
+        controller.view()
+        self.assertTrue(controller.accept(controller.prefill()))
+        self.assertIsNone(controller.items[1].proposal)
+        self.assertIsNone(controller.view().proposal)
+        self.assertEqual(controller.undo_last(), "accept")
+        self.assertIsNotNone(controller.items[1].proposal)
+
+    def test_partition_new_cell_once(self):
+        from flamingo_tools.annotation.issues import Item
+
+        # Cell 4 holds cell 5. The partition of the group splits it: part -1 is a new cell.
+        self.labels = np.where(self.gt == 5, 4, self.gt).astype("uint32")
+        group = np.isin(self.gt, [4, 5])
+        voxels = np.argwhere(group)
+        parts = np.where(self.gt[group] == 5, -1, 4)
+        proposal = np.column_stack([voxels, parts, np.full(len(voxels), 4)])
+        controller = self.controller([
+            Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_split"], proposal=proposal),
+            Item(1, "cell", (30, 46, 20), 4, ["row_uncertain_split"], proposal=proposal.copy()),
+        ])
+        controller.view()
+        self.assertTrue(controller.accept(controller.prefill()))
+        # The rest of the partition gives no other new cell in the next item of the group.
+        visit, next_label = controller.view(), controller.next_label
+        self.assertIsNone(visit.proposal)
+        edit = controller.prefill()
+        self.assertEqual(visit.part_ids, {})
+        self.assertEqual(controller.next_label, next_label)
+        self.assertTrue(set(np.unique(edit).tolist()) <= set(np.unique(controller.labels).tolist()))
+
+    def test_check_skips_decided_rows(self):
+        from flamingo_tools.annotation.issues import Item
+
+        proposal = self.partition([3, 4], 3, 4, 30)
+        redetect = mock.Mock(return_value=[
+            Item(-1, "cell", (30, 37, 20), 4, ["row_uncertain_repartition", "short"], proposal=proposal),
+            Item(-1, "cell", (30, 28, 20), 3, ["row_uncertain_split", "size"], proposal=proposal.copy()),
+            Item(-1, "cell", (30, 46, 20), 5, ["row_normal_merge"]),
+        ])
+        items = [Item(0, "cell", (30, 37, 20), 4, ["row_uncertain_repartition"], proposal=proposal),
+                 Item(1, "cell", (30, 46, 20), 5, ["size"])]
+        controller = self.controller(items, redetect=redetect)
+        # The user decides the partition of 3 and 4 without a change.
+        controller.view()
+        controller.clear_proposal()
+        self.assertFalse(controller.accept(controller.prefill()))
+        # The visit of 5 changes 4 after its item is done, so the check looks at 4 again.
+        self.assertTrue(controller.accept(self.gt_edit(controller)))
+        visit = controller.view()
+        redetect.assert_called_once()
+        added = {item.label_id: item for item in controller.items.values() if item.item_id >= 2}
+        self.assertEqual(sorted(added), [3, 5])
+        self.assertEqual(added[3].reasons, ["size"])
+        self.assertIsNone(added[3].proposal)
+        self.assertEqual(added[5].reasons, ["row_normal_merge"])
+        self.assertEqual(visit.label_id, 3)
+        self.assertTrue(any("skips the row correction of 4" in message for message in controller.messages))
+
+    def test_outline_and_export_cleanup(self):
+        import pandas as pd
+        from flamingo_tools.annotation.issues import Item
+
+        outline = mock.Mock(return_value=np.argwhere(self.gt == 4))
+        labels = self.labels
+        labels[labels == 4] = 0
+        controller = self.controller([Item(0, "missing", (30, 37, 20), 0, ["gap"])])
+        controller.outline = outline
+        visit = controller.view()
+        outline.assert_called_once_with((30, 37, 20))
+        # The outline places the region and the slices, but the edit has no voxel of the new cell.
+        z_range = np.argwhere(self.gt == 4)[:, 0]
+        self.assertLessEqual(min(visit.slices), z_range.min() + 2)
+        self.assertGreaterEqual(max(visit.slices), z_range.max() - 2)
+        self.assertFalse((controller.prefill() == visit.label_id).any())
+
+        # The user paints the cell and a stray voxel of cell 3; the export removes the stray voxel.
+        edit = self.gt_edit(controller)
+        edit[edit == 4] = visit.label_id
+        self.assertTrue(controller.accept(edit))
+        self.labels[2, 2, 2] = visit.label_id
+        original = np.arange(8, dtype="uint64")
+        output = os.path.join(self.tmp.name, "out.tif")
+        table = os.path.join(self.tmp.name, "changes.tsv")
+        controller.export(original, output, table)
+        self.assertEqual(self.labels[2, 2, 2], 0)
+        changes = pd.read_csv(table, sep="\t")
+        self.assertEqual(changes["action"].tolist()[-1], "export_cleanup")
+
     def test_fragment_slices(self):
         # A fragment on the upper end of cell 4 reaches 6 slices beyond it (z 10-19, cell 4 from z 16).
         self.labels[10:20, 35:40, 18:23] = 8
@@ -343,6 +519,34 @@ class TestController(unittest.TestCase):
             slices = list(visit.slices)
             self.assertTrue(controller.unlock(3))
             self.assertEqual(visit.slices, slices)
+
+    def test_remnant_at_crop_face(self):
+        from scipy import ndimage
+
+        from flamingo_tools.annotation.controller import fill_visit
+
+        # A flat part of cell 4 between the edit slices 24 and 28 reaches the crop face x = 39.
+        self.labels = self.gt.copy()
+        plate = (slice(27, 28), slice(38, 42), slice(22, 40))
+        self.labels[plate] = np.where(self.labels[plate] == 0, 4, self.labels[plate])
+        controller = self.controller([self.items[0]])
+        visit = controller.view()
+        self.assertEqual(visit.roi[2].stop, 40)
+        self.assertFalse(np.isin(np.arange(25, 28), visit.slices).any())
+        # The edit gives the side of cell 4 next to the flat part (y >= 37) to a new cell on all slices.
+        edit = controller.prefill()
+        new = controller.new_label()
+        y = np.indices(edit.shape)[1] + visit.roi[1].start
+        edit[(edit == 4) & (y >= 37)] = new
+        # The fill keeps the flat part as a separate piece of cell 4 at the region border, which is the crop face.
+        filled, _ = fill_visit(self.labels[visit.roi], edit, visit.axis, visit.local_slices, visit.editable,
+                               self.settings)
+        self.assertEqual(ndimage.label(filled == 4, np.ones((3, 3, 3)))[1], 2)
+        # The crop has no more of cell 4 there, so the preview and the commit give the piece to the new cell.
+        preview = controller.preview(edit)
+        self.assertEqual(ndimage.label(preview == 4, np.ones((3, 3, 3)))[1], 1)
+        self.assertTrue(controller.next(edit))
+        self.assertTrue((self.labels[27, 38:42, 26:40] == new).all())
 
 
 class TestPrepareCorrection(unittest.TestCase):
@@ -421,18 +625,22 @@ class TestPrepareCorrection(unittest.TestCase):
         self.assertGreater(dice(controller.labels == items[1].label_id, self.annotation == 5), 0.9)
         self.assertEqual(controller.session.state["patches"][0]["action"], "region")
         self.assertEqual(controller.next_label, items[1].label_id + 1)
-        # A resumed region session has the row context, so a new cell gets a typical IHC (28 px along z), not a
-        # sphere of the median cell size.
+        # A resumed region session has the row context, so the outline of a new cell is a typical IHC (28 px along
+        # z), not a sphere of the median cell size. A new cell gets no template proposal.
         resumed = self.prepare(annotation_path=path, edit_annotation=True, regions=[(4, 6)]).controller
         self.assertEqual(len(resumed.items), 3)
-        proposal = resumed.propose((30, 50, 35))
-        self.assertGreater(np.ptp(proposal[:, 0]), 20)
+        self.assertIsNone(resumed.propose((30, 50, 35)))
+        self.assertGreater(np.ptp(resumed.outline((30, 50, 35))[:, 0]), 20)
 
     def test_resume_restart(self):
+        # The row items of this crop depend on the MKL rounding, because its cells are closer than the minimal tip
+        # spacing. Two missing cells give two items with every MKL code path.
+        self.s3[self.annotation == 2] = 0
         controller = self.prepare(annotation_path=self.annotation_path).controller
         controller.view()
         controller.defer()
         queue = list(controller.queue)
+        self.assertGreater(len(queue), 1)
         self.assertEqual(self.prepare(annotation_path=self.annotation_path).controller.queue, queue)
         restarted = self.prepare(annotation_path=self.annotation_path, restart=True).controller
         self.assertEqual(sorted(restarted.queue), sorted(queue))

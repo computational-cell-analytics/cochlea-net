@@ -4,8 +4,10 @@ A session stores the raw edit of each visit with its slices and its focus cells,
 can replay it. The replay starts from the base of the session (the cached S3 segmentation, or `--base`):
 - a region patch: the stored cells of the region proposal, cleaned with `cleanup.clean_labels` as in
   `region.apply_region`. The proposal itself is not computed again, because the visits after it edited its cells;
-- a visit: `controller.fill_visit` with the stored edit, slices and focus;
-- a deletion: the label is removed.
+- a visit: `controller.fill_visit` with the stored edit, slices and focus, then `cleanup.clean_remnants`;
+- a deletion: the label is removed;
+- the export cleanup: `dataset_cleanup.clean_changed_labels` on the labels of the patches before it, and on the
+  debris at the crop border.
 The painted slices of the user stay as they were; only the voxels between them and the cleanup can change.
 
 Usage:
@@ -21,8 +23,9 @@ import numpy as np
 import pandas as pd
 import tifffile
 
-from flamingo_tools.annotation.cleanup import clean_labels
+from flamingo_tools.annotation.cleanup import clean_labels, clean_remnants
 from flamingo_tools.annotation.controller import Settings, fill_visit
+from flamingo_tools.annotation.dataset_cleanup import clean_changed_labels
 from flamingo_tools.annotation.ids import compact, restore
 from flamingo_tools.annotation.session import Session, array_sha1
 
@@ -49,7 +52,13 @@ def replay(base: np.ndarray, session: Session):
         next_label[0] += 1
         return next_label[0] - 1
 
-    for entry in state["patches"]:
+    for index, entry in enumerate(state["patches"]):
+        if entry["action"] == "export_cleanup":
+            changed = sorted({int(i) for earlier in state["patches"][:index] for i in earlier["delta"]})
+            new_ids = [i for i in changed if i >= len(original)]
+            labels = clean_changed_labels(labels, changed, new_ids, min_size=settings.split_size,
+                                          voxel_size=settings.voxel_size)[0]
+            continue
         roi = tuple(slice(s, s + n) for s, n in zip(entry["start"], entry["shape"]))
         before = labels[roi].copy()
         with np.load(os.path.join(session.folder, "patches", f"{entry['patch']:05d}.npz")) as data:
@@ -63,8 +72,16 @@ def replay(base: np.ndarray, session: Session):
             after, splits = fill_visit(before, arrays["edit"], entry["axis"], local, entry["focus"], settings,
                                        new_label)
             for split_id, label_id in splits.items():
+                # The session numbered its new labels in its own order, so the piece takes the stored id.
+                piece = after == split_id
+                stored_ids, counts = np.unique(arrays["after"][piece], return_counts=True)
+                stored_id = int(stored_ids[np.argmax(counts)])
+                free = not (after == stored_id).any() and not (labels == stored_id).any()
+                if stored_id not in (0, label_id) and free:
+                    after[piece] = split_id = stored_id
                 print(f"Patch {entry['patch']}: a separate piece of {original_id(label_id, original)} became "
                       f"{original_id(split_id, original)}.")
+            after = clean_remnants(labels, roi, after, entry["focus"], settings.split_size)
         elif entry["action"] == "delete":
             after = before.copy()
             after[after == entry["label_id"]] = 0

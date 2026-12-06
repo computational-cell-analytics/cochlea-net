@@ -60,17 +60,23 @@ class TestRegion(unittest.TestCase):
         proposal = self.propose(sources, correct=lambda labels, path, reference, voxel_size: labels)
         self.assertTrue(proposal.cells[0].comment.startswith("IHC_v11 row-corrected:"))
 
-    def test_template_and_apply(self):
+    def test_no_candidate_and_apply(self):
         from flamingo_tools.annotation.region import apply_region, region_items
 
-        # The base has a fragment in the stretch; without sources, the cells are typical IHC shapes.
+        # The base has a fragment in the stretch; without sources, the positions have no candidate. They become
+        # missing cells without voxels, at the expected positions.
         base = self.annotation.copy()
         base[(self.gt == 5) & (np.indices(self.gt.shape)[0] < 30)] = 20
         proposal = self.propose({}, base_source="annotation")
-        self.assertTrue(all(cell.comment.startswith("typical IHC shape") for cell in proposal.cells))
+        self.assertTrue(all(cell.comment == "no candidate" and len(cell.voxels) == 0 for cell in proposal.cells))
         for cell, expected in zip(proposal.cells, (4, 5, 6)):
-            center = self.gt == expected
-            self.assertLess(np.linalg.norm(cell.voxels.mean(axis=0) - np.argwhere(center).mean(axis=0)), 3)
+            center = np.argwhere(self.gt == expected).mean(axis=0)
+            self.assertLess(np.linalg.norm(np.array(cell.anchor) - center), 3)
+        box, after, cells = apply_region(self.annotation, proposal, iter(range(21, 30)).__next__, 1.0)
+        self.assertEqual([label_id for label_id, _ in cells], [0, 0, 0])
+        items = region_items(self.annotation, cells, proposal.end_labels)
+        self.assertEqual([item.kind for item in items], ["cell", "missing", "missing", "missing", "cell"])
+        self.assertIsNone(items[1].proposal)
 
         from flamingo_tools.annotation.region import propose_region
 

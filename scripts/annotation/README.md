@@ -13,6 +13,8 @@ crops from `CROP_ROOT` (in the script, or in `scripts/ihc_postprocessing/common.
   borders).
 - `clean_annotation.py`: the cleanup of the tool as a post-processing step on a finished annotation.
 - `replay_session.py`: computes a finished session again with the current fill and cleanup, from the stored edits.
+- `split_borders.py`: the borders of the merged IHCs that Martin split, the shape-based border refinement
+  (`annotation/borders.py`), and the remnant pieces of the session replays (round 9).
 - `ihc_v11_refined_open_issues.tsv`: the known open issues of the refined annotations (missing cells, cut tips,
   nucleus holes, a wrong boundary) as an `--issues` table.
 
@@ -327,3 +329,410 @@ and k = round(gap / spacing) - 1.
 Round 5 (2026-11-18) tested two completions of cut cell tips on simulated cuts: the extension by the matched object
 of a model segmentation (4 um cuts: recall 0.81, excess 0.04), and a shape extrapolation from the neighbour cells
 (recall 0.81, excess 0.38). The tool does not extend tips from a segmentation for now, so the code was removed.
+
+## First round of the PELCOfHC row-quality crops (2026-12-02)
+
+Martin corrected 11 crops of M_AMD_N142_R (5) and M_AMD_N75_L (6) with an S3 base (IHC_v11b) and the
+`issues.tsv` of `row_quality.py -s extract`. The step `log` of
+[`scripts/ihc_postprocessing/annotation_feedback.py`](../ihc_postprocessing/annotation_feedback.py) reads the
+session logs; section 13 of [its README](../ihc_postprocessing/README.md) has the other results.
+
+| | count |
+|---|---|
+| items | 173 |
+| accept / next / delete | 169 / 2 / 3 |
+| accept or next without a change | 52 |
+| ... of a cell that an earlier visit had changed | 44 |
+| undone patches | 3 |
+
+A change of 500 voxels or more is a real change; smaller changes are brush and cleanup details.
+
+| reason | items | real change | only reason | real change |
+|---|---|---|---|---|
+| `short` | 95 | 40 | 17 | 4 |
+| `row_uncertain_split` | 63 | 38 | 4 | 3 |
+| `size` | 49 | 34 | 0 | - |
+| `table_quality_fragment` | 36 | 20 | 1 | 0 |
+| `table_quality_merged` | 34 | 30 | 1 | 1 |
+| `row_uncertain_repartition` | 31 | 14 | 8 | 1 |
+| `row_normal_merge` | 16 | 8 | 0 | - |
+| `table_quality_shape` | 14 | 9 | 4 | 4 |
+| `gap` | 12 | 8 | 12 | 8 |
+| `row_off_row_remove` | 4 | 4 | 4 | 4 |
+
+- Gap items: all 12 had a merged neighbour (table n_rel 1.58-3.88), and each gap position was inside an S3 cell.
+  The visits of the 8 gap items with a change split the merged neighbours. No ellipsoid of a gap became a cell;
+  two left debris (label 881, 1 voxel; label 934, 861 voxels at background intensity).
+- The second fragment of a pair gave most of the empty visits: the first visit merged it, and its item came up
+  with the merged cell.
+- The fragment items (`table_quality_fragment`) look worse than the object comparison (35 of 37 fragments merged)
+  for the same reason: the partner visit fixed them.
+
+Changes of the tool after this round:
+- No template shape is painted. A gap or a missing cell gets the comparison object at its position as the
+  proposal, or none. The typical IHC of the row (`issues.cell_outline`) only places the region and the slices of
+  an empty visit. The region mode makes a position without a candidate a missing cell without voxels.
+- The gap rule counts round(n_rel) positions for a neighbour, so a merged neighbour makes no gap, and a position
+  whose typical IHC is more than half labeled is no gap. On the S3 crops 0589 and 0513, the 7 gap items of the
+  sessions are gone.
+- `short` alone makes no item.
+- A pending cell that a visit merges into another cell is closed (status `merged`).
+- The row items get the correction of `correct_ihc_row` as a partition proposal ("Clear proposal" drops it for the
+  visit).
+- The export cleans the changed cells in the whole crop (`dataset_cleanup.clean_changed_labels`, action
+  `export_cleanup`). `replay_session.py` replays it.
+
+On the S3 crops 0589 and 0513, the item count goes from 19 to 13 and from 34 to 18, and 26 of the 31 cell items have
+a partition proposal.
+
+`detect_issues.py --stage detect` on the refined annotations, without the S3 reference (S3 was not reachable),
+before (HEAD) and after the changes:
+
+| | items per crop (mean) | item share of the labels | `short` reasons | `gap` | cut tip | missing cell | nucleus hole | boundary |
+|---|---|---|---|---|---|---|---|---|
+| before | 4.8 | 0.233 | 145 | 10 | 12 of 25 | 2 of 4 | 1 of 4 | 1 of 2 |
+| after | 3.9 | 0.187 | 65 | 11 | 12 of 25 | 2 of 4 | 0 of 4 | 1 of 2 |
+
+The lone `short` items found no cut tip that the other reasons miss. The one lost issue is the nucleus hole of
+M-LR-000249-R 0800 label 21, found before only by a lone `short`; that crop was corrected by hand in round 5. The
+gap rule keeps both real gaps (0632 and 0216).
+
+## Round 7: repeated row proposals, fill specks and border debris (2026-12-03)
+
+Martin's feedback on the first crops of M_AMD_N140_L and on the cleaned copies of M_AMD_N75_L:
+1. In the N140_L crop 0354, the labels 17 + 18 and 12 + 106 kept changing. Stray shapes appeared near the gap of
+   18, and he added edit slices to remove them.
+2. In the cleaned N75_L crop 1214, he removed stray pixels at the crop border by hand.
+
+The causes, from the session logs (label ids of the files):
+- Row partitions. The items of 17 and 18, and of 12 and 106, carried the same partition of `correct_ihc_row`.
+  The check at the end of the loop gave both pairs the row reasons again, with a new partition, three times. The
+  edits kept 1-11% of the proposed changes in 9 of 10 visits (Clear proposal). For 12/106, the partition changed
+  its direction (12 -> 106 by 3000 voxels, later 106 -> 12 by 2300). One visit took it (12 +2461, 106 -2364), and
+  Martin reverted it by hand (2273 voxels).
+- Fill specks. Where Martin erased 1286 voxels of 18, the fill kept the detail of 18 between the slices: specks
+  of 1-9 pixels on 7 planes between the edit slices (z 266-290), connected to the cell in 3D. The differential
+  fill keeps the current labels where the edit does not change the interpolation. His added slices are on these
+  planes.
+- Border debris. Label 660 of 1214 (21 voxels) and label 875 of 0589 (57 voxels) lie only in the outer plane of
+  the crop, 11.4 um or more from any other label. They are S3 labels that the session did not change, so the
+  export cleanup did not look at them.
+
+The changes:
+- A partition is decided once (`controller`). If a visit does not take it (Clear proposal, Reject, or less than
+  half of its changes on the edit slices, `FOLLOWED`), the other pending items of the group open without it
+  (since round 8 also if the visit takes it, and `FOLLOWED` is removed). The
+  check at the end of the loop gives no row reason to a cell that a visit with a row reason decided, or to a cell
+  of the group of its partition. Only `pieces`, `indent` or `size` bring such a cell back (Martin's decision).
+- Fill specks (`cleanup.clean_labels`, step 3). On the planes between the edit slices, a piece of a changed label
+  with less than `min_area` (2 um2) that is not its largest piece in the plane and that touches the change goes to
+  the touching focus cell or to the background. Then the piece step runs again, because a speck can be the only
+  contact of a small piece to its cell.
+- Border debris (`dataset_cleanup.clean_changed_labels`). A cell is a label with 1000 voxels or more. A label with
+  less than 1000 voxels at the crop border and no cell within 8 um goes to the background, also if the session
+  did not change it. A border piece or a new label with 100 voxels or more stays only with a cell within 8 um.
+
+### Partition rules on the session logs
+
+The logs of 15 sessions: N142_R (5) and N75_L (6) of round 1, before the partitions, and N140_L (4, two of them
+in progress).
+
+- Visits with a partition: the edit kept 0-11% of the proposed changes (11 visits, not taken) or 55-100%
+  (13 visits, taken). The partition of a group with two visits that took it (N140_L 0281, labels 21 and 23: 73%,
+  then 100% of the rest) stays for the second visit. Round 8 drops it.
+- The sibling rule drops 8 proposals (0354: 7, 0688: 1). In 0354, one of them is the visit that overwrote 12/106.
+  In 0688, Martin cleared the partition of 16/18 and painted his own split (3 new cells). The next item of the
+  group took the open rest of the old partition and made label 26 (275 voxels), which the next check flagged as
+  `row_off_row_remove`.
+- The check rule removes 36 of the 44 items of the end-of-loop checks. 30 of them were visits without a real
+  change (< 500 voxels), one was the overwrite of 12/106, and 5 were real edits of Martin in N142_R 0513 (labels 22
+  and 30-33, 867-1472 voxels; round 1, without partitions). No rule on the change of a cell since its visit
+  separates these 5: label 22 had changed by 19 voxels.
+
+### Fill specks
+
+`replay_session.py` on the 15 sessions, with the stored edits:
+
+| | specks of changed labels (not in the base) | voxels that differ from the stored labels |
+|---|---|---|
+| HEAD | 215 | 0 in all sessions |
+| round 7 | 4 | 8-760 per crop |
+
+A speck is an 8-connected piece of a label on a z plane with less than 2 um2 that is not its largest piece. On the
+same input, a patch changes by at most 74 voxels (without id differences of split pieces). The larger differences
+of the replay come from later patches: their stored edits were painted on the labels with the specks.
+
+`validate_fill.py --stage cleanup` (the default processing `clean_1`):
+
+| version | Dice (brush) | Dice | Dice p10 (brush) | neighbour error (brush) | pieces (brush) | holes (brush) | interleaved (brush) | visits (brush) |
+|---|---|---|---|---|---|---|---|---|
+| HEAD | 0.9808 | 0.9811 | 0.9650 | 0.0023 | 0.05 | 11.5 | 122 | 2.49 |
+| round 7 | 0.9808 | 0.9811 | 0.9650 | 0.0022 | 0.04 | 10.8 | 121 | 2.47 |
+
+The speck step changes the simulated corrections a little: fewer pieces and holes, and 0.02 fewer visits per cell.
+The Dice is the same.
+
+### Border debris
+
+The new export cleanup on the tool outputs of the 14 corrected crops removes only the labels 660 (1214) and 875
+(0589), the two labels that Martin removed in his final copies. All other voxels are as in the old cleaned copies.
+On the 84 non-empty annotations of the finalized IHC_v11 training data, it removes nothing: their 30 labels with
+less than 1000 voxels at the crop border are 5.0 um or less from a cell. Martin kept label 734 of 1214
+(54 voxels, touches a cell) and label 926 of 0589 (453 voxels, 1.6 um from a cell).
+
+## Round 8: the rest of a taken partition (2026-12-04)
+
+Martin's feedback after M_AMD_N140_L: small groups of pixels appear between the borders of two cells. They belong
+to no cell, and he deletes them by hand.
+
+The cause, from the session logs (label ids of the files):
+- The items of a group carry the same partition. After a visit took it, the other pending items kept it, and
+  their prefill showed the rest: the rows whose voxel still has its input label.
+- On the slices of the first visit, the rest holds the voxels that Martin painted differently. The next visit
+  proposed them again: 1315 of 1324 rows in N140_L 0688 (patch 1), all 1037 rows in N140_R 0652 (patch 4).
+  Between the slices, the rest holds the differences of the fill, mostly pieces of 1-2 pixels.
+- `prefill` gives the new cells of a partition new labels in each visit. So the rest of a new cell became a label
+  of its own, made only of specks. Each cleanup step keeps the largest piece of a label, so such a label stays
+  until the export cleanup removes it (new label with less than 1000 voxels).
+- The region and the slices of a visit cover the whole proposal (`Controller.view` adds the proposal voxels to
+  the cell mask). In all later visits of the logs, no row of the partition was outside the region of the first
+  visit. So a later visit can do nothing that the first visit cannot.
+
+Later visits of a partition that an earlier visit took (N140_L, N140_R 0652 and 0933). The rest is counted on the
+edit slices of the later visit; a piece is an 8-connected piece of the rest on one slice.
+
+| crop | patch | rest rows | median piece (px) | new labels from the rest |
+|---|---|---|---|---|
+| N140_L 0281 | 5 | 664 | 116 | - (Martin kept all; 645 rows between the slices of the first visit) |
+| N140_L 0688 | 1 | 1324 | 132 | - (1315 rows that Martin had painted back to the input label in patch 0; kept now) |
+| N140_L 0688 | 2, 9, 12 | 23, 5, 5 | 1-2 | - |
+| N140_L 0688 | 5 | 782 | 1 | 711: Martin erased all 782 rows |
+| N140_L 0688 | 7 | 173 | 1 | 717: 275 voxels, later `row_off_row_remove` |
+| N140_L 0787 | 4 | 226 | 2 | 765: 23 voxels, 766: 1 voxel (removed at the export) |
+| N140_L 0787 | 7, 8 | 715, 767 | 12, 27 | 768 (patch 7): Martin erased all 442 rows; patch 8: none of 415 rows kept |
+| N140_L 0996 | 3 | 4517 | 211 | 320: Martin erased 1847 of 1849 rows; 35 voxels from the other 2 (removed at the export) |
+| N140_R 0652 | 1-4 | 12, 191, 13, 1037 | 1-4 | 246: 1 voxel, 248: 3 voxels (removed at the export); 247, 249: erased |
+| N140_R 0652 | 6-8 | 84, 2, 119 | 1-5 | - |
+| N140_R 0933 | 6 | 613 | 4 | 929: Martin erased all 544 rows |
+
+The first visit of 0354 did not take its partitions (the visits kept 1-11%), so the round 7 rule already drops
+them. Only 0281 used the rest: 664 rows between the slices of the first visit.
+
+The change (`controller`): the first Next, Accept or Reject of an item of a group decides its partition. The
+other pending items of the group open without it. `FOLLOWED` and the share of the kept changes are removed. An
+undo brings the proposal back. Replays use the stored edits, so they do not change.
+
+## Round 9: split borders by shape, and remnant pieces (2026-12-04)
+
+Martin finished round 2 of the PELCOfHC row-quality crops (35 sessions, 6 cochleae of M_AMD_N140, N142 and N75)
+and gave two points of feedback:
+1. The split of merged IHCs is weak. IHC_v11b often gets the outer surface of a merged label right. Where two
+   cells meet, this surface has a sharp concave crease. The tool should use the creases to find the contact
+   surface. In N75_R 0934, painted borders "got reset", and he had to paint them again.
+2. Between visits, the labels show separate pieces off the edit slices. Martin added slices by hand to remove
+   them.
+
+`split_borders.py` holds the analysis (stages in the order of this section). It writes to `<ROOT>/split_borders`,
+with `ROOT` the folder of the sessions.
+
+### Cases
+
+- Real cases: an input label (IHC_v11b) or a group of input labels that Martin split into 2 or more final cells.
+  The groups link input and final labels that overlap by 15% or more. The final annotation is `_clean_final`,
+  `_edit`, `_clean` or the tool output, in this order. 84 split events.
+- Synthetic cases: two touching IHC_v11b cells that Martin did not change (IoU >= 0.95 for both), merged into one
+  label. The truth is the network border, which is often better than a painted border.
+- Split by animal: the rule set is N140 + N142 (52 real, 327 synthetic cases), the test set is N75 (41 real,
+  132 synthetic cases). The parameters were fixed on the rule set before the test set was read. N140_L 0688 is
+  left out (Martin revisits it).
+
+Metrics: the mean distance between the predicted and the true border voxels (both directions, um), the accuracy
+of the matched parts, the share of cases with each part IoU >= 0.8 (`iou08`), and the voxels with a wrong label on
+z planes 2 um apart (`slice errors`, a proxy of the edit work).
+
+### Premise: the true border meets the surface in a crease
+
+Stage `premise`, on the rule set: the concavity (negative mean curvature of the smoothed mask, sigma 2 px)
+separates the rim of the true border (the surface voxels next to it) from the rest of the surface. Median ROC AUC
+per case: 0.97 (synthetic), 0.87 (real); 0.95 and 0.83 with sigma 1 px. With a groove from a 3 um closing (depth
+>= 0.3 um), 99% (synthetic) and 83% (real) of the rim voxels are on a groove, against 22-23% of the other surface
+voxels.
+
+### Methods
+
+- `b0`: the partition of `correct_ihc_row` on the crop, as the tool proposes it. It cuts across the row path at
+  the neck of the column length.
+- `b0k`: a cut across the row path with the true cell count (the deepest neck within 0.25 cells of each equal-
+  volume position). It isolates the border placement from count errors.
+- `mixture`: a Gaussian mixture (one ellipsoid per part, full covariance), started from the parts.
+- `crease`: for each pair of touching parts, a plane through the concave surface voxels near their border. The
+  voxels near the border take the side of the plane (`borders.crease_parts`).
+- `mixture+crease`: the mixture, then the crease plane (`borders.refine_parts`).
+
+Grid on the rule set (3 rounds, 54 + 9 + 4 settings): smoothing 1.5/2/3 px, minimal concavity 0.05/0.1/0.2 per um,
+rim distance 2/3/4.5 um, plane or quadratic surface, reach 4/6/9 um, prior weight of the old border 0-1. The
+differences between the top settings are small (mean border 1.32-1.41 um). A quadratic surface gives no gain.
+Frozen: smoothing 1.5 px, concavity 0.2 per um, rim distance 3 um, plane, reach 4 um, prior 0.01, at least 20 rim
+voxels.
+
+### Results
+
+Mean border distance in um (gain: mean of the per-case difference, 95% bootstrap interval over the cases):
+
+| set | start | n | start partition | mixture | crease | mixture+crease | gain (mixture+crease) | better |
+|---|---|---|---|---|---|---|---|---|
+| rule, real | `b0k` | 52 | 1.98 | 1.53 | 1.38 | 1.32 | 0.66 (0.45..0.86) | 85% |
+| rule, real | `b0` | 48 | 2.33 | 2.05 | 2.07 | 1.58 | 0.80 (0.51..1.13) | 77% |
+| rule, synthetic | `b0k` | 327 | 1.06 | 0.66 | 0.47 | 0.41 | 0.65 (0.58..0.73) | 92% |
+| test, real | `b0k` | 41 | 1.71 | 1.32 | 1.14 | 1.02 | 0.69 (0.51..0.88) | 85% |
+| test, real | `b0` | 38 | 2.17 | 1.90 | 1.76 | 1.73 | 0.52 (0.11..0.97) | 68% |
+| test, synthetic | `b0k` | 132 | 1.20 | 0.85 | 0.51 | 0.48 | 0.72 (0.61..0.84) | 97% |
+
+On the test set from `b0k`, `iou08` goes from 0.20 to 0.71 and the slice errors from 1807 to 953 voxels per case.
+The pre-fixed rule (the interval excludes 0, `iou08` does not drop) passes for both starts.
+
+Caveat for the start `b0`: there, the crease plane alone is as good as the combination (test gain 0.53,
+0.33..0.72, better in 79%) and leaves fewer slice errors (test 1888 against 2188, rule set 2498 against 2590). The
+mixture moves a border far when the count of `correct_ihc_row` is wrong. The tool uses the frozen combination, as
+the protocol fixed it before the test. Round 9b compares both on the tool path: the combination stays.
+
+The tool path (`proposals`: `issues.ihc_findings` runs `correct_ihc_row`, then `borders.refine_partition` on each
+group of the changed labels):
+
+| set | cases | with a border in both | row correction | refined | gain | better / worse by > 0.05 um | `iou08` (all cases) | slice errors (all cases) |
+|---|---|---|---|---|---|---|---|---|
+| rule | 52 | 46 | 2.33 | 1.78 | 0.55 (0.28..0.83) | 31 / 10 | 0.21 -> 0.42 | 3236 -> 2492 |
+| test | 41 | 36 | 2.17 | 1.61 | 0.56 (0.30..0.83) | 25 / 7 | 0.10 -> 0.44 | 2600 -> 1798 |
+
+In the other cases, one of the two proposals has fewer than 2 cells in the case. Most of the worse cases have a
+wrong cell count in the row correction, for example N140_R 0962 labels 543 + 544: 3 corrected cells for 4 true
+cells. The refinement cannot fix a count. It adds 5-12 s to the detection of a crop (3 crops with 20-37 cells).
+
+### The "reset" in N75_R 0934
+
+The fill does not reset painted slices: the committed slices match the edits (79 voxels or fewer differ). The
+check at the end of the loop opened items on the new labels 26 and 21 with a new row partition (new labels are
+not "decided", round 8). On the edit slices, Martin painted back 28% (item 9) and 84% (item 13) of the voxels that
+this partition changed. Martin's decision: the check stays as it is. Better split borders should make such a
+partition right.
+
+### Remnant pieces
+
+The cause, from the session of N75_R 0934 (label ids of the files): patch 0 split label 232 into 330 and 331. It
+left two pieces of 232 (969 and 183 voxels) at z 70-73 and 100-101, fully between the edit slices (69/74, 99/104)
+and at the crop face x = 0. The differential fill keeps the old labels between the slices where the
+interpolation does not change them. `clean_labels` sees only the visit region and keeps a piece at the region
+border, because the cell can continue outside the region; here the region border is the crop face. Martin added
+the slices 71/72 and 100/101 in later visits to remove the pieces.
+
+The change: `cleanup.clean_remnants`, after the fill of each visit (also in the preview and in
+`replay_session.py`). A piece (26-connected) of a changed label in the whole crop that is not its largest piece,
+has less than `split_size` voxels and lies in the region goes to the touching focus cell with the most face
+contacts, or to the background.
+
+`split_borders.py --stage remnants` replays the 35 sessions with the stored edits and counts, after each visit,
+the pieces of the changed labels in the whole crop (26-connected, not the largest piece of the label):
+
+| | pieces | in the region | of them >= 50 voxels | voxels in the region | reach outside the region |
+|---|---|---|---|---|---|
+| without `clean_remnants` | 28 | 22 | 11 | 2634 | 6 |
+| with `clean_remnants` | 6 | 0 | - | 0 | 6 |
+
+- The 22 removed pieces are in 12 crops. 21 of them touch the crop face, and 19 lie fully between the edit
+  slices. The largest are the two pieces of 0934 (969 and 183 voxels, removed in patch 0), N142_L 1038 label 883
+  (298 and 90 voxels, patch 0), N140_R 1193 label 213 (294 voxels) and N140_L 0688 label 706 (254 voxels).
+- The 6 pieces that stay reach outside the visit region. Two of them are large parts of a label (N142_L 0976
+  label 896, 25318 voxels; N75_L 0589 label 867, 12883 voxels). No such piece is in the final annotations.
+- The first count of this round (159 pieces) used face-connected pieces in the visit region. Most of them are
+  connected to their cell outside the region, or by an edge or a corner.
+- Visits with slices that Martin added by hand (two slices closer than half the median spacing): 14 in 8 crops.
+  In 4 of them (1038 patches 2 and 10, 0934 patches 9 and 10), the added slices changed remnant pieces of an
+  earlier visit, which `clean_remnants` now removes at that visit. In the other 10, the added slices changed 0-231
+  voxels of the main piece of a cell per slice (shape detail; in N140_L 0354 the fill specks of round 7).
+- Voxels that differ between the replay and the stored labels: 2792 without and 3101 with `clean_remnants` (sum
+  over the 35 crops; 16 and 13 crops without a difference). The difference changes in 8 crops. Most of the
+  increase is the removed pieces that stayed in the stored labels: N140_R 1193 (0 -> 143 voxels) and N142_L 0966
+  (0 -> 104 voxels) are the two large pieces of the final annotations. The other differences come from later
+  patches, whose stored edits were painted on the labels with the pieces.
+
+Separate pieces (face-connected, not the largest) in the final annotations: 5. Two have 100 voxels or more, both
+at the crop face: N140_R 1193 label 213 (139 voxels) and N142_L 0966 label 334 (104 voxels). The replay removes
+both at their visit (213: 294 voxels in patch 6; 334: 104 voxels in patch 1). The other three: 61 voxels of label
+294 in the hand edit of N140_L 0996, and 2-3 voxels in N140_L 0467 (also in the input) and N75_L 0399.
+
+Edit slices through the pieces were tested and not kept. The rule: a separate piece of a focus cell (50 voxels or
+more) gets an edit slice in its plane with the most voxels. On the replays with `clean_remnants` (334 visits),
+4 visits have such a piece in the region at their start (5 pieces). The stored slices hit all 5 pieces, none of
+them with a slice that Martin added, and 1 piece reaches past the slices. So the rule changes at most 1 visit.
+
+## Round 9b: the cell count from the creases (2026-12-05)
+
+Martin's question after round 9: can the creases correct the cell count of `correct_ihc_row`? The crease plane
+only moves borders. The count comes from the tips, the necks and the size rule of `correct_ihc_row`, and it is
+wrong in about a quarter of the real cases: 13 of 52 (N140 + N142) and 13 of 41 (N75), counting the cells with
+20% or more of a true cell in the case. With the true count (start `b0k`), the borders of round 9 are 1.02 um from
+the corrected borders on N75, against 1.73 um from the row-correction count.
+
+The check (stages `count_cases`, `count_premise`, `count_grid`, `count_test` of `split_borders.py` at the tag
+`crease-count-record`; the tool does not use the check, so the branch does not have its code):
+- Crease coverage along the row path: the share of the free surface voxels (next to the background, not to another
+  label or a crop face) within a window of the path index whose concavity is above a limit.
+- Merge: two cells of a row-correction group whose border has a low coverage, if both together fit in 1.37 (or
+  1.6) cell sizes.
+- Split: a cell at the path index of its largest coverage (on its own surface, 2 um or more from the other cells of
+  its group), if the coverage is high and both sides keep 0.35 or 0.5 cell sizes.
+
+Units: the real cases (true count >= 2) and the single cells that Martin kept (IoU >= 0.95, true count 1): 52 + 408
+on the rule set, 41 + 175 on N75.
+
+### Premise (rule set)
+
+| | AUC | note |
+|---|---|---|
+| cell with a missed border against a single cell (largest coverage of the cell) | 0.93-0.94 | 23 against 495 cells |
+| merged pair of unchanged cells against a single cell | 0.98-0.99 | 327 pairs |
+| true against spurious row-correction border (true within 1.5 um) | 0.65-0.71 | 41 against 37 borders |
+| ... border within 3 um of a true border against an extra border | 0.71-0.75 | 22 extra borders |
+
+The AUC of the split is high because most single cells have no crease at all. But the missed borders in real
+merges have shallow creases: median coverage 0.19 (0.08-0.38), against 0.38 for the merged pairs of unchanged cells.
+The single cells reach 0.17 (95th percentile), 0.26 (99th) and 0.36 (maximum). IHC_v11b merges two cells where they
+press flat, so the crease is small. Scoring each cell on its own surface, without the crease of a neighbouring
+border in its group, did not change this.
+
+### Grid (rule set, counts after the check, without the border refinement)
+
+| | right counts (of 460) | real right (of 52) | false splits of single cells |
+|---|---|---|---|
+| row correction | 444 | 39 | 3 |
+| best merge (concavity 0.1 per um, window 1 um, coverage < 0.2, <= 1.37 cell sizes) | 446 | 41 | 3 |
+| best split | 444 | 39 | 3 |
+
+No split setting beats the row correction, also with more false splits allowed. The most lenient split (coverage
+0.2) fixes 1 of the 6 real cases with too few cells, and breaks 3-13 other units. Frozen: the best merge, no split.
+
+### Test on the tool path
+
+`count_test` runs the tool path per crop: `correct_ihc_row`, the frozen check, `refine_partition`. Wrong voxels on
+the edit slices per unit (real + single), and the count:
+
+| set | variant | real right | false splits | slice errors real | slice errors single |
+|---|---|---|---|---|---|
+| rule | current (round 9) | 38 / 52 | 1 / 408 | 2492 | 21.4 |
+| rule | count check + combination | 39 / 52 | 1 / 408 | 2461 | 21.4 |
+| rule | current, crease alone | 37 / 52 | 0 / 408 | 2637 | 19.8 |
+| N75 | current (round 9) | 31 / 41 | 2 / 175 | 1798 | 25.4 |
+| N75 | count check + combination | 30 / 41 | 1 / 175 | 1908 | 17.5 |
+| N75 | current, crease alone | 32 / 41 | 2 / 175 | 1911 | 23.8 |
+
+- Count check on N75: current minus check is -14.3 slice errors per unit (95% CI -59.1..21.0; negative: the check
+  has more), and one more real case has a wrong count. The pre-fixed rule (the interval excludes 0, no lost real
+  count, no more false splits) fails. The tool keeps the count of `correct_ihc_row`.
+- Crease alone against the combination, with the current count: on the rule set, the borders are 0.33 um further
+  from the corrected borders (95% CI 0.11..0.59), and the slice errors do not differ (-15.0, -51.5..17.3). On N75
+  both are equal (border -0.08 um, -0.29..0.11). The pre-fixed rule (fewer slice errors on the rule set, interval
+  without 0) keeps the combination.
+
+The refactored `refine_partition` (shared grouping `borders._groups`) gives the same partition as in round 9 in all
+93 real cases. `refine_parts` gives back the start partition if a step empties a part, so the refinement keeps the
+count of `correct_ihc_row`. On the 35 crops, no part is empty.

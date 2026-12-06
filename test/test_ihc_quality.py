@@ -57,17 +57,55 @@ class TestIhcRowQuality(unittest.TestCase):
         self.assertEqual(windows["shape"].sum(), 0)
 
     def test_find_crop_centers_quality(self):
+        from flamingo_tools.analysis.training_data_utils import check_overlapping_crops
         from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality, ihc_row_quality
 
-        _, windows = ihc_row_quality(self.table, [1], ellipsoids=self.ellipsoids)
-        centers, n_errors = find_crop_centers_quality(windows, n_crops=2, crop_size=(50, 50, 50))
-        self.assertEqual(n_errors[0], 3)
-        self.assertLess(np.linalg.norm(np.array(centers[0]) - self.gap_center), 60)
-        self.assertEqual(len(centers), 2)
+        objects, _ = ihc_row_quality(self.table, [1], ellipsoids=self.ellipsoids)
+        size = (100, 100, 60)
+        options = {"n_crops": 10, "crop_size": size, "flag_range": (0.1, 0.5), "min_row": 5}
+        crops = find_crop_centers_quality(objects, **options)
+        # The first crop holds the merged instance and the tilted cell. The crops with the fragment have 1 flagged
+        # instance of 11 or 12, below the flag range.
+        self.assertEqual(crops["flagged"].tolist(), [2, 1])
+        self.assertEqual((crops.loc[0, "merged"], crops.loc[0, "shape"]), (1, 1))
+        self.assertEqual(crops["fragment"].sum(), 0)
+        centers = crops[["center_x", "center_y", "center_z"]].values
+        self.assertFalse(check_overlapping_crops(centers[0], centers[1], size))
 
-        # An existing crop at the gap moves the first crop elsewhere.
-        centers, _ = find_crop_centers_quality(windows, n_crops=1, crop_size=(50, 50, 50), exclude=[self.gap_center])
-        self.assertGreater(np.linalg.norm(np.array(centers[0]) - self.gap_center), 50)
+        # Crops with too many flagged or too few row instances, and crops outside the volume are not chosen.
+        self.assertEqual(len(find_crop_centers_quality(objects, **{**options, "flag_range": (0.5, 1.0)})), 0)
+        self.assertEqual(len(find_crop_centers_quality(objects, **{**options, "min_row": 100})), 0)
+        self.assertEqual(len(find_crop_centers_quality(objects, **options, bounds=(1000, 1000, 120))), 0)
+
+        # An existing crop moves the first crop elsewhere.
+        crops = find_crop_centers_quality(objects, **options, exclude=[centers[0]])
+        first = crops[["center_x", "center_y", "center_z"]].values[0]
+        self.assertFalse(check_overlapping_crops(first, centers[0], size))
+
+    def test_find_crop_centers_quality_gap(self):
+        from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality
+
+        # A straight row along x, 10 um apart. Instance 5 is merged, instance 20 is a fragment, and the gap after
+        # instance 20 misses 3 cells, so each crop with the fragment also holds the gap.
+        x = np.arange(30) * 10.0
+        objects = pd.DataFrame({
+            "label_id": np.arange(1, 31), "anchor_x": x, "anchor_y": 50.0, "anchor_z": 50.0, "s": x,
+            "class": np.where(x == 50, "merged", np.where(x == 200, "fragment", "normal")),
+            "missed": np.where(x == 200, 3, 0),
+        })
+        options = {"n_crops": 10, "crop_size": (60, 60, 60), "flag_range": (0.1, 0.5), "min_row": 5}
+        crops = find_crop_centers_quality(objects, **options)
+        self.assertEqual((crops["merged"].sum(), crops["fragment"].sum()), (1, 0))
+        crops = find_crop_centers_quality(objects, **options, max_missed=3)
+        self.assertEqual((crops["merged"].sum(), crops["fragment"].sum()), (1, 1))
+        self.assertEqual(crops.loc[crops["fragment"] == 1, "missed"].item(), 3)
+
+        # Without a candidate instance, there is no crop. A row of one instance has the path fraction 0.
+        for classes in (["extra", "off_row"], ["normal", "extra"]):
+            few = objects.iloc[:2].assign(**{"class": classes})
+            crops = find_crop_centers_quality(few, **{**options, "flag_range": (0.0, 1.0), "min_row": 1})
+            self.assertIn("rate", crops)
+            self.assertEqual(crops["path_fraction"].tolist(), [] if classes[0] == "extra" else [0.0])
 
 
 if __name__ == "__main__":

@@ -129,12 +129,66 @@ class TestCleanLabels(unittest.TestCase):
         np.testing.assert_array_equal(cleaned[3:5, 15:17, 15:18], 2)
         np.testing.assert_array_equal(cleaned[10, 4, 6:9], 1)
 
+    def test_specks_between_slices(self):
+        from flamingo_tools.annotation.cleanup import clean_labels
+
+        before = self.before.copy()
+        # A speck of cell 1 that was there before the edit: apart from the cell in plane 8, connected in plane 7.
+        before[7, 3:5, 7:9] = 1
+        before[8, 3, 7:9] = 1
+        labels = before.copy()
+        # The edit erases cell 1 at x >= 10. The fill keeps two pixels of its detail in plane 5, between the edit
+        # slices 4 and 7. They are connected to the cell through the planes 4 and 6.
+        labels[2:10, 5:15, 10:15] = 0
+        labels[4, 8, 10:14] = labels[6, 8, 10:14] = 1
+        labels[5, 8, 12:14] = 1
+        labels[7, 8, 12:14] = 1  # the same on the edit slice 7: the edit of the user
+        kwargs = dict(voxel_size=1.0, sigma=0.0, band=2.0)
+        cleaned, _ = clean_labels(labels, before, [1, 2], slice_axis=0, slices=[2, 4, 7, 9], min_area=4.0, **kwargs)
+        np.testing.assert_array_equal(cleaned[5, 8, 12:14], 0)
+        np.testing.assert_array_equal(cleaned[7, 8, 12:14], 1)
+        np.testing.assert_array_equal(cleaned[8, 3, 7:9], 1)
+        # Without the slice axis, the specks stay.
+        cleaned, _ = clean_labels(labels, before, [1, 2], **kwargs)
+        np.testing.assert_array_equal(cleaned[5, 8, 12:14], 1)
+
     def test_no_change(self):
         from flamingo_tools.annotation.cleanup import clean_labels
 
         cleaned, splits = clean_labels(self.before, self.before, [1, 2], voxel_size=1.0)
         np.testing.assert_array_equal(cleaned, self.before)
         self.assertEqual(splits, {})
+
+
+class TestCleanRemnants(unittest.TestCase):
+
+    def test_remnants(self):
+        from flamingo_tools.annotation.cleanup import clean_remnants
+
+        # Cell 1 and cell 2 side by side along y; both touch the crop face x = 0.
+        labels = np.zeros((20, 20, 16), dtype="uint32")
+        labels[2:18, 2:9, 0:8] = 1
+        labels[2:18, 9:16, 0:8] = 2
+        roi = (slice(0, 20), slice(0, 20), slice(0, 12))
+        # The edit gives the upper part of cell 1 to cell 2. The fill keeps a flat part of cell 1 between two edit
+        # slices, at the crop face: a remnant without contact to the rest of cell 1.
+        result = labels[roi].copy()
+        result[10:18, 2:9, 0:8] = 2
+        result[13:15, 3:7, 0:2] = 1
+        # A small piece of cell 1 that continues outside the region (x >= 12) stays: the region does not hold it.
+        labels[14:16, 17:19, 10:14] = 1
+        result[14:16, 17:19, 10:12] = 1
+        cleaned = clean_remnants(labels, roi, result, [1, 2], split_size=1000)
+        np.testing.assert_array_equal(cleaned[13:15, 3:7, 0:2], 2)
+        np.testing.assert_array_equal(cleaned[14:16, 17:19, 10:12], 1)
+        self.assertEqual(int((cleaned == 1).sum()), int((result == 1).sum()) - 16)
+
+        # A remnant of split_size voxels or more stays, and a locked label is no target.
+        np.testing.assert_array_equal(clean_remnants(labels, roi, result, [1, 2], split_size=16), result)
+        cleaned = clean_remnants(labels, roi, result, [1], split_size=1000)
+        np.testing.assert_array_equal(cleaned[13:15, 3:7, 0:2], 0)
+        # Without a change, nothing happens.
+        np.testing.assert_array_equal(clean_remnants(labels, roi, labels[roi], [1, 2]), labels[roi])
 
 
 if __name__ == "__main__":

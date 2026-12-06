@@ -5,15 +5,23 @@ The loop:
   The slices are z planes, or planes along the array axis nearest to the long axis of the cell.
 - A visit can change its target cell and the cells near it (the focus). All other cells are locked, until the
   user unlocks one (`Controller.unlock`).
-- Next: the edit is filled (`fill_visit`) and committed. A cell that the visit changes goes to the end of the
-  queue for another look. A cell that the visit does not change is done.
+- Next: the edit is filled (`fill_visit`), the small separate pieces that the fill leaves of the changed cells
+  go to a neighbour (`cleanup.clean_remnants`), and the result is committed. A cell that the visit changes goes
+  to the end of the queue for another look. A cell that the visit does not change is done.
 - Accept: as Next, but the cell is done in any case.
 - Reject drops a proposed cell, Defer moves the item to the end of the queue, Delete removes the cell.
-- A focus cell that the visit changes goes back into the queue only if the shape detectors flag it.
+- A focus cell that the visit changes goes back into the queue only if the shape detectors flag it. A pending
+  cell that the visit merges into another cell is closed (status 'merged').
+- A row partition is decided once: after the first Next, Accept or Reject of an item of its group (also after
+  Clear proposal), the other pending items of the group open without it.
 - Undo reverts the last action (also a Next or Accept without a change) and restores the loop as it was before
   it: the item is the current visit again, with the edit of that visit.
 - When the queue is empty, the detectors check the cells that changed after they were done. If they find
-  nothing, the loop is finished.
+  nothing, the loop is finished. The check does not give the row reasons again to a cell that a visit with a row
+  reason decided, or to a cell of the group of its partition: the row correction of a cell with an unusual shape
+  can change from check to check.
+- The export cleans the cells that the session changed and removes the isolated debris at the crop border
+  (`dataset_cleanup.clean_changed_labels`).
 
 The labels have compact ids (`ids.compact`) and are changed in place. The session stores every commit.
 """
@@ -23,7 +31,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage
 
-from .cleanup import clean_labels, clean_slice
+from .cleanup import clean_labels, clean_remnants, clean_slice
+from .dataset_cleanup import clean_changed_labels
 from .fill import fill_sparse, select_slices, visit_region
 from .issues import Item, inner_point, median_cell_size, shape_findings, template_cell
 from .session import Session
@@ -69,7 +78,8 @@ class Visit:
 
     The slices are positions along the array axis `axis`, in crop coordinates. `focus` holds the target label and
     the labels near it and the unlocked labels, `new_ids` the labels that the visit added. Only these labels can
-    change.
+    change. `proposal` holds the open proposal in the coordinates of the region; `part_ids` maps the new cells of a
+    partition proposal (-k) to their labels.
     """
     item: Item
     label_id: int
@@ -79,6 +89,7 @@ class Visit:
     focus: List[int] = field(default_factory=list)
     new_ids: List[int] = field(default_factory=list)
     proposal: Optional[np.ndarray] = field(default=None, repr=False)
+    part_ids: Dict[int, int] = field(default_factory=dict)
 
     @property
     def editable(self) -> List[int]:
@@ -91,6 +102,13 @@ class Visit:
     @property
     def local_slices(self) -> np.ndarray:
         return np.asarray(self.slices, dtype=int) - self.roi[self.axis].start
+
+
+def partition_labels(proposal: Optional[np.ndarray]) -> set:
+    """The labels of the group of a partition proposal (n x 5), or an empty set for another proposal."""
+    if proposal is None or proposal.ndim != 2 or proposal.shape[1] != 5:
+        return set()
+    return {int(i) for i in np.unique(proposal[:, 3:]) if i > 0}
 
 
 def slice_axis_of(mask: np.ndarray) -> int:
@@ -227,7 +245,8 @@ def fill_visit(
     # fill_sparse fills along the first axis, so the slice axis moves to the front and back.
     result, _ = fill_sparse(moved_current, moved_full, local_slices, s.voxel_size, vanish=s.vanish)
     return clean_labels(np.moveaxis(result, 0, axis), current, editable, s.voxel_size, s.boundary_sigma,
-                        s.boundary_band, s.split_size, new_label)
+                        s.boundary_band, s.split_size, new_label, slice_axis=axis, slices=local_slices,
+                        min_area=s.min_area)
 
 
 class Controller:
@@ -242,6 +261,8 @@ class Controller:
         propose: Gives the proposal voxels of a new cell at a position, or None.
         redetect: Gives the items of the listed cells, for the check at the end of the loop.
         proposals: The proposal of each item id, also of the items whose proposal is closed (for undo).
+        outline: Gives the voxels of a typical cell at a position. They place the region and the slices of a visit
+            to an item without voxels; they are not painted. Without it, a sphere with a radius of 5 um is used.
     """
 
     def __init__(
@@ -254,11 +275,12 @@ class Controller:
         propose: Optional[Callable[[Tuple[int, int, int]], Optional[np.ndarray]]] = None,
         redetect: Optional[Callable[[np.ndarray, List[int]], List[Item]]] = None,
         proposals: Optional[Dict[int, np.ndarray]] = None,
+        outline: Optional[Callable[[Tuple[int, int, int]], np.ndarray]] = None,
     ):
         if settings.slice_axis not in SLICE_AXES:
             raise ValueError(f"Invalid slice axis {settings.slice_axis}. Choose one of {SLICE_AXES}.")
         self.image, self.labels, self.session, self.settings = image, labels, session, settings
-        self.propose, self.redetect = propose, redetect
+        self.propose, self.redetect, self.outline = propose, redetect, outline
         self.items: Dict[int, Item] = {item.item_id: item for item in items}
         self.proposals: Dict[int, np.ndarray] = dict(proposals or {})
         self.proposals.update({i: item.proposal for i, item in self.items.items() if item.proposal is not None})
@@ -278,20 +300,23 @@ class Controller:
         self.messages: List[str] = []
         self.name_of: Callable[[int], str] = str
         self._median_size: Optional[float] = None
+        # The bounding boxes of the labels (`ndimage.find_objects`), cached until the labels change.
+        self._boxes: Optional[list] = None
 
     @classmethod
-    def create(cls, image, labels, items, session, settings, propose=None, redetect=None) -> "Controller":
-        controller = cls(image, labels, items, session, settings, propose, redetect)
+    def create(cls, image, labels, items, session, settings, propose=None, redetect=None,
+               outline=None) -> "Controller":
+        controller = cls(image, labels, items, session, settings, propose, redetect, outline=outline)
         controller._save(proposals=True)
         return controller
 
     @classmethod
-    def resume(cls, image, labels, session, settings, propose=None, redetect=None) -> "Controller":
+    def resume(cls, image, labels, session, settings, propose=None, redetect=None, outline=None) -> "Controller":
         """Continue a session. `labels` must be the input labels; the patches are replayed on them."""
         session.replay(labels)
         proposals = {int(key): value for key, value in session.load_arrays().items()}
         items = cls._items_of(session.state, proposals)
-        return cls(image, labels, items, session, settings, propose, redetect, proposals)
+        return cls(image, labels, items, session, settings, propose, redetect, proposals, outline)
 
     @staticmethod
     def _items_of(state: dict, proposals: Dict[int, np.ndarray]) -> List[Item]:
@@ -356,11 +381,16 @@ class Controller:
         label_id = self._resolve_label(item)
         mask = self.labels == label_id
         proposal = self._open_proposal(item, label_id)
+        group = sorted(partition_labels(proposal))
         if proposal is not None:
-            mask[tuple(proposal.T)] = True
+            mask[tuple(proposal[:, :3].T)] = True
         if not mask.any():
-            radius = 5.0 / self.settings.voxel_size
-            voxels = template_cell(mask.shape, np.asarray(item.anchor, dtype=float), np.eye(3), (radius,) * 3)
+            anchor = tuple(int(a) for a in item.anchor)
+            if self.outline is not None:
+                voxels = self.outline(anchor)
+            else:
+                radius = 5.0 / self.settings.voxel_size
+                voxels = template_cell(mask.shape, np.asarray(anchor, dtype=float), np.eye(3), (radius,) * 3)
             mask[tuple(voxels.T)] = True
         s = self.settings
         gap = round(s.focus_gap / s.voxel_size)
@@ -370,6 +400,8 @@ class Controller:
         if fragments:
             axis, roi, local_slices = visit_geometry(self.labels, mask, s, np.isin(self.labels, fragments))
             focus = focus_ids(self.labels[roi], mask[roi], label_id, s.min_contact, gap)
+        # The cells of a partition proposal change together.
+        focus = sorted(set(focus) | set(group))
         slices = (local_slices + roi[axis].start).tolist()
         self.visit = Visit(item, label_id, roi, axis, slices, focus, proposal=self._local_proposal(proposal, roi))
         return self.visit
@@ -388,17 +420,27 @@ class Controller:
         return [i for i, size in zip(label_ids, sizes) if size < self.settings.fragment_size * median]
 
     def _open_proposal(self, item: Item, label_id: int) -> Optional[np.ndarray]:
-        """The proposal voxels of an item that are free or of its label, or None."""
+        """The open part of the proposal of an item, or None.
+
+        Voxel proposals (n x 3): the voxels that are free or of the item label. Partition proposals (n x 5): the
+        rows whose voxel still has the label of the detection, so an earlier visit wins over the proposal.
+        """
         if item.proposal is None or not len(item.proposal):
             return None
-        return item.proposal[np.isin(self.labels[tuple(item.proposal.T)], (0, label_id))]
+        current = self.labels[tuple(item.proposal[:, :3].T)]
+        if item.proposal.shape[1] == 5:
+            proposal = item.proposal[current == item.proposal[:, 4]]
+        else:
+            proposal = item.proposal[np.isin(current, (0, label_id))]
+        return proposal if len(proposal) else None
 
     @staticmethod
     def _local_proposal(proposal: Optional[np.ndarray], roi) -> Optional[np.ndarray]:
         if proposal is None:
             return None
-        local = proposal - np.array([sl.start for sl in roi])
-        inside = np.all((local >= 0) & (local < [sl.stop - sl.start for sl in roi]), axis=1)
+        local = proposal.copy()
+        local[:, :3] -= np.array([sl.start for sl in roi])
+        inside = np.all((local[:, :3] >= 0) & (local[:, :3] < [sl.stop - sl.start for sl in roi]), axis=1)
         return local[inside]
 
     def unlock(self, label_id: int) -> bool:
@@ -439,7 +481,9 @@ class Controller:
     def prefill(self) -> np.ndarray:
         """The edit of the current visit: the focus labels on the sparse slices, with the proposal; zero elsewhere.
 
-        After an undo, it is the stored edit of the reopened visit (once).
+        A voxel proposal adds its free voxels to the target. A partition proposal sets the label of each of its
+        voxels; its new cells get new labels once per visit. After an undo, the edit is the stored edit of the
+        reopened visit (once).
         """
         visit = self.view()
         if self.restored_edit is not None:
@@ -451,10 +495,25 @@ class Controller:
         on_slices = np.moveaxis(current, visit.axis, 0)[local]
         np.moveaxis(edit, visit.axis, 0)[local] = np.where(np.isin(on_slices, visit.focus), on_slices, 0)
         if visit.proposal is not None and len(visit.proposal):
-            on_slices = visit.proposal[np.isin(visit.proposal[:, visit.axis], local)]
-            free = edit[tuple(on_slices.T)] == 0
-            edit[tuple(on_slices[free].T)] = visit.label_id
+            rows = visit.proposal[np.isin(visit.proposal[:, visit.axis], local)]
+            voxels = tuple(rows[:, :3].T)
+            if rows.shape[1] == 5:
+                parts = rows[:, 3]
+                for part in np.unique(parts[parts < 0]).tolist():
+                    if part not in visit.part_ids:
+                        visit.part_ids[part] = self.new_label()
+                edit[voxels] = [visit.part_ids[p] if p < 0 else p for p in parts.tolist()]
+            else:
+                free = edit[voxels] == 0
+                edit[tuple(rows[free, :3].T)] = visit.label_id
         return edit
+
+    def clear_proposal(self) -> Visit:
+        """Drop the proposal from the current visit. The item stays open, and a reset brings the proposal back."""
+        visit = self.view()
+        visit.proposal = None
+        self.restored_edit = None
+        return visit
 
     def locked(self) -> np.ndarray:
         """The voxels of the locked cells in the region of the current visit."""
@@ -485,8 +544,12 @@ class Controller:
             # The preview does not use up label ids.
             counter = iter(range(self.next_label, 2 ** 32))
             new_label = counter.__next__
-        return fill_visit(self.labels[visit.roi], edit, visit.axis, visit.local_slices, visit.editable, self.settings,
-                          new_label)
+        result, splits = fill_visit(self.labels[visit.roi], edit, visit.axis, visit.local_slices, visit.editable,
+                                    self.settings, new_label)
+        if self._boxes is None:
+            self._boxes = ndimage.find_objects(self.labels)
+        return clean_remnants(self.labels, visit.roi, result, visit.editable, self.settings.split_size,
+                              self._boxes), splits
 
     # The actions.
 
@@ -523,6 +586,7 @@ class Controller:
                 record["patch"] = None
             return None
         self.labels[roi] = after
+        self._boxes = None
         self.step += 1
         for label in entry["delta"]:
             self.last_change[int(label)] = self.step
@@ -562,9 +626,43 @@ class Controller:
             neighbours = {int(i) for i in entry["delta"]} & set(visit.focus) - {visit.label_id}
             for finding in self._shape_findings(sorted(neighbours)):
                 reasons.setdefault(finding.label_id, []).append(f"neighbour_{finding.reason}")
+            self._close_merged(entry["delta"], visit.item)
         self._queue_cells(reasons)
+        self._drop_group_proposals(visit.item)
         self._close("done" if accept or entry is None else "pending")
         return entry is not None
+
+    def _drop_group_proposals(self, item: Item) -> None:
+        """Drop the partition of the other pending items of the group: the first visit decides it.
+
+        The region and the slices of a visit cover its whole proposal. The rest of a partition after a visit holds
+        the voxels that the user painted differently and the differences of the fill between the slices. In the
+        next visit, its new cells would get new labels again: specks of labels that belong to no cell.
+        """
+        group = partition_labels(item.proposal)
+        dropped = []
+        for other in self.items.values():
+            if other is item or other.status != "pending" or not partition_labels(other.proposal) & group:
+                continue
+            other.proposal = None
+            dropped.append(other.label_id)
+        if dropped:
+            names = ", ".join(self.name_of(label_id) for label_id in sorted(group))
+            self.messages.append(f"The row correction of {names} is not proposed again in this group.")
+
+    def _close_merged(self, delta: Dict, current: Item) -> None:
+        """Close the pending cell items whose label a commit removed, for example a fragment merged into its cell."""
+        lost = [int(label_id) for label_id, change in delta.items() if change < 0]
+        gone = [label_id for label_id in lost if not (self.labels == label_id).any()]
+        for item in self.items.values():
+            if item is current or item.kind != "cell" or item.status != "pending" or item.label_id not in gone:
+                continue
+            item.status, item.done_at = "merged", self.step
+            if item.item_id in self.queue:
+                self.queue.remove(item.item_id)
+            into = int(self.labels[tuple(item.anchor)])
+            target = f"merged into {self.name_of(into)}" if into else "removed"
+            self.messages.append(f"Label {self.name_of(item.label_id)} {target}: its item is closed.")
 
     def _shape_findings(self, label_ids: List[int]) -> list:
         if not label_ids:
@@ -573,8 +671,9 @@ class Controller:
 
     def reject(self) -> None:
         """Drop the item without a change, for example a wrong proposal."""
-        self.view()
+        visit = self.view()
         self.history.append(self._history_entry("reject"))
+        self._drop_group_proposals(visit.item)
         self._close("rejected")
 
     def defer(self) -> None:
@@ -636,7 +735,7 @@ class Controller:
         self.checked_at = int(state["checked_at"])
         self.last_change = {int(k): v for k, v in state["last_change"].items()}
         self.finished = bool(state["finished"])
-        self.visit, self.restored_edit, self._median_size = None, None, None
+        self.visit, self.restored_edit, self._median_size, self._boxes = None, None, None, None
         self._update_state()
         edit = None
         if record["patch"] is None:
@@ -686,6 +785,7 @@ class Controller:
             return False
         present = set(np.unique(self.labels[np.isin(self.labels, changed)]).tolist())
         new_items = self.redetect(self.labels, [label for label in changed if label in present])
+        new_items = self._without_decided_rows(new_items)
         for item in new_items:
             item.item_id = max(self.items, default=-1) + 1
             self.items[item.item_id] = item
@@ -695,6 +795,58 @@ class Controller:
         self._save(proposals=bool(new_items))
         return bool(new_items)
 
+    def _decided_row_labels(self) -> set:
+        """The labels of the closed items with a row reason, and the labels of the groups of their partitions."""
+        decided = set()
+        for item in self.items.values():
+            if item.status == "pending" or item.visits == 0 or not any(r.startswith("row_") for r in item.reasons):
+                continue
+            decided |= {item.label_id} | partition_labels(self.proposals.get(item.item_id))
+        return decided
+
+    def _without_decided_rows(self, items: List[Item]) -> List[Item]:
+        """The items of the check without the row reasons of decided cells. A lone `short` makes no item."""
+        decided, kept, skipped = self._decided_row_labels(), [], []
+        for item in items:
+            reasons = [reason for reason in item.reasons if not reason.startswith("row_")]
+            if item.kind == "cell" and item.label_id in decided and len(reasons) < len(item.reasons):
+                item.reasons = reasons
+                if partition_labels(item.proposal):
+                    item.proposal = None
+                if set(reasons) <= {"short"}:
+                    skipped.append(item.label_id)
+                    continue
+            kept.append(item)
+        if skipped:
+            names = ", ".join(self.name_of(label_id) for label_id in sorted(skipped))
+            self.messages.append(f"The check skips the row correction of {names}: a visit decided it.")
+        return kept
+
     def export(self, original: np.ndarray, output_path: str, table_path: str, keep: bool = True) -> None:
-        """Write the corrected annotation with the original ids, see `Session.export`."""
+        """Clean the changed cells and write the corrected annotation with the original ids, see `Session.export`.
+
+        The cleanup (`clean_changed_labels`) covers the labels of the session patches and the isolated debris at the
+        crop border. It is a commit with the action 'export_cleanup', so the change table lists it.
+        """
+        changed = sorted({int(label_id) for entry in self.session.state["patches"] for label_id in entry["delta"]})
+        new_ids = [label_id for label_id in changed if label_id >= len(original)]
+        cleaned, records = clean_changed_labels(self.labels, changed, new_ids, min_size=self.settings.split_size,
+                                                voxel_size=self.settings.voxel_size)
+        difference = np.argwhere(cleaned != self.labels)
+        if len(difference):
+            roi = tuple(slice(lo, hi + 1) for lo, hi in zip(difference.min(axis=0), difference.max(axis=0)))
+            meta = {"item": -1, "action": "export_cleanup", "label_id": 0,
+                    "reasons": ",".join(sorted({record["kind"] for record in records}))}
+            self.session.commit(tuple(sl.start for sl in roi), self.labels[roi], cleaned[roi], meta)
+            self.labels[roi] = cleaned[roi]
+            self._boxes = None
+            self.messages.append(f"The export cleanup changed {len(difference)} voxels: "
+                                 + ", ".join(f"{n} {kind}" for kind, n in _count_kinds(records).items()) + ".")
         self.session.export(self.labels, original, output_path, table_path, keep)
+
+
+def _count_kinds(records: List[dict]) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for record in records:
+        counts[record["kind"]] = counts.get(record["kind"], 0) + 1
+    return counts

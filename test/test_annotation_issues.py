@@ -60,8 +60,10 @@ class TestIssues(unittest.TestCase):
         self.assertEqual(len(missing), 1)
         self.assertEqual(missing[0].reasons, ["gap"])
         self.assertLess(abs(missing[0].anchor[1] - 46), 4)
-        self.assertGreater(len(missing[0].proposal), 0)
-        self.assertIn("short", self.reasons(items)[7])
+        # No template shape: without a comparison, the gap has no proposal.
+        self.assertIsNone(missing[0].proposal)
+        # The short cell 7 has no other reason, so it is no item.
+        self.assertNotIn(7, self.reasons(items))
         # The items are ordered along the row.
         orders = [item.order for item in items]
         self.assertEqual(orders, sorted(orders))
@@ -84,8 +86,8 @@ class TestIssues(unittest.TestCase):
         missing = [item for item in items if item.kind == "missing"]
         self.assertEqual(missing[0].reasons, ["table_missing"])
         self.assertEqual(missing[0].comment, "b")
-        # Without an IHC row, the proposal of a missing cell is a sphere of the median cell size.
-        self.assertGreater(len(missing[0].proposal), 0)
+        # Without a comparison object at its position, a missing cell has no proposal.
+        self.assertIsNone(missing[0].proposal)
 
         table.loc[0, "label_id"] = "5"
         with self.assertRaises(ValueError):
@@ -107,6 +109,51 @@ class TestIssues(unittest.TestCase):
         table.loc[0, ["z", "y", "x"]] = [30, 37, 20]
         found = table_findings(table, base, cell_voxels(base))
         self.assertEqual([(f.kind, f.label_id) for f in found], [("cell", 4)])
+
+    def test_gap_of_merged_neighbour(self):
+        from flamingo_tools.annotation.issues import cell_outline, cell_voxels, ihc_findings
+
+        # The cells 4, 5 and 6 are one label: its center is 2 spacings from cell 3, but it fills 3 positions.
+        labels = np.where(np.isin(self.gt, [5, 6]), 4, self.gt).astype("uint32")
+        for max_occupied in (0.5, 1.0):
+            findings, row = ihc_findings(labels, cell_voxels(labels), 1.0, max_occupied=max_occupied)
+            self.assertNotIn("gap", [f.reason for f in findings])
+        # A real gap of two cells has two missing cells.
+        labels = np.where(np.isin(self.gt, [5, 6]), 0, self.gt).astype("uint32")
+        findings, row = ihc_findings(labels, cell_voxels(labels), 1.0)
+        gaps = sorted(f.anchor[1] for f in findings if f.reason == "gap")
+        self.assertEqual(len(gaps), 2)
+        self.assertLess(abs(gaps[0] - 46), 4)
+        self.assertLess(abs(gaps[1] - 55), 4)
+        # The outline of a missing cell is a typical IHC of the row, about 28 px long along z.
+        outline = cell_outline((30, 46, 20), labels, row, 1.0)
+        self.assertGreater(np.ptp(outline[:, 0]), 20)
+        self.assertGreater(np.ptp(cell_outline((30, 46, 20), labels, None, 1.0)[:, 0]), 5)
+
+    def test_row_proposals(self):
+        from flamingo_tools.annotation.issues import detect, row_proposals
+
+        # Cell 4 holds cell 5 (a merge), and cell 7 is split into an upper (7) and a lower half (20).
+        labels = np.where(self.gt == 5, 4, self.gt).astype("uint32")
+        labels[(self.gt == 7) & (np.indices(self.gt.shape)[0] >= 30)] = 20
+        corrected = self.gt.copy()
+        corrected[self.gt == 5] = 21
+        proposals = row_proposals(labels, corrected, [4, 7, 20, 3])
+        self.assertEqual(sorted(proposals), [4, 7, 20])
+        split = proposals[4]
+        self.assertEqual(split.shape[1], 5)
+        self.assertEqual(set(split[:, 3].tolist()), {4, -1})
+        self.assertEqual((split[:, 3] == -1).sum(), (self.gt == 5).sum())
+        merge = proposals[20]
+        self.assertEqual(set(merge[:, 3].tolist()), {7})
+        self.assertEqual(set(merge[:, 4].tolist()), {7, 20})
+
+        # detect gives the row items the partition of correct_ihc_row.
+        items, _ = detect(labels, 1.0, "ihc")
+        by_label = {item.label_id: item for item in items if item.kind == "cell"}
+        self.assertIn(4, by_label)
+        self.assertEqual(by_label[4].proposal.shape[1], 5)
+        self.assertTrue((by_label[4].proposal[:, 3] < 0).any())
 
     def test_redetect_subset(self):
         from flamingo_tools.annotation.issues import detect

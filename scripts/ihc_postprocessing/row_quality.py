@@ -4,19 +4,27 @@
 elongation or axis direction differs from their neighbours, gaps in the row, and extra instances next to the row.
 The data are the refined annotations of the IHC_v11 training crops (common.CROP_ROOT). See README.md, section 12.
 
+The ellipsoid tables of the row instances come from the S3 segmentations (30-70 s per cochlea). Each step computes
+the missing tables in ellipsoid/<cochlea>_<segmentation>.tsv of the output folder.
+
 Steps:
-- ellipsoids: the ellipsoid tables of the row instances, from the S3 segmentations (30-70 s per cochlea). It
-  writes ellipsoid/<cochlea>_<segmentation>.tsv and keeps an existing table.
 - validate: the flags against the annotations of the training crops, one animal out. The ranges of
   `ihc_row_quality` for the crops of one animal come from the annotated IHCs of the other animals
   (`quality_settings`). It needs gt_objects.tsv of `shape_analysis.py -s reference` in the output folder. It
   writes validation_objects.tsv and validation_crops.tsv.
-- candidates: crop centers at the windows with the most errors in the rows of --cochleae, away from the crops
-  of --exclude. It writes <cochlea>_windows.tsv and candidates.tsv.
+- candidates: crops with a moderate fraction of flagged row instances (`find_crop_centers_quality`) in the rows of
+  --cochleae, away from the crops of --exclude. The row components come from the processing file of the cochlea.
+  It writes <cochlea>_objects.tsv, <cochlea>_windows.tsv and candidates.tsv.
+- extract: the crops of candidates.tsv. It writes the block-extraction file
+  reproducibility/block_extraction/<cochlea>_IHC_row_quality.json, and to --crop_root/<cochlea>: the image and
+  segmentation crops, crops.tsv (the counts and the flagged label ids of each crop) and issues.tsv (the flagged
+  instances of each crop, an --issues table for flamingo_tools.correct_annotation). If the block-extraction file
+  of a cochlea holds other crops, the step stops before it writes anything; --overwrite replaces them.
 
 The test data of scripts/validation/IHCs/run_evaluation.py are not used: their cochleae are excluded.
 """
 import argparse
+import glob
 import json
 import os
 import time
@@ -24,16 +32,19 @@ from functools import lru_cache
 
 import numpy as np
 import pandas as pd
+import tifffile
 from scipy.spatial import cKDTree
 from scipy.stats import spearmanr
 
+from flamingo_tools.annotation.crop_reference import open_source
+from flamingo_tools.extract_block_util import _crop_bounds, _crop_file_name, extract_block_json_wrapper
 from flamingo_tools.measurements import compute_object_measures
 from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality, ihc_row_quality
 from flamingo_tools.s3_utils import default_table_path
 
-from common import COLUMNS, VOXEL_SIZE, gt_crops
-from shape_analysis import ROWS, load_gt, load_table, row_path_tree
-from util import cochlea_components, cohort_cochleae
+from common import COLUMNS, REPOSITORY, VOXEL_SIZE, gt_crops
+from shape_analysis import ROWS, TRAINING_CROP_JSONS, load_gt, load_table, row_path_tree
+from util import cohort_cochleae
 
 ERROR_CLASSES = ["off_row", "merged", "fragment", "shape", "extra"]
 ERROR_COLUMNS = ["missed", "merged", "fragment", "shape", "off_row", "extra"]
@@ -43,6 +54,8 @@ MATCH_DISTANCE = 3.0
 MISS_DISTANCE = 5.0
 # A crop is not on the S3 row if the median distance of its annotated IHCs to the row path is larger, in um.
 MAX_ROW_DISTANCE = 15.0
+PROCESSING = os.path.join(REPOSITORY, "reproducibility", "processing")
+BLOCK_EXTRACTION = os.path.join(REPOSITORY, "reproducibility", "block_extraction")
 
 
 def ellipsoid_path(out_dir, cochlea, segmentation):
@@ -66,9 +79,24 @@ def compute_ellipsoids(out_dir, rows):
 @lru_cache(maxsize=None)
 def row_quality(out_dir, cochlea, segmentation, components, with_shape=True, settings=()):
     """`ihc_row_quality` of a cochlea. `settings` is a tuple of keyword items, for example of a fold."""
-    ellipsoids = pd.read_csv(ellipsoid_path(out_dir, cochlea, segmentation), sep="\t") if with_shape else None
+    ellipsoids = None
+    if with_shape:
+        path = ellipsoid_path(out_dir, cochlea, segmentation)
+        if not os.path.exists(path):
+            compute_ellipsoids(out_dir, [(cochlea, segmentation, components)])
+        ellipsoids = pd.read_csv(path, sep="\t")
     table = load_table(cochlea, segmentation)
     return ihc_row_quality(table, list(components), ellipsoids, **dict(settings))
+
+
+def processing_components(cochlea, segmentation):
+    """The IHC row components of a segmentation, from the processing file of the cochlea."""
+    with open(os.path.join(PROCESSING, f"{cochlea}_IHC.json")) as f:
+        entries = json.load(f)
+    for entry in entries if isinstance(entries, list) else [entries]:
+        if entry["segmentation_channel"] == segmentation:
+            return entry["component_list"]
+    raise ValueError(f"The processing file of {cochlea} has no entry for {segmentation}.")
 
 
 def quality_settings(objects, animal=None):
@@ -169,59 +197,157 @@ def read_crop_centers(json_paths):
     return centers
 
 
-def export_candidates(out_dir, rows, n_crops, crop_size, existing):
+def volume_bounds(cochlea, stain):
+    """The size of the image volume of the stain in um, in (x, y, z) order."""
+    return np.asarray(open_source(cochlea, stain).shape[::-1]) * VOXEL_SIZE
+
+
+def export_candidates(out_dir, rows, n_crops, crop_size, existing, stain, options):
     candidates = []
     for cochlea, (segmentation, components) in rows.items():
-        _, windows = row_quality(out_dir, cochlea, segmentation, tuple(components))
+        objects, windows = row_quality(out_dir, cochlea, segmentation, tuple(components))
+        objects.to_csv(os.path.join(out_dir, f"{cochlea}_objects.tsv"), sep="\t", index=False)
         windows.to_csv(os.path.join(out_dir, f"{cochlea}_windows.tsv"), sep="\t", index=False)
         totals = windows[["n_row", "expected", "errors"] + ERROR_COLUMNS].sum()
         print(f"{cochlea}: " + ", ".join(f"{name} {value:.0f}" for name, value in totals.items()))
-        centers, _ = find_crop_centers_quality(windows, n_crops, crop_size, exclude=existing.get(cochlea, []))
-        for center in centers:
-            window = windows.iloc[np.argmin(np.linalg.norm(windows[["x", "y", "z"]].values - center, axis=1))]
-            info = window[["errors"] + ERROR_COLUMNS + (["length_fraction"] if "length_fraction" in window else [])]
-            candidates.append({"cochlea": cochlea, "segmentation": segmentation, "center_x": center[0],
-                               "center_y": center[1], "center_z": center[2], **info.to_dict()})
-    candidates = pd.DataFrame(candidates)
+        crops = find_crop_centers_quality(objects, n_crops, crop_size, exclude=existing.get(cochlea, []),
+                                          bounds=volume_bounds(cochlea, stain), **options)
+        if "length_fraction" in objects:
+            crops = crops.merge(objects[["label_id", "length_fraction"]], on="label_id", how="left")
+        print(f"{cochlea}: {len(crops)} crops.")
+        candidates.append(crops.assign(cochlea=cochlea, segmentation=segmentation))
+    candidates = pd.concat(candidates, ignore_index=True)
+    first = ["cochlea", "segmentation"]
+    candidates = candidates[first + [column for column in candidates if column not in first]]
     candidates.to_csv(os.path.join(out_dir, "candidates.tsv"), sep="\t", index=False)
-    print(candidates.to_string(index=False))
+    print(candidates.round(2).to_string(index=False))
 
 
-STEPS = ["ellipsoids", "validate", "candidates"]
+ISSUE_MEASURES = ["n_rel", "a_rel", "elongation", "axis_angle", "distance"]
+
+
+def _issue_rows(crop_name, objects, segmentation, start):
+    """One --issues row per flagged instance of a crop, at the voxel of the instance next to its anchor."""
+    rows = []
+    for record in objects.to_dict("records"):
+        voxels = np.argwhere(segmentation == record["label_id"])
+        if len(voxels) == 0:
+            print(f"{crop_name}: the flagged instance {record['label_id']} has no voxel in the crop.")
+            continue
+        anchor = np.round(np.array([record[axis] for axis in COLUMNS[::-1]]) / VOXEL_SIZE) - start
+        z, y, x = voxels[np.argmin(np.linalg.norm(voxels - anchor, axis=1))]
+        measures = [f"{name} {record[name]:.2f}" for name in ISSUE_MEASURES if not pd.isna(record.get(name))]
+        rows.append({"crop": crop_name, "label_id": record["label_id"], "z": z, "y": y, "x": x,
+                     "reason": f"quality_{record['class']}", "comment": ", ".join(measures)})
+    return rows
+
+
+def block_extraction_path(cochlea):
+    return os.path.join(BLOCK_EXTRACTION, f"{cochlea}_IHC_row_quality.json")
+
+
+def check_existing_crops(groups, overwrite):
+    """Stop if the block-extraction file of a cochlea holds other crops, unless `overwrite` is set.
+
+    The crop tables of these crops can belong to annotation sessions, so a new run must not replace them silently.
+    """
+    for (cochlea, _), crops in groups:
+        path = block_extraction_path(cochlea)
+        if overwrite or not os.path.exists(path):
+            continue
+        with open(path) as f:
+            existing = [center for entry in json.load(f) for center in entry["crop_centers"]]
+        if existing != crops[["center_x", "center_y", "center_z"]].values.tolist():
+            raise ValueError(f"{path} holds other crops than candidates.tsv. Pass --overwrite to replace them and "
+                             f"the crop and issue tables in <crop_root>/{cochlea}.")
+
+
+def extract_crops(out_dir, crop_root, halo, stain, overwrite=False):
+    """Extract the crops of candidates.tsv from S3, with their crop table and issue table."""
+    candidates = pd.read_csv(os.path.join(out_dir, "candidates.tsv"), sep="\t")
+    crop_size = np.array(halo) * 2 * VOXEL_SIZE
+    groups = list(candidates.groupby(["cochlea", "segmentation"], sort=False))
+    check_existing_crops(groups, overwrite)
+    for (cochlea, segmentation), crops in groups:
+        centers = crops[["center_x", "center_y", "center_z"]].values.tolist()
+        entry = {
+            "dataset_name": cochlea, "image_channel": [stain, segmentation], "segmentation_channel": segmentation,
+            "cell_type": "ihc", "component_list": processing_components(cochlea, segmentation), "roi_halo": halo,
+            "crop_centers": centers, "path_fraction": crops["path_fraction"].round(3).tolist(),
+        }
+        json_path = block_extraction_path(cochlea)
+        with open(json_path, "w") as f:
+            json.dump([entry], f, indent="\t", separators=(",", ": "))
+        folder = os.path.join(crop_root, cochlea)
+        extract_block_json_wrapper(folder, json_file=json_path, s3=True, input_key="s0")
+
+        objects = pd.read_csv(os.path.join(out_dir, f"{cochlea}_objects.tsv"), sep="\t")
+        flagged = objects[objects["class"].isin(ERROR_CLASSES)]
+        crop_rows, issue_rows = [], []
+        for crop, center in zip(crops.itertuples(index=False), centers):
+            crop_name = _crop_file_name(center, cochlea, stain, "")
+            inside = (np.abs(flagged[COLUMNS].values - center) < crop_size / 2).all(axis=1)
+            in_crop = flagged[inside]
+            seg_path = os.path.join(folder, _crop_file_name(center, cochlea, segmentation, ".tif"))
+            start, _ = _crop_bounds(center, halo, VOXEL_SIZE)
+            issue_rows += _issue_rows(crop_name, in_crop, tifffile.imread(seg_path), start)
+            ids = {name: ",".join(str(i) for i in in_crop.loc[in_crop["class"] == name, "label_id"])
+                   for name in ERROR_CLASSES}
+            crop_rows.append({"crop": crop_name, **crop._asdict(), **{f"{name}_ids": ids[name] for name in ids}})
+        pd.DataFrame(crop_rows).to_csv(os.path.join(folder, "crops.tsv"), sep="\t", index=False)
+        pd.DataFrame(issue_rows).to_csv(os.path.join(folder, "issues.tsv"), sep="\t", index=False)
+        print(f"{cochlea}: {len(crops)} crops and {len(issue_rows)} flagged instances in {folder}.")
+
+
+STEPS = ["validate", "candidates", "extract"]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-o", "--output", required=True, help="Output folder.")
-    parser.add_argument("-s", "--steps", nargs="+", choices=STEPS, default=STEPS)
+    parser.add_argument("-s", "--steps", nargs="+", choices=STEPS, default=["validate", "candidates"],
+                        help="Default: validate candidates.")
     parser.add_argument("--crops", nargs="+", default=None, help="Only these training crops, for a pilot run.")
     parser.add_argument("--cochleae", nargs="+", default=cohort_cochleae("mwfls"),
                         help="The cochleae of the candidates step. Default: the MWfLS cochleae.")
     parser.add_argument("--segmentation", default="IHC_v11",
-                        help="The segmentation of the candidates step. The row components come from COCHLEA_DICT.")
+                        help="The segmentation of the candidates step. The row components come from the processing "
+                        "file of the cochlea in reproducibility/processing.")
+    parser.add_argument("--stain", default="Vglut3", help="The image of the crops.")
     parser.add_argument("--n_crops", type=int, default=3, help="Maximal number of candidates per cochlea.")
     parser.add_argument("--halo", type=int, nargs=3, default=[128, 256, 256],
                         help="Halo of the candidate crops in pixels, in (x, y, z) order, as in export_crop_centers.")
-    parser.add_argument("--exclude", nargs="+", default=[],
-                        help="Block-extraction JSON files of existing crops. The candidates do not overlap them.")
+    parser.add_argument("--flag_range", type=float, nargs=2, default=[0.15, 0.5], metavar=("LOW", "HIGH"),
+                        help="Range of the fraction of flagged (merged, fragment, shape) row instances in a crop.")
+    parser.add_argument("--max_missed", type=int, default=2, help="Maximal number of missed cells in a crop.")
+    parser.add_argument("--min_row", type=int, default=15, help="Minimal number of row instances in a crop.")
+    training_crops = sorted(glob.glob(os.path.join(TRAINING_CROP_JSONS, "*_ihc.json")))
+    parser.add_argument("--exclude", nargs="+", default=training_crops,
+                        help="Block-extraction JSON files of existing crops. The candidates do not overlap them. "
+                        "Default: the IHC training crops in reproducibility/training_crops.")
+    parser.add_argument("--crop_root", help="The extract step writes the crops of a cochlea to <crop_root>/<cochlea>.")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="The extract step replaces the existing crops of a cochlea with other crops.")
     args = parser.parse_args()
+    if "extract" in args.steps and args.crop_root is None:
+        parser.error("The extract step needs --crop_root.")
 
     os.makedirs(args.output, exist_ok=True)
-    candidate_rows = {
-        cochlea: (args.segmentation, cochlea_components(cochlea, "IHC", args.segmentation)) for cochlea in args.cochleae
-    }
-    if "ellipsoids" in args.steps:
-        rows = {(cochlea, segmentation, tuple(components))
-                for cochlea, (segmentation, components) in [*ROWS.items(), *candidate_rows.items()]}
-        compute_ellipsoids(args.output, sorted(rows))
     if "validate" in args.steps:
         crops = gt_crops()
         if args.crops is not None:
             crops = [crop for crop in crops if crop["name"] in args.crops]
         validate_on_crops(args.output, crops)
     if "candidates" in args.steps:
+        candidate_rows = {
+            cochlea: (args.segmentation, processing_components(cochlea, args.segmentation)) for cochlea in args.cochleae
+        }
         crop_size = [2 * halo * VOXEL_SIZE for halo in args.halo]
-        export_candidates(args.output, candidate_rows, args.n_crops, crop_size, read_crop_centers(args.exclude))
+        options = {"flag_range": tuple(args.flag_range), "max_missed": args.max_missed, "min_row": args.min_row}
+        export_candidates(args.output, candidate_rows, args.n_crops, crop_size, read_crop_centers(args.exclude),
+                          args.stain, options)
+    if "extract" in args.steps:
+        extract_crops(args.output, args.crop_root, args.halo, args.stain, args.overwrite)
 
 
 if __name__ == "__main__":

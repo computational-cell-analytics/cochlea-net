@@ -61,15 +61,19 @@ Each item is a cell or a missing cell. The reasons of an item:
 | `size` | The cell is much smaller or larger than the median cell of the crop. |
 | `missing_<tag>` | An object of the comparison has no counterpart in the base. Its voxels are proposed. The tag is `annotation` or `s3`. |
 | `extent_<tag>` | The comparison object of the cell reaches past the cell ends. These voxels are proposed. |
-| `row_<class>_<action>` | IHC: `correct_ihc_row` does not classify the cell as normal, or changes it. |
-| `short` | IHC: the cell is short along its long axis, compared with the standard IHC or with the other cells of the crop. |
-| `gap` | IHC: the row has a gap. A typical IHC is proposed in the gap. |
+| `row_<class>_<action>` | IHC: `correct_ihc_row` does not classify the cell as normal, or changes it. If it splits, merges, repartitions or removes the cell, the proposal is its correction (see [the proposals](#the-proposals)). |
+| `short` | IHC: the cell is short along its long axis, compared with the standard IHC or with the other cells of the crop. It makes no item on its own. |
+| `gap` | IHC: the row has a gap. The proposal is the comparison object at the position, if there is one. Else paint the cell, or reject the item. |
 | `table_<reason>` | A row of the `--issues` table. |
 | `neighbour_<reason>` | A visit changed this focus cell, and the detector `<reason>` (`pieces`, `indent` or `size`) flags it now. |
 | `split` | A separate piece of a cell became a new label after a visit (see the cleanup). |
 | `region` | A cell of the region proposal (`--region`). The comment names its source. |
 | `region_border` | An end cell of a region. |
-| `manual` | You added the cell with "New cell at cursor". |
+| `manual` | You added the cell with "New cell at cursor". The proposal is the comparison object there, if any. |
+
+The gap rule counts round(n_rel) positions for a neighbour of the relative size n_rel, so a merged neighbour
+makes no gap. A position whose typical IHC is more than half labeled is no gap. A cell with only the reason
+`short` gets no item: in the first round of the PELCOfHC crops, 13 of 17 such items needed no change.
 
 The detectors do not find every defect. On the refined IHC annotations they found 13 of 25 known cut tips and 2 of
 4 missing cells, and they cannot find a cell that lacks a part of its volume at a nucleus with low signal. Give the
@@ -115,6 +119,30 @@ The slices also cover the fragments in the focus: the cells smaller than half th
 (`--fragment_size`). So a fragment that reaches past the end of the target can be removed or merged on the slices.
 For any other cell part off the slices, go to its plane and use "Add slice".
 
+An item without voxels (a gap, a new cell without a comparison object) gets the region and the slices of a typical
+IHC of the row at its position, or of a sphere of the median cell size. The tool paints no template shape.
+
+### The proposals
+
+A proposal prefills the edit slices:
+- A voxel proposal adds voxels to the target: the comparison object of a missing cell, the closing of an indent,
+  or the extent of the comparison object.
+- A partition proposal sets the labels of a group of cells: the correction of `correct_ihc_row` for the target and
+  the cells that share a corrected cell with it. A new cell of the correction gets a new label. The cells of the
+  group are in the focus. Only the voxels that kept their label since the start take part, so an earlier visit
+  wins over the proposal.
+- The borders of a partition proposal follow the shape of the group (`borders.refine_partition`). The row
+  correction cuts a merged label across the row path. The tool first moves each cut so that each cell is close to
+  an ellipsoid. Then it fits a plane through the concave crease of the outer surface where two cells meet. Where
+  the crease has too few voxels, the border of the first step stays.
+
+"Clear proposal" shows the current labels without the proposal, and the item stays open. "Reset" brings the
+proposal back. "Reject proposal" closes the item without a change.
+
+You decide a partition once: the first Next, Accept or Reject of a cell of the group decides it, whether you take
+it or not. The other items of the group then open without it. The region and the edit slices of a visit cover
+the whole partition.
+
 | Key | Action |
 |---|---|
 | `j` / `k` | Previous / next edit slice. |
@@ -125,8 +153,8 @@ For any other cell part off the slices, go to its plane and use "Add slice".
 | `g` | Preview the completed cell in the segmentation layer. |
 | `u` | Reset the edit. |
 
-The buttons also add or remove an edit slice at the current position, defer an item, reject a proposal, delete a
-cell, add a missing cell at the cursor, and undo the last visit.
+The buttons also add or remove an edit slice at the current position, defer an item, reject a proposal, clear the
+proposal of the visit, delete a cell, add a missing cell at the cursor, and undo the last visit.
 
 ## The loop
 
@@ -135,8 +163,11 @@ cell, add a missing cell at the cursor, and undo the last visit.
 - Accept marks the cell as done at once.
 - A focus cell that the visit changes comes back into the queue only if the detectors `pieces`, `indent` or
   `size` flag it.
+- A pending cell that the visit merges into another cell is closed without a visit (status `merged`).
 - When the queue is empty, the detectors check the cells that changed after they were done. When they find
-  nothing more, the tool writes the output.
+  nothing more, the tool writes the output. The check gives no row reason (`row_*`) to a cell that a visit with a
+  row reason decided, or to a cell of the group of its partition: the row correction of a cell with an unusual
+  shape can change from check to check. Only `pieces`, `indent` or `size` bring such a cell back.
 - "Undo last visit" goes back one action: Next, Accept (also without a change), Reject, Defer, Delete or a new
   cell. The loop is as it was before the action, and the visit shows your edit of that visit again. Press it
   again to go further back. The commits of the region mode at the start stay.
@@ -174,11 +205,35 @@ the focus cells change, and only near the voxels that the edit changed:
    contact to the cell is a second cell with the same id: it gets a new label and the reason `split`. A smaller
    piece without any contact to the cell, or with an edge or corner contact only near the change, goes to the
    touching focus cell with the most contacts, or to the background.
-5. Holes: the holes of a changed cell near the change, in 3D and on the planes along each axis.
+5. Specks: on the planes between the edit slices, a piece of a changed cell with less than 2 um2 (`--min_area`)
+   that is not its largest piece in the plane and that touches the change goes to the touching focus cell with
+   the most contacts, or to the background. Where you erase a part of a cell, the fill keeps the detail of the
+   cell between the slices next to it; these specks are connected to the cell in 3D. A speck that does not touch
+   the change stays, for example one from before the edit. Then step 4 runs again, without new cells.
+6. Holes: the holes of a changed cell near the change, in 3D and on the planes along each axis.
+7. Remnants: steps 4 and 5 see only the visit region, so they keep a piece at the region border, because the cell
+   can continue outside the region. This step checks the pieces in the whole crop. A piece of a changed cell that
+   has no contact to the rest of the cell in the crop, is not its largest piece, has less than 1000 voxels
+   (`--split_size`) and lies in the region goes to the touching focus cell with the most contacts, or to the
+   background. Example: you paint a cell over on all slices, and the fill keeps a flat part of it between two
+   slices at the crop face.
 
-The preview (`g`) shows the cleaned result. `scripts/annotation/clean_annotation.py` runs steps 3-5 on a
+The preview (`g`) shows the cleaned result. `scripts/annotation/clean_annotation.py` runs steps 3, 4 and 6 on a
 finished annotation, for the cells that differ from the base. `scripts/annotation/replay_session.py` computes a
 finished session again with the current fill and cleanup, from your stored slice edits.
+
+At the export, the tool cleans the cells that the session changed in the whole crop, and the isolated debris at
+the crop border (`dataset_cleanup.clean_changed_labels`). The cleanup is a commit with the action `export_cleanup`.
+A cell is a label with 1000 voxels or more (`--split_size`). A small object at the crop border stays only next to
+a cell (8 um), because only then can it be a cell that continues outside the crop:
+- a stray piece with less than 1000 voxels goes to the touching cell with the most contacts, or to the background;
+  a piece at the crop border with 100 voxels or more and a cell nearby stays (the rest of its own cell counts);
+- a new label with less than 1000 voxels goes to the background, unless it is at the crop border with 100 voxels or
+  more and a cell nearby;
+- any other label with less than 1000 voxels at the crop border and no cell nearby goes to the background, also if
+  the session did not change it, for example the tip of an S3 cell outside the crop in the outer plane;
+- a background island that a changed cell encloses goes to the cell; an island of 100 voxels or less between cells
+  takes the nearest cells.
 
 ## The region mode
 
@@ -204,6 +259,7 @@ flamingo_tools.correct_annotation -i <crop>.tif -a <crop>_annotations.tif --edit
 4. At each position, the eligible candidate of the newest model wins (`IHC_v11b` > `IHC_v11` row-corrected >
    `IHC_v11` > ... > unions > annotation). A tie goes to the candidate with the typical shape, the smallest
    offset and the largest overlap with the other models. Without an eligible candidate, the best candidate with
-   0.4 of the typical size wins, else a typical IHC shape.
+   0.4 of the typical size wins. A position without a candidate is a missing cell without voxels (comment
+   "no candidate").
 5. The cells of the base in the stretch are replaced, and the borders between the new cells are cleaned (steps
    3-5 of the cleanup). The items are the proposed cells (reason `region`) and A and B (`region_border`). The detectors do not run; an `--issues` table still adds its rows.

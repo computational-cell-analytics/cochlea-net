@@ -8,13 +8,19 @@ cell with all its reasons, and one item per missing cell. The reasons:
 - missing_<tag>: an object of the comparison segmentation has no counterpart. The tag is 's3' if the comparison
   is the S3 segmentation, and 'annotation' if it is the local annotation.
 - extent_<tag>: the comparison object of the cell reaches past the cell ends.
-- row_<class>_<action>: `correct_ihc_row` does not classify the IHC as normal, or changes it.
-- short: the IHC is short along its local long axis.
-- gap: the IHC row has a gap of one or more cells.
+- row_<class>_<action>: `correct_ihc_row` does not classify the IHC as normal, or changes it. If it changes the
+  IHC, the proposal is the corrected partition of the IHC and its neighbours (`row_proposals`).
+- short: the IHC is short along its local long axis. It does not make an item on its own.
+- gap: the IHC row has a gap of one or more cells. Its proposal is the comparison object at the position, if
+  there is one, as for every missing cell.
 - table_<reason>: a row of an issue table, for example the known issues of a reference annotation.
+
+The tool paints no template shape: a missing cell gets the comparison object at its position as the proposal, or
+no proposal. The typical IHC (`cell_outline`) only places the edit slices of an empty visit.
 
 All positions are in pixels in (z, y, x) order, in the coordinates of the crop.
 """
+from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -23,6 +29,8 @@ import pandas as pd
 from scipy import ndimage
 from scipy.spatial import cKDTree
 from skimage.morphology import ball
+
+from .borders import refine_partition
 
 # The 5th percentile of the IHC length along the local axis in um, of the refined annotations of the IHC_v11
 # training crops (scripts/ihc_postprocessing/results/standard_ihc.tsv, feature 'length', tonotopy 'all').
@@ -48,7 +56,8 @@ class Item:
     """One step of the correction loop: a cell ('cell') or a missing cell ('missing').
 
     The anchor is a voxel of the cell, so the item finds its cell again after the label id changes.
-    `proposal` holds voxels (n x 3) that prefill the edit; it is not part of `to_dict`.
+    `proposal` prefills the edit; it is not part of `to_dict`. It holds voxels (n x 3) of the cell, or the rows of a
+    partition (n x 5, see `row_proposals`).
     """
     item_id: int
     kind: str
@@ -304,6 +313,86 @@ def ihc_template(row: RowContext, center: np.ndarray, shape: Sequence[int], voxe
     return template_cell(shape, center, np.stack([axis, tangent, np.cross(axis, tangent)]), (a, b, c))
 
 
+def cell_outline(
+    anchor: Sequence[int], labels: np.ndarray, row: Optional[RowContext], voxel_size: float,
+) -> np.ndarray:
+    """The voxels of a typical cell at a position: the typical IHC of the row, else a sphere of the median size.
+
+    The outline places the region and the edit slices of a visit to an empty item. It is never painted.
+    """
+    center = np.asarray(anchor, dtype=float)
+    if row is not None:
+        voxels = ihc_template(row, center, labels.shape, voxel_size)
+        if len(voxels):
+            return voxels
+    radius = (3 * (median_cell_size(labels) or MIN_CELL_SIZE) / (4 * np.pi)) ** (1 / 3)
+    return template_cell(labels.shape, center, np.eye(3), (radius,) * 3)
+
+
+def row_proposals(labels: np.ndarray, corrected: np.ndarray, label_ids: Sequence[int]) -> Dict[int, np.ndarray]:
+    """The corrected partition of each listed label and its neighbours, as the proposal of its item.
+
+    The group of a label: the input labels and the corrected cells that are linked by an overlap of 10% or more
+    of either of the two. The proposal holds the voxels of the group in both segmentations, without the voxels that
+    a label outside the group holds in one of them.
+
+    Args:
+        labels: The input labels.
+        corrected: The corrected labels, for example of `correct_ihc_row`. A cell of the correction that keeps an
+            input id is that input cell.
+        label_ids: The labels that get a proposal.
+
+    Returns:
+        For each label whose group the correction changes: rows (z, y, x, part, input). The part is the label of
+        the voxel after the correction: an input id, -k for the k-th new cell of the group, or 0 for the
+        background. The input is the label of the voxel at the detection; the controller drops a row once the voxel
+        changes.
+    """
+    foreground = (labels > 0) | (corrected > 0)
+    pairs, counts = np.unique(np.stack([labels[foreground], corrected[foreground]]), axis=1, return_counts=True)
+    inputs = np.bincount(labels[foreground].astype("int64"))
+    outputs = np.bincount(corrected[foreground].astype("int64"))
+    # An input and an output with a large shared part belong to one group (union-find over the pairs).
+    parent: Dict[Tuple[str, int], Tuple[str, int]] = {}
+
+    def root(node):
+        while parent.setdefault(node, node) != node:
+            node = parent[node]
+        return node
+
+    for a, b, n in zip(*pairs, counts):
+        if a > 0 and b > 0 and (n >= 0.1 * inputs[a] or n >= 0.1 * outputs[b]):
+            parent[root(("in", int(a)))] = root(("out", int(b)))
+
+    boxes = {"in": ndimage.find_objects(labels), "out": ndimage.find_objects(corrected)}
+    proposals = {}
+    for label_id in label_ids:
+        group = root(("in", int(label_id)))
+        members = [node for node in list(parent) if root(node) == group]
+        group_in = sorted(i for kind, i in members if kind == "in") or [int(label_id)]
+        group_out = sorted(i for kind, i in members if kind == "out")
+        member_boxes = [boxes[kind][i - 1] for kind, i in members if i <= len(boxes[kind])]
+        member_boxes = [box for box in member_boxes if box is not None]
+        if not member_boxes:
+            continue
+        box = tuple(slice(min(b[d].start for b in member_boxes), max(b[d].stop for b in member_boxes))
+                    for d in range(labels.ndim))
+        region, region_corrected = labels[box], corrected[box]
+        in_group = np.isin(region, group_in)
+        out_group = np.isin(region_corrected, group_out)
+        mask = (in_group & (out_group | (region_corrected == 0))) | (out_group & (region == 0))
+        voxels = np.argwhere(mask) + np.array([sl.start for sl in box])
+        before, after = region[mask].astype("int64"), region_corrected[mask].astype("int64")
+        if np.array_equal(before, after):
+            continue
+        new_cells = [i for i in group_out if i not in group_in]
+        parts = after.copy()
+        for k, new_id in enumerate(new_cells, start=1):
+            parts[after == new_id] = -k
+        proposals[int(label_id)] = np.column_stack([voxels, parts, before])
+    return proposals
+
+
 def ihc_findings(
     labels: np.ndarray,
     coords: Dict[int, np.ndarray],
@@ -311,16 +400,21 @@ def ihc_findings(
     species: str = "mouse",
     short_factor: float = 0.85,
     gap_factor: float = 1.6,
+    max_occupied: float = 0.5,
 ) -> Tuple[List[Finding], Optional[RowContext]]:
     """The IHC row findings of a crop: row classes, short cells and row gaps.
 
     - row_*: the report of `correct_ihc_row` on the annotation with its own row path. Rows with the class
-      'uncertain' or 'off_row', the flag 'review', or an action other than 'keep'.
+      'uncertain' or 'off_row', the flag 'review', or an action other than 'keep'. The labels that the correction
+      splits, merges, repartitions or removes get the corrected partition as the proposal (`row_proposals`). The
+      borders of the partition follow the shape of the merged labels (`borders.refine_partition`).
     - short: a complete row IHC whose length along the local axis is below the species 5th percentile, or
       below `short_factor` times the 75th percentile of the complete row IHCs of the crop. The second rule finds
       a row section of cut cells.
-    - gap: two neighbouring row IHCs are more than `gap_factor` times the median spacing apart. The missing
-      cells sit evenly in the gap, and the proposal is a typical IHC.
+    - gap: the free part of the gap between two neighbouring row IHCs is more than `gap_factor` times the median
+      spacing. A neighbour of the relative size n_rel fills max(1, round(n_rel)) positions, so a merged
+      neighbour does not make a gap. The missing cells sit evenly in the free part. A position whose typical IHC
+      outline is more than `max_occupied` labeled is no gap. The finding has no proposal.
 
     Returns:
         The findings and the row context, or no findings and None if the crop has fewer than 3 cells.
@@ -340,13 +434,18 @@ def ihc_findings(
     row = RowContext(points, axes, reference)
     findings = []
 
-    _, report, _ = correct_ihc_row(labels, path, reference, voxel_size)
+    corrected, report, _ = correct_ihc_row(labels, path, reference, voxel_size)
+    changed = report.loc[report["action"].isin(["split", "merge", "repartition", "remove"]), "label_id"]
+    changed = [int(i) for i in changed if int(i) in coords]
+    corrected = refine_partition(labels, corrected, changed, voxel_size)
+    proposals = row_proposals(labels, corrected, changed)
     for record in report.to_dict("records"):
         label_id = int(record["label_id"])
         flagged = record["class"] in ("uncertain", "off_row") or record["review"] or record["action"] != "keep"
         if flagged and label_id in coords:
             reason = f"row_{record['class']}_{record['action']}"
-            findings.append(Finding("cell", reason, inner_point(coords[label_id]), label_id))
+            proposal = proposals.get(label_id)
+            findings.append(Finding("cell", reason, inner_point(coords[label_id]), label_id, proposal, 0))
 
     complete = {i: f for i, f in features.items() if f["row"] and not f["border"] and f["n_pixels"] >= MIN_CELL_SIZE}
     lengths = {}
@@ -365,22 +464,30 @@ def ihc_findings(
     row_ids = sorted((f["index"], i) for i, f in features.items() if f["row"] and f["n_rel"] >= 0.4)
     if len(row_ids) >= 3:
         positions = np.array([index for index, _ in row_ids])
-        spacing = np.median(np.diff(positions))
+        gaps = np.diff(positions)
+        typical = np.array([features[a]["typical"] and features[b]["typical"]
+                            for (_, a), (_, b) in zip(row_ids[:-1], row_ids[1:])])
+        spacing = np.median(gaps[typical]) if typical.any() else np.median(gaps)
         row.spacing = float(spacing * voxel_size)
         offsets = {i: coords[i].mean(axis=0) - points[f["index"]] for i, f in features.items() if i in coords}
         for (start, id_a), (stop, id_b) in zip(row_ids[:-1], row_ids[1:]):
             gap = stop - start
-            if spacing <= 0 or gap <= gap_factor * spacing:
+            n_a, n_b = (max(1, int(round(features[i]["n_rel"]))) for i in (id_a, id_b))
+            # The gap without the extra positions of merged neighbours.
+            free = gap - (n_a + n_b - 2) / 2 * spacing
+            if spacing <= 0 or free <= gap_factor * spacing:
                 continue
-            n_missing = max(1, int(round(gap / spacing)) - 1)
+            n_missing = max(1, int(round(free / spacing)) - 1)
+            step = gap / ((n_a + n_b) / 2 + n_missing)
             offset = (offsets[id_a] + offsets[id_b]) / 2
             for k in range(1, n_missing + 1):
-                index = int(round(start + k * gap / (n_missing + 1)))
-                center = points[index] + offset
-                proposal = ihc_template(row, center, labels.shape, voxel_size)
-                proposal = proposal[labels[tuple(proposal.T)] == 0] if len(proposal) else proposal
+                index = int(round(start + (n_a / 2 + k - 0.5) * step))
+                center = points[min(index, len(points) - 1)] + offset
+                outline = ihc_template(row, center, labels.shape, voxel_size)
+                if len(outline) and np.mean(labels[tuple(outline.T)] > 0) > max_occupied:
+                    continue
                 anchor = tuple(int(c) for c in np.clip(np.round(center), 0, np.array(labels.shape) - 1))
-                findings.append(Finding("missing", "gap", anchor, 0, proposal, 1,
+                findings.append(Finding("missing", "gap", anchor, 0, None, 2,
                                         comment=f"gap of {gap * voxel_size:.0f} um between {id_a} and {id_b}"))
     return findings, row
 
@@ -471,9 +578,10 @@ def collect_items(
 ) -> List[Item]:
     """Group the findings into items, ordered along the IHC row or by position.
 
-    Findings of one cell form one item. A missing cell closer than `min_distance` pixels to an earlier one joins
-    its item, and the proposal with the lowest rank wins. Gap findings come first, so a table row between two
-    gap cells joins one of them.
+    Findings of one cell form one item. Its proposal is the row partition of the cell if it has one (the
+    partition decides the whole group), else the union of the voxel proposals. A missing cell closer than
+    `min_distance` pixels to an earlier one joins its item, and the proposal with the lowest rank wins. Gap
+    findings come first, so a table row between two gap cells joins one of them.
     """
     findings = sorted(findings, key=lambda f: f.kind == "missing" and not f.reason == "gap")
     groups: List[List[Finding]] = []
@@ -500,7 +608,11 @@ def collect_items(
         ranked = sorted((f for f in group if f.proposal is not None and len(f.proposal)), key=lambda f: f.proposal_rank)
         if first.kind == "cell":
             proposals = [f.proposal for f in group if f.proposal is not None and len(f.proposal)]
-            proposal = np.unique(np.concatenate(proposals), axis=0) if proposals else None
+            partitions = [p for p in proposals if p.shape[1] == 5]
+            if partitions:
+                proposal = partitions[0]
+            else:
+                proposal = np.unique(np.concatenate(proposals), axis=0) if proposals else None
         else:
             proposal = ranked[0].proposal if ranked else None
         if tree is not None:
@@ -562,8 +674,14 @@ def detect(
 
     for finding in findings:
         if finding.kind == "missing" and finding.proposal is None:
-            finding.proposal, finding.proposal_rank = missing_proposal(
-                finding.anchor, labels, coords, reference, row, voxel_size)
+            finding.proposal, finding.proposal_rank = missing_proposal(finding.anchor, labels, reference), 0
+    # A short cell without another reason is no item: 13 of 17 such items needed no change in the first round
+    # of the PELCOfHC crops.
+    cell_reasons = defaultdict(set)
+    for finding in findings:
+        if finding.kind == "cell":
+            cell_reasons[finding.label_id].add(finding.reason)
+    findings = [f for f in findings if not (f.kind == "cell" and cell_reasons[f.label_id] == {"short"})]
     if label_ids is not None:
         findings = [f for f in findings if f.kind == "cell" and f.label_id in set(label_ids)]
     # Missing cells closer than about half the cell spacing are one cell.
@@ -572,18 +690,11 @@ def detect(
 
 
 def missing_proposal(
-    anchor: Tuple[int, int, int], labels: np.ndarray, coords: Dict[int, np.ndarray],
-    reference: Optional[np.ndarray], row: Optional[RowContext], voxel_size: float,
-) -> Tuple[Optional[np.ndarray], int]:
-    """The proposal of a missing cell at a position: the S3 object there, a typical IHC, or a sphere."""
-    if reference is not None and reference[anchor] > 0:
-        voxels = np.argwhere(reference == reference[anchor])
-        return voxels[labels[tuple(voxels.T)] == 0], 0
-    center = np.asarray(anchor, dtype=float)
-    if row is not None:
-        voxels = ihc_template(row, center, labels.shape, voxel_size)
-    else:
-        sizes = [len(v) for v in coords.values() if len(v) >= MIN_CELL_SIZE] or [MIN_CELL_SIZE]
-        radius = (3 * np.median(sizes) / (4 * np.pi)) ** (1 / 3)
-        voxels = template_cell(labels.shape, center, np.eye(3), (radius,) * 3)
-    return (voxels[labels[tuple(voxels.T)] == 0] if len(voxels) else None), 1
+    anchor: Tuple[int, int, int], labels: np.ndarray, reference: Optional[np.ndarray],
+) -> Optional[np.ndarray]:
+    """The proposal of a missing cell at a position: the free voxels of the comparison object there, or None."""
+    if reference is None or reference[tuple(anchor)] == 0:
+        return None
+    voxels = np.argwhere(reference == reference[tuple(anchor)])
+    voxels = voxels[labels[tuple(voxels.T)] == 0]
+    return voxels if len(voxels) else None
