@@ -76,7 +76,7 @@ class TestPostprocessing(unittest.TestCase):
 
 class TestDownscaledCentroids(unittest.TestCase):
     def setUp(self):
-        from flamingo_tools.postprocessing.label_components import downscaled_centroids
+        from flamingo_tools.voxel_utils import downscaled_centroids
 
         self.fn = downscaled_centroids
         self.centroids = [(0.0, 0.0, 0.0), (10.0, 20.0, 30.0), (11.0, 21.0, 31.0)]
@@ -219,7 +219,7 @@ class TestVoxelSizeOrdering(unittest.TestCase):
     VOXEL_SIZE = (1.0, 2.0, 4.0)
 
     def setUp(self):
-        from flamingo_tools.measurements import _get_bounding_box_and_center
+        from flamingo_tools.postprocessing.measurements import _get_bounding_box_and_center
         from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
 
         self.compute_table = compute_table_on_the_fly

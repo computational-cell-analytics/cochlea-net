@@ -7,9 +7,12 @@ import qtpy.QtWidgets as QtWidgets
 
 from napari.utils.notifications import show_info
 from qtpy.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSpinBox, QComboBox, QCheckBox
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSpinBox, QComboBox, QCheckBox, QPushButton
 )
 from superqt import QCollapsible
+
+from .utils import _available_devices, _load_custom_model
+from ..model_utils import MODELS, get_device, get_default_tiling, get_model
 
 try:
     from napari_skimage_regionprops import add_table, get_table
@@ -27,11 +30,128 @@ class _SilencePrint:
         sys.stdout = self._original_stdout
 
 
+NO_MODEL = "- choose -"
+
+
 class BaseWidget(QWidget):
     def __init__(self):
         super().__init__()
         self.viewer = napari.current_viewer()
-        self.attribute_dict = {}
+
+    def _create_prediction_layout(self, task, model_names, intermediates_tooltip, min_size=None):
+        """Add the image and model selectors, the settings and the run button.
+
+        A subclass that calls this implements
+        `_run_prediction(image, model, model_type, settings_model, tiling, device)`.
+
+        Args:
+            task: The name of the task, "Segmentation" or "Detection".
+            model_names: The models in `model_utils.MODELS` that the widget offers.
+            intermediates_tooltip: The tooltip of the checkbox for the intermediate outputs.
+            min_size: The default of the min_size setting. None: the widget has no min_size setting.
+        """
+        self.task = task
+        self.model_names = [name for name in MODELS if name in model_names]
+        self.image_selector_name = "Image data"
+        image_selector_widget = self._create_layer_selector(self.image_selector_name, layer_type="Image")
+        model_selector_widget = self._create_model_selector(self.model_names)
+        settings = self._create_settings_widget(intermediates_tooltip, min_size=min_size)
+        self.predict_button = QPushButton(f"Run {task}")
+        self.predict_button.clicked.connect(self.on_predict)
+
+        layout = QVBoxLayout()
+        for widget in (image_selector_widget, model_selector_widget, settings, self.predict_button):
+            layout.addWidget(widget)
+        self.setLayout(layout)
+
+    def _create_model_selector(self, model_names):
+        model_widget = QWidget()
+        self.model_selector = QComboBox()
+        self.model_selector.addItems([NO_MODEL] + model_names)
+        layout = QVBoxLayout()
+        layout.addWidget(QLabel("Select Model:"))
+        layout.addWidget(self.model_selector)
+        model_widget.setLayout(layout)
+        return model_widget
+
+    def _create_settings_widget(self, intermediates_tooltip, min_size=None):
+        setting_values = QWidget()
+        setting_values.setLayout(QVBoxLayout())
+
+        if min_size is not None:
+            self.min_size = min_size
+            self.min_size_menu, layout = self._add_int_param("min_size", self.min_size, 0, 10000)
+            setting_values.layout().addLayout(layout)
+
+        self.device_dropdown, layout = self._add_choice_param("device", "auto", ["auto"] + _available_devices())
+        setting_values.layout().addLayout(layout)
+
+        # The tiling settings keep their spin boxes, which on_predict reads at each run.
+        default_tiling = get_default_tiling()
+        self.tiling_params = {}
+        for key, max_val, step in (("tile", 2048, 16), ("halo", 512, 1)):
+            *params, layout = self._add_shape_param(
+                tuple(f"{key}_{ax}" for ax in "xyz"), tuple(default_tiling[key][ax] for ax in "xyz"),
+                min_val=0, max_val=max_val, step=step,
+            )
+            self.tiling_params[key] = dict(zip("xyz", params))
+            setting_values.layout().addLayout(layout)
+
+        self.checkpoint_param, layout = self._add_string_param(
+            name="checkpoint", value="", title="Load Custom Model", placeholder="path/to/checkpoint.pt",
+        )
+        setting_values.layout().addLayout(layout)
+
+        self.return_intermediates = False
+        self.return_intermediates_checkbox = self._add_boolean_param(
+            "return_intermediates", self.return_intermediates, title="Show intermediate outputs",
+            tooltip=intermediates_tooltip,
+        )
+        setting_values.layout().addWidget(self.return_intermediates_checkbox)
+
+        return self._make_collapsible(widget=setting_values, title="Advanced Settings")
+
+    def _current_tiling(self):
+        return {
+            key: {ax: param.value() for ax, param in params.items()} for key, params in self.tiling_params.items()
+        }
+
+    def on_predict(self):
+        selected_model = self.model_selector.currentText()
+        custom_model_path = self.checkpoint_param.text()
+        if selected_model == NO_MODEL and not custom_model_path:
+            show_info("INFO: Please choose a model.")
+            return
+
+        # A custom model uses the post-processing settings of the selected model.
+        settings_model = selected_model
+        if selected_model == NO_MODEL:
+            if len(self.model_names) > 1:
+                show_info("INFO: Please choose the model whose settings apply to the custom model.")
+                return
+            settings_model = self.model_names[0]
+
+        image = self._get_layer_selector_data(self.image_selector_name)
+        if image is None:
+            show_info("INFO: Please choose an image.")
+            return
+
+        device = get_device(self.device_dropdown.currentText())
+        if custom_model_path:
+            model = _load_custom_model(custom_model_path, device)
+            if model is None:
+                show_info(f"ERROR: Failed to load custom model from path: {custom_model_path}")
+                return
+            show_info(f"INFO: Using custom model from path: {custom_model_path}")
+            model_type = "custom"
+        else:
+            model = get_model(selected_model, device)
+            model_type = selected_model
+
+        tiling = self._current_tiling()
+        show_info(f"Using tiling: {tiling}")
+        self._run_prediction(image, model, model_type, settings_model, tiling, device)
+        show_info(f"INFO: {self.task} of {model_type} added to layers.")
 
     def _create_layer_selector(self, selector_name, layer_type="Image"):
         """Create a layer selector for an image or labels and store it in a dictionary.

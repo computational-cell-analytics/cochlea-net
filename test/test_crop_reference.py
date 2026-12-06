@@ -35,6 +35,24 @@ class TestCropReference(unittest.TestCase):
         self.assertEqual(cell_type_of("PV"), "sgn")
         self.assertEqual(cell_type_of("Vglut3"), "ihc")
 
+    def test_table_without_standardized_name_is_skipped(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        import pandas as pd
+        from flamingo_tools.annotation import crop_reference
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            # A build record, which lists the crop but has no 'Standardized' column, comes first.
+            pd.DataFrame({"Original": ["crop_a"], "Name": ["record"]}).to_csv(
+                os.path.join(tmp_dir, "a_record.tsv"), sep="\t", index=False)
+            pd.DataFrame({"Original": ["crop_a"], "Standardized": ["M-LR-000226-L_crop_0001-0002-0003"]}).to_csv(
+                os.path.join(tmp_dir, "b_crops.tsv"), sep="\t", index=False)
+            with mock.patch.object(crop_reference, "TABLE_FOLDER", tmp_dir):
+                entry = crop_reference._table_entry("crop_a")
+        self.assertEqual(entry["Standardized"], "M-LR-000226-L_crop_0001-0002-0003")
+
     def test_positions(self):
         from flamingo_tools.annotation.crop_reference import position_hypotheses, read_padded, verify_position
 

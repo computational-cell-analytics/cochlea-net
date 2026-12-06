@@ -7,12 +7,12 @@ import numpy as np
 import pandas as pd
 import tifffile
 
-from flamingo_tools.export_data_utils import (
-    cochlea_table, export_bounding_box, export_name, export_output_path, normalize_scales, normalize_voxel_size,
-    write_volume,
+from flamingo_tools.export_data.utils import (
+    cochlea_table, export_bounding_box, export_name, export_output_path, normalize_scales, write_volume,
 )
 from flamingo_tools.file_utils import open_scale_level
 from flamingo_tools.s3_utils import MOBIE_FOLDER, default_image_path
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 
 def _write_colorbar(out_path, norm, cmap, name):

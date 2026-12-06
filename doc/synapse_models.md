@@ -85,8 +85,8 @@ The data folders are `$ROOT/training_data/synapses/v12_train_data` and `v12_test
 - The manual annotations stay as they are, after a visual check of the v11 false positives.
 - Every crop has a standard name, `<cochlea>_crop_<part>_CTBP2` (for the v11 crops the
   `Standardized` name of `doc/data/synapses_v5.tsv`). The images and labels are byte copies.
-  `doc/training_data_synapses_v12.tsv` maps each name to the original name. Each data folder has a
-  README, `crops.tsv` and `changes.tsv`.
+  `doc/data/records/training_data_synapses_v12.tsv` maps each name to the original name. Each
+  data folder has a README, `crops.tsv` and `changes.tsv`.
 - The consensus labels are those of v11 (1,149 points). An older copy with 1,133 points exists;
   the build script stops if the consensus point counts differ (val 416, test 733).
 
@@ -241,7 +241,7 @@ template of slurm-workflows passes the threshold 0.5 and keeps the default `min_
 also detects with `min_distance` 1 since 2026-10-28.
 
 **Apply v12-ens like any other model file.** `load_model_from_path` builds the `MeanEnsemble`, and
-`_get_model_out_channels` reads the output channels of its members. So `--checkpoint_path` of
+`model_utils.model_out_channels` reads the output channels of its members. So `--checkpoint_path` of
 `flamingo_tools.run_detection`, `--model_synapse` of `prediction.py` and the gridsearch take the
 file as it is. There are four differences to a single network:
 
@@ -381,7 +381,7 @@ F1 on the six consensus crops at (0.5, 2), from `reproducibility/model_accuracy/
    +0.013 on the val crops and +0.012 to +0.018 on the test crops. The low threshold adds false
    positives that the two val crops do not show (v11-1 on base2: 37 at (0.10, 1), 3 at (0.5, 2)).
 10. **Block shape and halo matter, the normalization does not.** Predict with
-    `_PREDICTION_BLOCK_SHAPE` and `_PREDICTION_HALO`.
+    `PREDICTION_BLOCK_SHAPE` and `PREDICTION_HALO`.
 
 ### v3 seed replicates (Figure 2c)
 
@@ -435,7 +435,7 @@ IHC=$ROOT/trained_models/IHC/v11_cochlea_distance_unet_IHC_supervised_2026-07-20
 # Train with the v11 recipe on the v11 data folder and its split.
 python scripts/synapse_marker_detection/train_synapse_detection.py -m <name> --random_state 42 -s <save_root>
 # Select the setting on the consensus val crops. --ihc_dir holds <crop>_ihc/segmentation.zarr.
-python -m flamingo_tools.synapse_detection.gridsearch -m <checkpoint>/latest.pt \
+python scripts/validation/synapses/gridsearch_detection_params.py -m <checkpoint>/latest.pt \
     --ihc_dir $ROOT/predictions/val_synapses/production_2026-09-25/v7
 # Score test v11 once, at the production setting. Use a new output root for every run.
 OUT=$ROOT/predictions/val_synapses/production_<date>/<name>

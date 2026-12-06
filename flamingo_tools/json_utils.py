@@ -81,7 +81,7 @@ COMMON_KEYS = frozenset({
 })
 
 # Keys that only one processing step consumes, per section of the file. The section names are the
-# names of the console scripts. test/test_json_util.py asserts that every key here is a parameter
+# names of the console scripts. test/test_json_utils.py asserts that every key here is a parameter
 # of the matching *_single function, so the table cannot drift away from the signatures.
 STEP_KEYS: Dict[str, frozenset] = {
     "label_components": frozenset({

@@ -129,7 +129,7 @@ flagged instances come first, and they do not overlap each other or the existing
 The ellipsoid table comes from the feature set 'ellipsoid' of the object measures (30-70 s per cochlea from S3):
 ```python
 import pandas as pd
-from flamingo_tools.measurements import compute_object_measures
+from flamingo_tools.postprocessing.measurements import compute_object_measures
 from flamingo_tools.postprocessing.ihc_quality import find_crop_centers_quality, ihc_row_quality
 from flamingo_tools.s3_utils import default_table_path, read_table
 
@@ -576,7 +576,7 @@ The docstring of `fig_06d` in `scripts/figures/plot_fig6.py` (at the tag `1.0.0`
 
 ## Synapse intensity
 
-`flamingo_tools.synapse_detection.spot_intensity` measures the stain intensity at each spot of a synapse table.
+`flamingo_tools.spot_intensity` measures the stain intensity at each spot of a synapse table.
 The table needs the positions `x`, `y`, `z` in micrometer.
 Give one or more image channels. Each channel adds the columns `<channel>_<measure>`.
 
@@ -620,21 +620,21 @@ Two synapses closer than the resolution give one spot with about twice the integ
 Measure the CtBP2 and the Homer1 spots of `M_AMD_000117_L` in both stains.
 `--s3_table` and `--s3_images` read the spot table and the images from the bucket:
 ```bash
-python -m flamingo_tools.synapse_detection.spot_intensity \
+flamingo_tools.spot_intensity \
     -t M_AMD_000117_L/tables/synapse_v11_ihc_v11b/default.tsv --s3_table \
     -i M_AMD_000117_L/images/ome-zarr/CTBP2.ome.zarr M_AMD_000117_L/images/ome-zarr/Homer1.ome.zarr --s3_images \
     -o CTBP2_spots.tsv
-python -m flamingo_tools.synapse_detection.spot_intensity \
+flamingo_tools.spot_intensity \
     -t M_AMD_000117_L/tables/Homer1_synapse_v11_ihc_v11b/default.tsv --s3_table \
     -i M_AMD_000117_L/images/ome-zarr/CTBP2.ome.zarr M_AMD_000117_L/images/ome-zarr/Homer1.ome.zarr --s3_images \
     -o Homer1_spots.tsv
 ```
 Each block of the image is read once, so a whole cochlea takes a few minutes.
 
-Then compare the stains with `flamingo_tools.synapse_detection.stain_comparison`.
+Then compare the stains with `flamingo_tools.stain_comparison`.
 The reference and the test stain have the same roles as in the synapse colocalization:
 ```bash
-python -m flamingo_tools.synapse_detection.stain_comparison \
+flamingo_tools.stain_comparison \
     -r CTBP2_spots.tsv -t Homer1_spots.tsv --reference_channel CTBP2 --test_channel Homer1 \
     --ihc_table M_AMD_000117_L/tables/IHC_v11b/default.tsv -c 1 --s3 -o <out-dir>
 ```
@@ -661,7 +661,7 @@ The underscores of the source name become hyphens, for example `CTBP2_synapse-v3
 `scripts/figures/data.py` (`get_synapse_table`) reads them.
 For example, measure the synapses of `M_AMD_000126_L`:
 ```bash
-python -m flamingo_tools.synapse_detection.spot_intensity \
+flamingo_tools.spot_intensity \
     -t M_AMD_000126_L/tables/synapse_v3_ihc_v11/default.tsv --s3_table \
     -i M_AMD_000126_L/images/ome-zarr/CTBP2.ome.zarr --s3_images --id_column spot_id \
     -o CTBP2_synapse-v3-ihc-v11_spot-intensity.tsv

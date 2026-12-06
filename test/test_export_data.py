@@ -601,7 +601,7 @@ class TestExportFrequency(unittest.TestCase):
 class TestExportName(unittest.TestCase):
 
     def test_extensions(self):
-        from flamingo_tools.export_data_utils import export_name
+        from flamingo_tools.export_data.utils import export_name
 
         self.assertEqual(export_name("M_LR_000227_R/images/ome-zarr/PV.ome.zarr"), "PV")
         self.assertEqual(export_name("/data/segmentation.zarr/"), "segmentation")

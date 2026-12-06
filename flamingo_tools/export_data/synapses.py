@@ -8,11 +8,12 @@ import pandas as pd
 from skimage.morphology import ball
 from tqdm import tqdm
 
-from flamingo_tools.export_data_utils import (
-    cochlea_table, crop_suffix, export_bounding_box, normalize_scales, normalize_voxel_size, write_volume,
+from flamingo_tools.export_data.utils import (
+    cochlea_table, crop_suffix, export_bounding_box, normalize_scales, write_volume,
 )
 from flamingo_tools.file_utils import open_scale_level
 from flamingo_tools.s3_utils import MOBIE_FOLDER, default_image_path
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 
 def export_synapses(

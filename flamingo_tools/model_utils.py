@@ -155,6 +155,19 @@ def load_model_from_path(
     return model if device is None else model.to(device)
 
 
+def model_out_channels(model_path: str) -> int:
+    """Return the number of output channels of a model file or trainer checkpoint."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        obj = torch.load(model_path, map_location="cpu", weights_only=False)
+    if isinstance(obj, dict) and "model_state" in obj:
+        model_kwargs = obj["init"]["model_kwargs"]
+        # A MeanEnsemble keeps the arguments of its members under 'model_kwargs'.
+        model_kwargs = model_kwargs.get("model_kwargs", model_kwargs)
+        return model_kwargs.get("out_channels", 1)
+    return obj.state_dict()["out_conv.bias"].shape[0]
+
+
 def export_model(model_path: str, output_path: str) -> None:
     """Export a model to a file with only its architecture and its weights.
 

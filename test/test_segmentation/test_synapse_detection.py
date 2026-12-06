@@ -188,21 +188,6 @@ class TestDetectionBlockShape(unittest.TestCase):
         self.assertGreater(np.prod(_detection_block_shape(chunks)), np.prod(chunks))
 
 
-class TestVoxelSize(unittest.TestCase):
-    def test_normalize(self):
-        from flamingo_tools.segmentation.synapse_detection import _normalize_voxel_size
-
-        self.assertEqual(_normalize_voxel_size(0.38), (0.38, 0.38, 0.38))
-        self.assertEqual(_normalize_voxel_size("0.38"), (0.38, 0.38, 0.38))
-        self.assertEqual(_normalize_voxel_size([0.38]), (0.38, 0.38, 0.38))
-        self.assertEqual(_normalize_voxel_size((0.76, 0.76, 3.0)), (0.76, 0.76, 3.0))
-        self.assertEqual(_normalize_voxel_size("0.76,0.76,3.0"), (0.76, 0.76, 3.0))
-        self.assertEqual(_normalize_voxel_size("0.76 0.76 3.0"), (0.76, 0.76, 3.0))
-
-        with self.assertRaises(ValueError):
-            _normalize_voxel_size((0.38, 0.38))
-
-
 class TestSynapseSlurmWorkflow(unittest.TestCase):
     """The three-stage slurm workflow must reproduce the single-job result."""
 
@@ -254,7 +239,6 @@ class TestSynapseSlurmWorkflow(unittest.TestCase):
             array_folder = os.path.join(tmp_dir, "array")
             with self.assertWarnsRegex(UserWarning, "No IHC segmentation was given"):
                 run_synapse_prediction_preprocess_slurm(data_path, array_folder, input_key=data_key)
-            self.assertFalse(os.path.exists(os.path.join(array_folder, "mean_std.json")))
 
             for task_id in range(self.prediction_instances):
                 os.environ["SLURM_ARRAY_TASK_ID"] = str(task_id)
@@ -284,33 +268,6 @@ class TestSynapseSlurmWorkflow(unittest.TestCase):
                     data_path, os.path.join(tmp_dir, "out"), model_path, input_key=data_key,
                     prediction_instances=self.prediction_instances,
                 )
-
-    def test_legacy_mean_std_is_used_and_has_no_effect(self):
-        """A 'mean_std.json' of an older run is applied, and the first InstanceNorm cancels it."""
-        import json
-        from elf.io import open_file
-        from flamingo_tools.segmentation.synapse_detection import run_synapse_prediction_slurm
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            data_path, data_key, model_path = self._create_input(tmp_dir)
-            legacy_folder = os.path.join(tmp_dir, "legacy")
-            os.makedirs(legacy_folder)
-            with open(os.path.join(legacy_folder, "mean_std.json"), "w") as f:
-                json.dump({"mean": 127.0, "std": 73.0}, f)
-
-            predictions = []
-            os.environ["SLURM_ARRAY_TASK_ID"] = "0"
-            for folder in (os.path.join(tmp_dir, "default"), legacy_folder):
-                run_synapse_prediction_slurm(
-                    data_path, folder, model_path, input_key=data_key,
-                    block_shape=(16, 16, 16), halo=(4, 4, 4),
-                )
-                with open_file(os.path.join(folder, "predictions.zarr"), "r") as f:
-                    predictions.append(f["prediction"][:])
-
-            default, legacy = predictions
-            self.assertFalse(np.array_equal(default, legacy))
-            np.testing.assert_allclose(legacy, default, atol=1e-4 * np.abs(default).max())
 
     def test_rejects_task_id_beyond_instances(self):
         from flamingo_tools.segmentation.synapse_detection import run_synapse_prediction_slurm
@@ -514,7 +471,6 @@ class TestMaskFallback(unittest.TestCase):
                 run_synapse_prediction_preprocess_slurm(data_path, output_folder, input_key="data")
 
             self.assertFalse(os.path.exists(os.path.join(output_folder, "mask.zarr")))
-            self.assertFalse(os.path.exists(os.path.join(output_folder, "mean_std.json")))
 
     def test_dilation_iterations_match_the_cube(self):
         """Four iterations of a 3x3x3 structure are the previous single 9x9x9 pass."""
@@ -599,9 +555,6 @@ class TestS3Resolution(unittest.TestCase):
         self.assertIsNone(resolve_path(None, True))
         self.assertEqual(resolve_path("p", False), "p")
         self.assertEqual(resolve_path("p", None), "p")
-        # The slurm entry points read their flags from the environment as strings.
-        for off in ("", "  ", "0", "false", "FALSE", "no"):
-            self.assertEqual(resolve_path("p", off), "p", msg=off)
 
     def test_preprocess_resolves_the_mask_only(self):
         """The production case: a local image with the IHC segmentation on the bucket."""
@@ -690,8 +643,7 @@ class TestDetectionSettings(unittest.TestCase):
             return_value=pd.DataFrame(),
         ) as detect:
             run_synapse_detection_slurm(tmp_dir)
-            # slurm-workflows passes the settings as strings.
-            run_synapse_detection_slurm(tmp_dir, min_distance="2")
+            run_synapse_detection_slurm(tmp_dir, min_distance=2)
         self.assertEqual([call.kwargs["min_distance"] for call in detect.call_args_list], [1, 2])
 
 

@@ -151,6 +151,18 @@ The script writes `crops.tsv` into each dataset folder and `overview.tsv` into t
 The columns `Dataset` and `Published_dataset` give the internal and the published version.
 It is for internal use and is not part of the published data.
 
+## Build records
+
+The folder `records` holds the name tables that the build scripts of the training data write.
+They map each crop of a build to its original name and list the changes to its annotation.
+They are not crop tables in the format above, so the scripts that read `doc/data/*.tsv` do not read them.
+
+| Table | Build script |
+|---|---|
+| `revised_training_data_IHC_v11.tsv` | `scripts/training/2026-11_finalize_ihc_training_data.py` |
+| `training_data_IHC_PELCOfHC.tsv` | `scripts/training/2026-12_ihc_training_data_pelcofhc.py` |
+| `training_data_synapses_v12.tsv` | `scripts/training/2026-12_build_synapse_training_data_v12.py` |
+
 ## IHC split for single sample
 
 The first trainings had little annotated data.

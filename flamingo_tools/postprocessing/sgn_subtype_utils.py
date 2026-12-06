@@ -1,7 +1,6 @@
-import os
 from typing import Tuple
 
-from flamingo_tools.s3_utils import MOBIE_FOLDER
+from flamingo_tools.s3_utils import MOBIE_FOLDER, default_table_path
 
 # dictionary containing cochlea datasets for SGN subtype analysis
 COCHLEAE = {
@@ -182,11 +181,7 @@ def subtype_measurement_table(
     else:
         raise ValueError(f"Choose either 'ratio' or 'absolute' as intensity mode, not '{intensity_mode}'.")
 
-    if s3:
-        table_path = f"{cochlea}/tables/{seg_name}/{table_name}"
-    else:
-        table_path = os.path.join(mobie_dir, cochlea, "tables", seg_name, table_name)
-    return table_path, column
+    return default_table_path(cochlea, seg_name, s3=s3, mobie_dir=mobie_dir, table_name=table_name), column
 
 
 def stain_to_type(stain):

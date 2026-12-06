@@ -21,9 +21,10 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy.spatial import cKDTree
 
+from ..voxel_utils import projected_extent
 from .cleanup import clean_labels
 from .crop_reference import model_rank
-from .issues import RowContext, annotation_row_path, cell_voxels, inner_point
+from .issues import Item, RowContext, annotation_row_path, cell_voxels, inner_point
 
 # The shape of a typical IHC relative to the typical IHC of the crop: size, length along the local axis and width
 # along the path (the limits of the class 'normal' of `correct_ihc_row`).
@@ -112,7 +113,7 @@ def source_group(name: str) -> str:
     return f"v{source_rank(name)[0]}"
 
 
-class _Frame:
+class RowFrame:
     """The row frame of the crop: path points, local axes and the typical IHC."""
 
     def __init__(self, row: RowContext, shape: Sequence[int], voxel_size: float):
@@ -128,26 +129,21 @@ class _Frame:
         return float(np.median(self.foot_index(voxels)))
 
     def candidate(self, source: str, voxels: np.ndarray, base_label: Optional[int] = None) -> Candidate:
+        from flamingo_tools.postprocessing.ihc_morphology import path_direction
+
         reference, points = self.row.reference, self.row.points
         position = self.position(voxels)
         index = int(round(position))
         axis = self.row.axes[index]
-        tangent = points[min(index + 1, len(points) - 1)] - points[max(index - 1, 0)]
-        tangent = tangent - (tangent @ axis) * axis
-        tangent /= max(np.linalg.norm(tangent), 1e-6)
+        tangent = path_direction(points[min(index + 1, len(points) - 1)] - points[max(index - 1, 0)], axis)
         distance = self.tree.query(voxels.mean(axis=0))[0] * self.voxel_size
         return Candidate(
             source, source_group(source), source_rank(source), voxels, position,
             n_rel=len(voxels) / reference["n_pixels"],
-            length_axis=_extent(voxels, axis) * self.voxel_size / reference["length_axis"],
-            length_path=_extent(voxels, tangent) * self.voxel_size / reference["length_path"],
+            length_axis=projected_extent(voxels, axis, self.voxel_size) / reference["length_axis"],
+            length_path=projected_extent(voxels, tangent, self.voxel_size) / reference["length_path"],
             distance=distance, base_label=base_label,
         )
-
-
-def _extent(voxels: np.ndarray, direction: np.ndarray) -> float:
-    projection = voxels @ direction
-    return float(np.percentile(projection, 98) - np.percentile(projection, 2))
 
 
 def _iou(a: np.ndarray, b: np.ndarray, shape: Sequence[int]) -> float:
@@ -177,7 +173,7 @@ def row_context(
     return path, RowContext(points, axes, reference)
 
 
-def _row_spacing(frame: _Frame, coords: Dict[int, np.ndarray], low: float, high: float) -> float:
+def row_spacing(frame: RowFrame, coords: Dict[int, np.ndarray], low: float, high: float) -> float:
     """The median distance between neighbouring typical cells outside the stretch, in path pixels."""
     positions = []
     for voxels in coords.values():
@@ -224,13 +220,13 @@ def propose_region(
     if rule not in RULES:
         raise ValueError(f"Invalid rule {rule}. Choose one of {RULES}.")
     path, row = path_row or row_context(id_labels, sources, voxel_size)
-    frame = _Frame(row, base.shape, voxel_size)
+    frame = RowFrame(row, base.shape, voxel_size)
     id_coords = cell_voxels(id_labels)
     for end in ends:
         if end not in id_coords:
             raise ValueError(f"The end cell {end} is not in the labels.")
     low, high = sorted(frame.position(id_coords[end]) for end in ends)
-    spacing = _row_spacing(frame, id_coords, low, high)
+    spacing = row_spacing(frame, id_coords, low, high)
     n_cells = int(round((high - low) / spacing)) - 1
     if n_cells < 1:
         raise ValueError(f"The cells {ends} are neighbours ({(high - low) * voxel_size:.1f} um apart, spacing "
@@ -307,7 +303,7 @@ def end_base_labels(base: np.ndarray, id_labels: np.ndarray, ends: Sequence[int]
     return labels
 
 
-def _stretch_box(frame: _Frame, low: float, high: float, spacing: float) -> Tuple[slice, ...]:
+def _stretch_box(frame: RowFrame, low: float, high: float, spacing: float) -> Tuple[slice, ...]:
     """The bounding box of the path points of the stretch, with a margin of the IHC length."""
     points = frame.row.points[int(np.floor(low)):int(np.ceil(high)) + 1]
     margin = frame.row.reference["length_axis"] / frame.voxel_size + spacing
@@ -325,7 +321,7 @@ def _coords_in(labels: np.ndarray, box: Tuple[slice, ...]) -> Dict[int, np.ndarr
     return coords
 
 
-def _add_unions(pool: List[Candidate], frame: _Frame, shape: Sequence[int]) -> None:
+def _add_unions(pool: List[Candidate], frame: RowFrame, shape: Sequence[int]) -> None:
     """Add the union of each overlapping pair of candidates of two models. Its agreement is their overlap."""
     singles = [c for c in pool if c.group not in (ANNOTATION, "union")]
     for i, a in enumerate(singles):
@@ -351,7 +347,7 @@ def _select(pool: List[Candidate], slot: float, interval: float, rule: str) -> O
     return min(fallback, key=lambda c: c.score(slot, interval)) if fallback else None
 
 
-def _end_offset(frame: _Frame, coords: Dict[int, np.ndarray], ends: Sequence[int]) -> np.ndarray:
+def _end_offset(frame: RowFrame, coords: Dict[int, np.ndarray], ends: Sequence[int]) -> np.ndarray:
     """The mean offset of the end cell centers from the path, for the position of a missing cell."""
     offsets = []
     for end in ends:
@@ -361,7 +357,7 @@ def _end_offset(frame: _Frame, coords: Dict[int, np.ndarray], ends: Sequence[int
 
 
 def _stretch_labels(
-    base: np.ndarray, frame: _Frame, low: float, high: float, box: Tuple[slice, ...], kept: set,
+    base: np.ndarray, frame: RowFrame, low: float, high: float, box: Tuple[slice, ...], kept: set,
 ) -> List[int]:
     """The row labels of the base between the end cells, without the kept labels."""
     removed = []
@@ -434,8 +430,6 @@ def region_items(
 
     A cell without voxels is a missing cell at its anchor.
     """
-    from .issues import Item
-
     items = []
     for label_id, cell in cells:
         if label_id == 0:

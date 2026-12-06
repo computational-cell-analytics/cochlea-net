@@ -9,21 +9,23 @@ import imageio.v3 as imageio
 import numpy as np
 import pandas as pd
 import zarr
+from scipy.spatial import ConvexHull
+from skimage.draw import polygon as sk_polygon
 from skimage.transform import rescale
 
+from flamingo_tools.export_data.utils import crop_suffix
 from flamingo_tools.file_utils import read_image_data
 from flamingo_tools.s3_utils import MOBIE_FOLDER, default_image_path, default_table_path, read_table
-from flamingo_tools.analysis.density_utils import hull_to_mask
+from flamingo_tools.voxel_utils import AXIS_PROJECTION, AXIS_ZYX_DIM, normalize_voxel_size, position_to_voxel
 
 
-def _crop_bounds(
+def crop_bounds(
     coords: List[float],
     roi_halo: List[int],
     voxel_size: Union[float, Tuple[float, float, float]],
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Get the unclipped ZYX begin and end voxels of the crop around a center in micrometer, (x, y, z)."""
-    voxel_size = np.broadcast_to(np.asarray(voxel_size, dtype="float64"), (3,))
-    center = np.round(np.asarray(coords, dtype="float64")[::-1] / voxel_size[::-1]).astype(int)
+    center = position_to_voxel(coords, voxel_size)
     halo = np.asarray(roi_halo, dtype=int)[::-1]
     return center - halo, center + halo
 
@@ -42,7 +44,7 @@ def _crop_roi(
         voxel_size: The voxel size in micrometer, scalar or (x, y, z).
         shape: The shape of the volume, ZYX.
     """
-    full_begin, full_end = _crop_bounds(coords, roi_halo, voxel_size)
+    full_begin, full_end = crop_bounds(coords, roi_halo, voxel_size)
     begin = np.maximum(full_begin, 0)
     end = np.minimum(full_end, np.asarray(shape))
     if np.any(begin >= end):
@@ -53,11 +55,11 @@ def _crop_roi(
     return tuple(slice(int(b), int(e)) for b, e in zip(begin, end))
 
 
-def _crop_file_name(coords: List[float], dataset_name: Optional[str], suffix: Optional[str], extension: str) -> str:
-    coord_string = "-".join([str(int(round(c))).zfill(4) for c in coords])
-    prefix = "" if dataset_name is None else f"{dataset_name.replace('_', '-')}_"
-    suffix = "" if suffix is None else f"_{suffix.replace('_', '-')}"
-    return f"{prefix}crop_{coord_string}{suffix}{extension}"
+def crop_file_name(coords: List[float], dataset_name: Optional[str], suffix: Optional[str], extension: str) -> str:
+    """Get the file name of a block: <dataset>_crop_<x>-<y>-<z>_<suffix><extension>, with '-' for '_' in the names."""
+    prefix = "" if dataset_name is None else dataset_name.replace("_", "-")
+    suffix = None if suffix is None else suffix.replace("_", "-")
+    return f"{prefix}{crop_suffix(coords, suffix=suffix)}{extension}".removeprefix("_")
 
 
 def extract_block_single(
@@ -102,7 +104,7 @@ def extract_block_single(
     """
     if os.path.isdir(output_path):
         extension = ".tif" if output_key is None else ".n5"
-        output_path = os.path.join(output_path, _crop_file_name(coords, dataset_name, channel_name, extension))
+        output_path = os.path.join(output_path, crop_file_name(coords, dataset_name, channel_name, extension))
 
     if os.path.exists(output_path) and not force_overwrite:
         print(f"Skipping block extraction because {output_path} already exists.")
@@ -214,6 +216,81 @@ def extract_density_crops(
             )
 
 
+def hull_to_mask(
+    hull_vertices: Union[List, np.ndarray],
+    bb_center: List[float],
+    roi_halo: List[int],
+    voxel_size: Tuple[float, float, float],
+    axis: str = "z",
+    mode: str = "2d",
+    **_,
+) -> np.ndarray:
+    """Convert convex hull vertices to a binary ZYX mask aligned with an extracted crop.
+
+    The returned mask has the same spatial extent as a crop produced by
+    `flamingo_tools.extract_blocks` with the given `bb_center` and `roi_halo`, so it can be
+    loaded directly as a napari Labels layer alongside the image crop.
+
+    Args:
+        hull_vertices: Convex hull vertex coordinates in µm. Shape (N, 2) for mode='2d'
+                       (columns ordered as the two projection axes of `AXIS_PROJECTION[axis]`,
+                       e.g. x/y for axis='z'). Shape (N, 3) for mode='3d' (x/y/z order).
+                       Typically the ``hull_vertices`` value from a `sgn_density_at_position`
+                       result dict.
+        bb_center: [x, y, z] physical centre of the crop in µm (``bb_center`` from the
+                   density result dict).
+        roi_halo: [halo_x, halo_y, halo_z] half-extents of the crop in pixels.
+        voxel_size: Voxel size in µm per axis (x, y, z order).
+        axis: Slice axis used for the density calculation ('x', 'y', or 'z'). Only
+              relevant in mode='2d' to determine the projection plane.
+        mode: '2d' rasterises the 2D polygon and extrudes it along the slice axis.
+              '3d' performs a half-space test for every voxel centre inside the crop.
+
+    Returns:
+        Boolean numpy array of shape (2*halo_z, 2*halo_y, 2*halo_x) — True inside the hull.
+    """
+    verts = np.asarray(hull_vertices, dtype=float)
+    phys_idx = {"x": 0, "y": 1, "z": 2}
+    mask_shape_zyx = (2 * roi_halo[2], 2 * roi_halo[1], 2 * roi_halo[0])
+    # extract_blocks centers the crop on the voxel of bb_center, so the mask uses the same center.
+    voxel_size = np.asarray(normalize_voxel_size(voxel_size))
+    bb_center = np.round(np.asarray(bb_center, dtype=float) / voxel_size) * voxel_size
+
+    if mode == "2d":
+        proj_ax0, proj_ax1 = AXIS_PROJECTION[axis]
+        i0, i1 = phys_idx[proj_ax0], phys_idx[proj_ax1]
+
+        origin0 = bb_center[i0] - roi_halo[i0] * voxel_size[i0]
+        origin1 = bb_center[i1] - roi_halo[i1] * voxel_size[i1]
+
+        vert_col = (verts[:, 0] - origin0) / voxel_size[i0]
+        vert_row = (verts[:, 1] - origin1) / voxel_size[i1]
+        n_rows = 2 * roi_halo[i1]
+        n_cols = 2 * roi_halo[i0]
+        plane_mask = np.zeros((n_rows, n_cols), dtype=bool)
+        rr, cc = sk_polygon(vert_row, vert_col, shape=(n_rows, n_cols))
+        plane_mask[rr, cc] = True
+
+        # Extrude along the slice axis by inserting a broadcast dimension there.
+        slice_dim = AXIS_ZYX_DIM[axis]
+        new_shape = list(plane_mask.shape)
+        new_shape.insert(slice_dim, 1)
+        return np.broadcast_to(plane_mask.reshape(new_shape), mask_shape_zyx).copy()
+
+    else:  # mode == "3d"
+        gx = (bb_center[0] - roi_halo[0] * voxel_size[0]) + np.arange(2 * roi_halo[0]) * voxel_size[0]
+        gy = (bb_center[1] - roi_halo[1] * voxel_size[1]) + np.arange(2 * roi_halo[1]) * voxel_size[1]
+        gz = (bb_center[2] - roi_halo[2] * voxel_size[2]) + np.arange(2 * roi_halo[2]) * voxel_size[2]
+
+        GZ, GY, GX = np.meshgrid(gz, gy, gx, indexing="ij")  # each (2hz, 2hy, 2hx)
+        pts = np.column_stack([GX.ravel(), GY.ravel(), GZ.ravel()])
+
+        hull = ConvexHull(verts)
+        # A point is inside the convex hull when all half-space constraints are satisfied.
+        inside = np.all(pts @ hull.equations[:, :3].T + hull.equations[:, 3] <= 0, axis=1)
+        return inside.reshape(mask_shape_zyx)
+
+
 def save_mask_from_hull_vertices(
     coords: List[int],
     hull_vertices: List[List[float]],
@@ -242,10 +319,10 @@ def save_mask_from_hull_vertices(
         voxel_size=voxel_size,
     )
     if shape is not None:
-        full_begin, _ = _crop_bounds(coords, roi_halo, voxel_size)
+        full_begin, _ = crop_bounds(coords, roi_halo, voxel_size)
         roi = _crop_roi(coords, roi_halo, voxel_size, shape)
         density_mask = density_mask[tuple(slice(r.start - b, r.stop - b) for r, b in zip(roi, full_begin))]
-    output_path = os.path.join(output_path, _crop_file_name(coords, dataset_name, "hull", ".tif"))
+    output_path = os.path.join(output_path, crop_file_name(coords, dataset_name, "hull", ".tif"))
     imageio.imwrite(output_path, density_mask, compression="zlib")
 
 
@@ -280,7 +357,7 @@ def extract_points_single(
     Returns:
         The path of the CSV file.
     """
-    output_file = os.path.join(output_path, _crop_file_name(coords, dataset_name, name, ".csv"))
+    output_file = os.path.join(output_path, crop_file_name(coords, dataset_name, name, ".csv"))
     if os.path.exists(output_file) and not force_overwrite:
         print(f"Skipping point extraction because {output_file} already exists.")
         return output_file
@@ -288,7 +365,7 @@ def extract_points_single(
     roi = _crop_roi(coords, roi_halo, voxel_size, shape)
     begin = np.array([r.start for r in roi])
     end = np.array([r.stop for r in roi])
-    voxel_size = np.broadcast_to(np.asarray(voxel_size, dtype="float64"), (3,))
+    voxel_size = np.asarray(normalize_voxel_size(voxel_size))
     positions = points[["z", "y", "x"]].to_numpy(dtype="float64") / voxel_size[::-1]
     voxels = np.round(positions)
     inside = np.all((voxels >= begin) & (voxels < end), axis=1)

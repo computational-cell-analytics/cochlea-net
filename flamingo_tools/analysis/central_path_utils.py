@@ -10,9 +10,9 @@ import tifffile
 from scipy.ndimage import gaussian_filter, grey_closing
 from skimage.draw import line_nd
 
-from flamingo_tools.postprocessing.cochlea_mapping import CENTRAL_PATH_METHODS, _centroids_per_component
-from flamingo_tools.postprocessing.label_components import downscaled_centroids
+from flamingo_tools.postprocessing.cochlea_mapping import CENTRAL_PATH_METHODS, centroids_per_component
 from flamingo_tools.s3_utils import read_table, split_table_path
+from flamingo_tools.voxel_utils import downscaled_centroids
 
 
 def insert_coordinate(
@@ -292,7 +292,7 @@ def export_central_paths(
         table_path, s3, bucket_name=s3_bucket_name,
         service_endpoint=s3_service_endpoint, credential_file=s3_credentials,
     )
-    centroids_components = _centroids_per_component(table, component_list)
+    centroids_components = centroids_per_component(table, component_list)
     paths = {name: CENTRAL_PATH_METHODS[method](centroids_components)
              for name, method in [("path-v1", "edt"), ("path-v2", "edt_refined")]}
 

@@ -13,24 +13,16 @@ from skimage.measure import regionprops
 
 from flamingo_tools.analysis.seg_table_utils import filter_table
 from flamingo_tools.file_utils import read_image_data
-from flamingo_tools.s3_utils import default_table_path, read_table
-from flamingo_tools.json_util import export_dictionary_as_json
+from flamingo_tools.s3_utils import default_image_path, default_table_path, read_table
+from flamingo_tools.json_utils import export_dictionary_as_json
+from flamingo_tools.postprocessing.extract_block_utils import extract_density_crops
+from flamingo_tools.voxel_utils import AXIS_PROJECTION, AXIS_ZYX_DIM, normalize_voxel_size
 
 REFERENCE_PRESETS = {
     "apex": 0.15,
     "mid": 0.5,
     "base": 0.85,
 }
-
-# Maps the slice axis to the two axes of the projection plane used for area computation.
-_AXIS_PROJECTION = {
-    "z": ("x", "y"),
-    "y": ("x", "z"),
-    "x": ("y", "z"),
-}
-
-# Maps the physical axis name to the corresponding dimension index in a (Z, Y, X) array.
-_AXIS_ZYX_DIM = {"z": 0, "y": 1, "x": 2}
 
 
 def sgn_density_at_position(
@@ -122,11 +114,11 @@ def sgn_density_at_position(
             hull_vertices        - list of anchor coordinates (µm) forming the convex hull
                                    boundary; shape (k, 2) for mode='2d' (projection axes),
                                    (k, 3) for mode='3d' (x/y/z). None when the hull could
-                                   not be computed. Pass to `hull_to_mask` to generate a
+                                   not be computed. Pass to `extract_block_utils.hull_to_mask` to get a
                                    binary napari-compatible mask for the density region.
     """
-    if axis not in _AXIS_PROJECTION:
-        raise ValueError(f"axis must be one of {list(_AXIS_PROJECTION)}, got '{axis}'")
+    if axis not in AXIS_PROJECTION:
+        raise ValueError(f"axis must be one of {list(AXIS_PROJECTION)}, got '{axis}'")
     if mode not in ("2d", "3d"):
         raise ValueError(f"mode must be '2d' or '3d', got '{mode}'")
 
@@ -196,7 +188,7 @@ def sgn_density_at_position(
 
     # Coordinates that define the cross-section: the projection plane in 2D, all axes in 3D.
     if mode == "2d":
-        coord_columns = [f"anchor_{a}" for a in _AXIS_PROJECTION[axis]]
+        coord_columns = [f"anchor_{a}" for a in AXIS_PROJECTION[axis]]
         extent_key = "area"
     else:
         coord_columns = ["anchor_x", "anchor_y", "anchor_z"]
@@ -634,7 +626,7 @@ def _filter_by_segmentation_overlap(
     """
     # Map physical axis (x/y/z) to its index in the (x,y,z) tuple and to zarr dim (Z,Y,X).
     phys_index = {"x": 0, "y": 1, "z": 2}[axis]
-    dim = _AXIS_ZYX_DIM[axis]
+    dim = AXIS_ZYX_DIM[axis]
     vs_a = voxel_size[phys_index]
 
     if min_overlap_fraction is not None and min_overlap_volume is not None:
@@ -870,83 +862,6 @@ def _build_block_extraction_dict(
     return result_list
 
 
-def hull_to_mask(
-    hull_vertices: Union[List, np.ndarray],
-    bb_center: List[float],
-    roi_halo: List[int],
-    voxel_size: Tuple[float, float, float],
-    axis: str = "z",
-    mode: str = "2d",
-    **_,
-) -> np.ndarray:
-    """Convert convex hull vertices to a binary ZYX mask aligned with an extracted crop.
-
-    The returned mask has the same spatial extent as a crop produced by
-    `flamingo_tools.extract_blocks` with the given `bb_center` and `roi_halo`, so it can be
-    loaded directly as a napari Labels layer alongside the image crop.
-
-    Args:
-        hull_vertices: Convex hull vertex coordinates in µm. Shape (N, 2) for mode='2d'
-                       (columns ordered as the two projection axes of `_AXIS_PROJECTION[axis]`,
-                       e.g. x/y for axis='z'). Shape (N, 3) for mode='3d' (x/y/z order).
-                       Typically the ``hull_vertices`` value from a `sgn_density_at_position`
-                       result dict.
-        bb_center: [x, y, z] physical centre of the crop in µm (``bb_center`` from the
-                   density result dict).
-        roi_halo: [halo_x, halo_y, halo_z] half-extents of the crop in pixels.
-        voxel_size: Voxel size in µm per axis (x, y, z order).
-        axis: Slice axis used for the density calculation ('x', 'y', or 'z'). Only
-              relevant in mode='2d' to determine the projection plane.
-        mode: '2d' rasterises the 2D polygon and extrudes it along the slice axis.
-              '3d' performs a half-space test for every voxel centre inside the crop.
-
-    Returns:
-        Boolean numpy array of shape (2*halo_z, 2*halo_y, 2*halo_x) — True inside the hull.
-    """
-    from skimage.draw import polygon as sk_polygon
-
-    verts = np.asarray(hull_vertices, dtype=float)
-    phys_idx = {"x": 0, "y": 1, "z": 2}
-    mask_shape_zyx = (2 * roi_halo[2], 2 * roi_halo[1], 2 * roi_halo[0])
-    # extract_blocks centers the crop on the voxel of bb_center, so the mask uses the same center.
-    voxel_size = np.broadcast_to(np.asarray(voxel_size, dtype=float), (3,))
-    bb_center = np.round(np.asarray(bb_center, dtype=float) / voxel_size) * voxel_size
-
-    if mode == "2d":
-        proj_ax0, proj_ax1 = _AXIS_PROJECTION[axis]
-        i0, i1 = phys_idx[proj_ax0], phys_idx[proj_ax1]
-
-        origin0 = bb_center[i0] - roi_halo[i0] * voxel_size[i0]
-        origin1 = bb_center[i1] - roi_halo[i1] * voxel_size[i1]
-
-        vert_col = (verts[:, 0] - origin0) / voxel_size[i0]
-        vert_row = (verts[:, 1] - origin1) / voxel_size[i1]
-        n_rows = 2 * roi_halo[i1]
-        n_cols = 2 * roi_halo[i0]
-        plane_mask = np.zeros((n_rows, n_cols), dtype=bool)
-        rr, cc = sk_polygon(vert_row, vert_col, shape=(n_rows, n_cols))
-        plane_mask[rr, cc] = True
-
-        # Extrude along the slice axis by inserting a broadcast dimension there.
-        slice_dim = _AXIS_ZYX_DIM[axis]
-        new_shape = list(plane_mask.shape)
-        new_shape.insert(slice_dim, 1)
-        return np.broadcast_to(plane_mask.reshape(new_shape), mask_shape_zyx).copy()
-
-    else:  # mode == "3d"
-        gx = (bb_center[0] - roi_halo[0] * voxel_size[0]) + np.arange(2 * roi_halo[0]) * voxel_size[0]
-        gy = (bb_center[1] - roi_halo[1] * voxel_size[1]) + np.arange(2 * roi_halo[1]) * voxel_size[1]
-        gz = (bb_center[2] - roi_halo[2] * voxel_size[2]) + np.arange(2 * roi_halo[2]) * voxel_size[2]
-
-        GZ, GY, GX = np.meshgrid(gz, gy, gx, indexing="ij")  # each (2hz, 2hy, 2hx)
-        pts = np.column_stack([GX.ravel(), GY.ravel(), GZ.ravel()])
-
-        hull = ConvexHull(verts)
-        # A point is inside the convex hull when all half-space constraints are satisfied.
-        inside = np.all(pts @ hull.equations[:, :3].T + hull.equations[:, 3] <= 0, axis=1)
-        return inside.reshape(mask_shape_zyx)
-
-
 def calc_sgn_density(
     output: str,
     seg_table_path: Optional[str] = None,
@@ -1080,23 +995,14 @@ def calc_sgn_density(
         service_endpoint=s3_service_endpoint, credential_file=s3_credentials,
     )
 
-    # Resolve voxel size.
-    if len(voxel_size) == 1:
-        voxel_size = voxel_size * 3
-    voxel_size = tuple(voxel_size)
+    voxel_size = normalize_voxel_size(voxel_size)
 
     # Resolve segmentation path if needed for overlap filtering or crop extraction.
     if min_overlap_fraction is not None or min_overlap_volume is not None or crop_output is not None:
         if seg_path is None and json_params is not None:
             dataset_name = json_params["dataset_name"]
             seg_channel = json_params.get("segmentation_channel", "SGN_v2")
-            if s3:
-                seg_path = f"{dataset_name}/images/ome-zarr/{seg_channel}.ome.zarr"
-            else:
-                seg_path = os.path.join(
-                    mobie_dir, dataset_name, "images", "ome-zarr",
-                    f"{seg_channel}.ome.zarr",
-                )
+            seg_path = default_image_path(dataset_name, seg_channel, s3=s3, mobie_dir=mobie_dir)
 
     # Load segmentation if overlap filtering is requested.
     segmentation = None
@@ -1142,8 +1048,6 @@ def calc_sgn_density(
             export_dictionary_as_json(block_list, json_output, force_overwrite=force_overwrite)
 
         if crop_output is not None:
-            from flamingo_tools.extract_block_util import extract_density_crops
-
             dataset_name = json_params.get("dataset_name") if json_params is not None else None
             extract_density_crops(
                 block_list,

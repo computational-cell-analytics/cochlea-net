@@ -56,7 +56,7 @@ SOURCE = os.path.join(ROOT, "ihc_annotations")
 REPLAYED = os.path.join(SOURCE, "replayed")
 TARGET = os.path.join(ROOT, "IHC_training_data_PELCOfHC")
 IHC_V11 = os.path.join(ROOT, "IHC_v11_training_data_finalized")
-CROP_TABLE = os.path.join(REPO, "doc", "training_data_IHC_PELCOfHC.tsv")
+CROP_TABLE = os.path.join(REPO, "doc", "data", "records", "training_data_IHC_PELCOfHC.tsv")
 COHORTS = os.path.join(REPO, "reproducibility", "cohorts.json")
 
 # Martin revisits this crop; its annotation is in progress (`_annotations_wip.tif`).

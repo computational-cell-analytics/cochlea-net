@@ -566,7 +566,8 @@ class TestClusterFilter(unittest.TestCase):
 class TestHullToMask(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.analysis.density_utils import sgn_density_at_position, hull_to_mask
+        from flamingo_tools.analysis.density_utils import sgn_density_at_position
+        from flamingo_tools.postprocessing.extract_block_utils import hull_to_mask
         self.density_fn = sgn_density_at_position
         self.mask_fn = hull_to_mask
         self.table = _make_table(n=20, z_center=50.0, frac_center=0.5, frac_spread=0.05)

@@ -10,7 +10,7 @@ WATERSHED_OPTIONS = ("center_distance_threshold", "boundary_distance_threshold",
 S3_OPTIONS = ("s3_credentials", "s3_bucket_name", "s3_service_endpoint")
 
 
-def _get_model_path(model_type, checkpoint_path=None):
+def _resolve_model_path(model_type, checkpoint_path=None):
     if checkpoint_path is None:
         model_path = get_model_path(model_type)
     else:
@@ -186,7 +186,7 @@ def run_segmentation():
     elif args.stage == "predict":
         unet_prediction.run_unet_prediction_slurm(
             input_path=args.input_path, input_key=args.input_key, output_folder=args.output_folder,
-            model_path=_get_model_path(args.model_type, args.checkpoint_path),
+            model_path=_resolve_model_path(args.model_type, args.checkpoint_path),
             prediction_instances=args.prediction_instances, seg_class=settings["seg_class"],
             s3=args.s3_input, **_s3_kwargs(args),
         )
@@ -201,7 +201,7 @@ def run_segmentation():
         )
         unet_prediction.run_unet_prediction(
             input_path=input_path, input_key=args.input_key,
-            output_folder=args.output_folder, model_path=_get_model_path(args.model_type, args.checkpoint_path),
+            output_folder=args.output_folder, model_path=_resolve_model_path(args.model_type, args.checkpoint_path),
             min_size=args.min_size, use_mask=not args.disable_masking, **mask_kwargs, **watershed_kwargs,
         )
 
@@ -330,7 +330,7 @@ def run_detection():
     elif args.stage == "predict":
         synapse_detection.run_synapse_prediction_slurm(
             input_path=args.input_path, input_key=args.input_key, output_folder=args.output_folder,
-            model_path=_get_model_path(args.model_type, args.checkpoint_path),
+            model_path=_resolve_model_path(args.model_type, args.checkpoint_path),
             prediction_instances=args.prediction_instances, s3_input=args.s3_input, **_s3_kwargs(args),
         )
     elif args.stage == "detect":
@@ -343,7 +343,7 @@ def run_detection():
     else:
         synapse_detection.marker_detection(
             input_path=args.input_path, input_key=args.input_key,
-            output_folder=args.output_folder, model_path=_get_model_path(args.model_type, args.checkpoint_path),
+            output_folder=args.output_folder, model_path=_resolve_model_path(args.model_type, args.checkpoint_path),
             mask_path=args.mask_path,
             mask_input_key=args.mask_input_key, mask_key=args.mask_key,
             dilation_iterations=args.dilation_iterations,

@@ -11,7 +11,7 @@ import imageio.v3 as imageio
 import napari
 import pandas as pd
 import zarr
-from flamingo_tools.test_data import _sample_registry
+from flamingo_tools.test_data import sample_registry
 
 view = True
 data_dict = {
@@ -29,7 +29,7 @@ def check_segmentation_model(model_name, checkpoint_path=None, input_path=None, 
     if input_path is None:
         input_path = os.path.join(output_folder, f"{model_name}.tif")
         if not os.path.exists(input_path):
-            data_path = _sample_registry().fetch(data_dict[model_name])
+            data_path = sample_registry().fetch(data_dict[model_name])
             copyfile(data_path, input_path)
 
     output_path = os.path.join(output_folder, "segmentation.zarr")
@@ -62,7 +62,7 @@ def check_detection_model():
     os.makedirs(output_folder, exist_ok=True)
     input_path = os.path.join(output_folder, f"{model_name}.tif")
     if not os.path.exists(input_path):
-        data_path = _sample_registry().fetch(data_dict[model_name])
+        data_path = sample_registry().fetch(data_dict[model_name])
         copyfile(data_path, input_path)
 
     output_path = os.path.join(output_folder, "synapse_detection.tsv")

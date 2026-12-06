@@ -11,6 +11,7 @@ from typing import Dict, List, Sequence, Tuple
 import numpy as np
 from scipy import ndimage
 
+from ..voxel_utils import box_at_border, padded_box, voxel_box
 from .cleanup import FACES_2D, _contact_label
 from .ids import compact
 
@@ -41,14 +42,6 @@ def remap_high_ids(labels: np.ndarray, limit: int = 65535) -> Tuple[np.ndarray, 
     return table.astype("uint32")[compact_labels], mapping
 
 
-def _padded_box(box: Tuple[slice, ...], shape: Sequence[int], pad: int = 1) -> Tuple[slice, ...]:
-    return tuple(slice(max(sl.start - pad, 0), min(sl.stop + pad, size)) for sl, size in zip(box, shape))
-
-
-def _at_border(box: Tuple[slice, ...], shape: Sequence[int]) -> bool:
-    return any(sl.start == 0 or sl.stop == size for sl, size in zip(box, shape))
-
-
 def _center(mask: np.ndarray, box: Tuple[slice, ...]) -> Tuple[int, ...]:
     """The rounded center of a mask in a box, in the coordinates of the full array."""
     return tuple(int(round(c)) + sl.start for c, sl in zip(ndimage.center_of_mass(mask), box))
@@ -56,7 +49,7 @@ def _center(mask: np.ndarray, box: Tuple[slice, ...]) -> Tuple[int, ...]:
 
 def _near_cell(labels: np.ndarray, box: Tuple[slice, ...], mask: np.ndarray, cells: set, distance: float) -> bool:
     """Whether a voxel of a cell lies within `distance` pixels of a mask. The mask is given in its box."""
-    padded = _padded_box(box, labels.shape, int(np.ceil(distance)))
+    padded = padded_box(box, labels.shape, int(np.ceil(distance)))
     region = labels[padded]
     local = np.zeros(region.shape, dtype=bool)
     local[tuple(slice(sl.start - p.start, sl.stop - p.start) for sl, p in zip(box, padded))] = mask
@@ -102,19 +95,19 @@ def remove_particles(
         region[piece] = target
 
     label_sizes = np.bincount(compact_labels.ravel())
-    at_border = np.array([False] + [_at_border(box, labels.shape) for box in ndimage.find_objects(compact_labels)])
+    at_border = np.array([False] + [box_at_border(box, labels.shape) for box in ndimage.find_objects(compact_labels)])
     is_particle = (label_sizes < min_border_size) | ((label_sizes < min_size) & ~at_border)
     is_particle[0] = False
     groups, _ = ndimage.label(is_particle[compact_labels], structure)
     for group_id, box in enumerate(ndimage.find_objects(groups), start=1):
-        padded = _padded_box(box, labels.shape)
+        padded = padded_box(box, labels.shape)
         reassign(padded, groups[padded] == group_id, "label", at_border)
 
     # The boxes again: a label can have grown by a particle.
     for label_id, box in enumerate(ndimage.find_objects(compact_labels), start=1):
         if box is None:
             continue
-        padded = _padded_box(box, labels.shape)
+        padded = padded_box(box, labels.shape)
         pieces, n_pieces = ndimage.label(compact_labels[padded] == label_id, structure)
         if n_pieces < 2:
             continue
@@ -126,7 +119,7 @@ def remove_particles(
                 piece = pieces == piece_id
                 local = ndimage.find_objects(piece.astype("uint8"))[0]
                 box = tuple(slice(p.start + sl.start, p.start + sl.stop) for p, sl in zip(padded, local))
-                reassign(padded, piece, "piece", {label_id: _at_border(box, labels.shape)})
+                reassign(padded, piece, "piece", {label_id: box_at_border(box, labels.shape)})
     return original.astype(labels.dtype)[compact_labels], records
 
 
@@ -155,7 +148,7 @@ def fill_enclosed_background(labels: np.ndarray, max_island: int = 100) -> Tuple
         if box is None:
             continue
         # An island does not touch the volume border, so the padded box holds all labels that enclose it.
-        padded = _padded_box(box, out.shape)
+        padded = padded_box(box, out.shape)
         region = out[padded]
         island = islands[padded] == island_id
         shell = ndimage.binary_dilation(island, structure) & ~island
@@ -233,14 +226,14 @@ def clean_changed_labels(
         size = int(mask.sum())
         if size >= min_size:
             continue
-        if _at_border(box, out.shape) and size >= min_border_size and _near_cell(out, box, mask, cells, distance):
+        if box_at_border(box, out.shape) and size >= min_border_size and _near_cell(out, box, mask, cells, distance):
             continue
         records.append({"kind": "label", "label_id": int(label_id), "target": 0, "n_voxels": size,
                         "center": _center(mask, box)})
         out[box][mask] = 0
 
     for label_id in listed:
-        box = _padded_box(boxes[label_id], out.shape)
+        box = padded_box(boxes[label_id], out.shape)
         region = out[box]
         pieces, n_pieces = ndimage.label(region == label_id, structure)
         if n_pieces < 2:
@@ -254,7 +247,7 @@ def clean_changed_labels(
             piece = pieces == piece_id
             local = ndimage.find_objects(piece.astype("uint8"))[0]
             piece_box = tuple(slice(p.start + sl.start, p.start + sl.stop) for p, sl in zip(box, local))
-            if _at_border(piece_box, out.shape) and sizes[piece_id] >= min_border_size and \
+            if box_at_border(piece_box, out.shape) and sizes[piece_id] >= min_border_size and \
                     _near_cell(out, piece_box, piece[local], cells, distance):
                 continue
             target = _contact_label(region, piece, set(np.unique(region).tolist()) - {int(label_id)}, structure)
@@ -277,7 +270,7 @@ def clean_changed_labels(
     for island_id, box in enumerate(ndimage.find_objects(islands), start=1):
         if box is None:
             continue
-        padded = _padded_box(box, out.shape)
+        padded = padded_box(box, out.shape)
         region = out[padded]
         island = islands[padded] == island_id
         shell = ndimage.binary_dilation(island, structure) & ~island
@@ -300,11 +293,7 @@ def clean_changed_labels(
 
 def _label_boxes(labels: np.ndarray, label_ids: Sequence[int]) -> Dict[int, Tuple[slice, ...]]:
     """The bounding boxes of a few labels, also for large label ids."""
-    boxes = {}
-    for label_id in label_ids:
-        voxels = np.argwhere(labels == label_id)
-        boxes[label_id] = tuple(slice(int(lo), int(hi) + 1) for lo, hi in zip(voxels.min(axis=0), voxels.max(axis=0)))
-    return boxes
+    return {label_id: voxel_box(np.argwhere(labels == label_id), labels.shape) for label_id in label_ids}
 
 
 def fill_plane_holes(labels: np.ndarray, max_area: int = 20) -> Tuple[np.ndarray, List[dict]]:
@@ -334,7 +323,7 @@ def fill_plane_holes(labels: np.ndarray, max_area: int = 20) -> Tuple[np.ndarray
                 continue
             pieces, _ = ndimage.label(holes, FACES_2D)
             for hole_id, box in enumerate(ndimage.find_objects(pieces), start=1):
-                padded = _padded_box(box, plane.shape)
+                padded = padded_box(box, plane.shape)
                 region = plane[padded]
                 hole = pieces[padded] == hole_id
                 enclosing = np.unique(region[ndimage.binary_dilation(hole, FACES_2D) & ~hole])

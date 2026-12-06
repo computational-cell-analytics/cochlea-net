@@ -33,7 +33,7 @@ from flamingo_tools.annotation.crop_reference import ihc_sources, locate_crop, r
 from flamingo_tools.annotation.ids import compact
 from flamingo_tools.annotation.issues import cell_voxels
 from flamingo_tools.annotation.region import (
-    ANNOTATION, CORRECTED, _Frame, propose_region, row_context, source_variants,
+    ANNOTATION, CORRECTED, RowFrame, propose_region, row_context, source_variants,
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -105,7 +105,7 @@ def run_crop(crop):
     sources = {source: compact(read_reference(info, source, CACHE))[0] for source in names}
     path, row = row_context(gt, sources, VOXEL_SIZE)
     rows = []
-    for inner, ends in stretches(gt, _Frame(row, gt.shape, VOXEL_SIZE)):
+    for inner, ends in stretches(gt, RowFrame(row, gt.shape, VOXEL_SIZE)):
         labels = np.where(np.isin(gt, inner), 0, gt).astype("uint32")
         path, row = row_context(labels, sources, VOXEL_SIZE)
         variants = source_variants(sources, path, row.reference, VOXEL_SIZE)

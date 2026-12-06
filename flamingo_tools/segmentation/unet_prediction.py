@@ -7,7 +7,7 @@ import json
 import os
 from concurrent import futures
 from functools import partial
-from typing import Dict, Optional, Tuple, Union
+from typing import Dict, Optional, Tuple
 
 import elf.parallel as parallel
 import numpy as np
@@ -124,8 +124,6 @@ def prediction_impl(
     apply_postprocessing=True,
     prediction_instances=1,
     slurm_task_id=0,
-    mean=None,
-    std=None,
     mask=None,
     batch_size=1,
     num_prefetch_workers=None,
@@ -171,22 +169,9 @@ def prediction_impl(
         image_mask = ResizedVolume(image_mask, new_shape, order=0)
 
     # The first layer of the U-Nets is an InstanceNorm3d, which standardizes every block by its
-    # own statistics. A global mean and std cancel out, so the default passes the raw values.
-    # A given mean and std are a legacy option, to reproduce older predictions bit for bit.
-    if mean is None or std is None:
-        def preprocess(raw):
-            return raw.astype("float32")
-    else:
-        # Coerce to Python floats: a numpy scalar would make the normalization below run in
-        # float64 and round differently than the values read back from 'mean_std.json'.
-        mean, std = float(mean), float(std)
-        print(f"Normalize with the mean {mean} and the standard deviation {std}.")
-
-        def preprocess(raw):
-            raw = raw.astype("float32")
-            raw -= mean
-            raw /= std
-            return raw
+    # own statistics. A global normalization cancels out, so the prediction passes the raw values.
+    def preprocess(raw):
+        return raw.astype("float32")
 
     if apply_postprocessing:
         # Smooth the distance prediction channel.
@@ -283,6 +268,8 @@ MASK_RULES = {
 # keeps the full noise of the input, about 4x the pooled standard deviation in the S3 data.
 _POOLING_MEAN_TOLERANCE = 0.05
 _POOLING_STD_FACTOR = 2.0
+# The legacy rule: the fraction of the global signal level that a block must exceed.
+LEGACY_RELATIVE_THRESHOLD = 0.7
 
 
 def _read_pyramid_level(input_path, input_key, shape):
@@ -536,7 +523,7 @@ def find_mask(
     input_key: Optional[str],
     output_folder: Optional[str],
     seg_class: Optional[str] = "sgn",
-    relative_threshold: float = 0.7,
+    relative_threshold: float = LEGACY_RELATIVE_THRESHOLD,
     absolute_threshold: Optional[float] = None,
     legacy_mask: bool = False,
     background_factor: Optional[float] = None,
@@ -765,21 +752,6 @@ def distance_watershed_implementation(
         return None
 
 
-def _load_mean_std(output_folder: str) -> Tuple[Optional[float], Optional[float]]:
-    """Read the legacy normalization values from 'mean_std.json' in the output folder.
-
-    Older predictions wrote the global mean and standard deviation of the volume to this file.
-    The prediction no longer needs them, because the U-Nets standardize every block in their first layer.
-    An existing file reproduces an older prediction bit for bit. Without the file, the prediction uses the raw values.
-    """
-    mean_std_file = os.path.join(output_folder, "mean_std.json")
-    if not os.path.isfile(mean_std_file):
-        return None, None
-    with open(mean_std_file) as f:
-        values = json.load(f)
-    return float(values["mean"]), float(values["std"])
-
-
 def run_unet_prediction(
     input_path: str,
     input_key: Optional[str],
@@ -795,7 +767,7 @@ def run_unet_prediction(
     fg_threshold: float = 0.5,
     distance_smoothing: float = 0.0,
     seg_class: Optional[str] = None,
-    relative_threshold: float = 0.6,
+    relative_threshold: float = LEGACY_RELATIVE_THRESHOLD,
     batch_size: int = 1,
     num_prefetch_workers: Optional[int] = None,
     legacy_mask: bool = False,
@@ -875,14 +847,14 @@ def run_unet_prediction_preprocess_slurm(
     input_path: str,
     output_folder: str,
     input_key: Optional[str] = None,
-    s3: Optional[str] = None,
+    s3: bool = False,
     s3_bucket_name: Optional[str] = None,
     s3_service_endpoint: Optional[str] = None,
     s3_credentials: Optional[str] = None,
     seg_class: Optional[str] = None,
     absolute_threshold: Optional[float] = None,
-    legacy_mask: Union[bool, str] = False,
-    background_factor: Optional[Union[float, str]] = None,
+    legacy_mask: bool = False,
+    background_factor: Optional[float] = None,
 ) -> None:
     """Pre-processing for the parallel prediction with U-Net models.
     Masks are stored in mask.zarr in the output folder.
@@ -897,8 +869,7 @@ def run_unet_prediction_preprocess_slurm(
         s3_credentials: File path to credentials for S3 bucket.
         seg_class: The segmentation class of the mask, see `find_mask`.
         absolute_threshold: The threshold of the legacy mask rule. 'None' derives it from the data.
-        legacy_mask: Use the legacy mask rule. The slurm templates pass strings, so the strings
-            "", "0", "false" and "no" are off.
+        legacy_mask: Use the legacy mask rule.
         background_factor: The threshold of the default mask rule as a multiple of the background
             level. 'None' uses the class default.
     """
@@ -906,17 +877,6 @@ def run_unet_prediction_preprocess_slurm(
         input_path, s3, bucket_name=s3_bucket_name,
         service_endpoint=s3_service_endpoint, credential_file=s3_credentials,
     )
-
-    if isinstance(absolute_threshold, str):
-        try:
-            absolute_threshold = float(absolute_threshold)
-        except ValueError:
-            absolute_threshold = None
-        print(f"Using absolute threshold {absolute_threshold}")
-    if isinstance(legacy_mask, str):
-        legacy_mask = legacy_mask.strip().lower() not in ("", "0", "false", "no")
-    if isinstance(background_factor, str):
-        background_factor = None if background_factor.strip() in ("", "None") else float(background_factor)
 
     if not os.path.isdir(os.path.join(output_folder, "mask.zarr")):
         find_mask(
@@ -933,8 +893,8 @@ def run_unet_prediction_slurm(
     scale: Optional[float] = None,
     block_shape: Optional[Tuple[int, int, int]] = None,
     halo: Optional[Tuple[int, int, int]] = None,
-    prediction_instances: Optional[int] = 1,
-    s3: Optional[str] = None,
+    prediction_instances: int = 1,
+    s3: bool = False,
     s3_bucket_name: Optional[str] = None,
     s3_service_endpoint: Optional[str] = None,
     s3_credentials: Optional[str] = None,
@@ -965,9 +925,6 @@ def run_unet_prediction_slurm(
             See `find_mask`.
     """
     os.makedirs(output_folder, exist_ok=True)
-    prediction_instances = int(prediction_instances)
-    if isinstance(scale, str):
-        scale = float(scale)
     slurm_task_id = os.environ.get("SLURM_ARRAY_TASK_ID")
 
     input_path = s3_utils.resolve_path(
@@ -983,12 +940,9 @@ def run_unet_prediction_slurm(
     if not os.path.isdir(os.path.join(output_folder, "mask.zarr")):
         find_mask(input_path, input_key, output_folder, seg_class=seg_class)
 
-    mean, std = _load_mean_std(output_folder)
-
     prediction_impl(
         input_path, input_key, output_folder, model_path, scale, block_shape, halo,
         prediction_instances=prediction_instances, slurm_task_id=slurm_task_id,
-        mean=mean, std=std,
         batch_size=batch_size, num_prefetch_workers=num_prefetch_workers,
     )
 
@@ -1002,7 +956,6 @@ def run_unet_segmentation_slurm(
     fg_threshold: float = 0.5,
     distance_smoothing: float = 0.0,
     original_shape: Optional[Tuple[int, int, int]] = None,
-    watershed_params: Optional[str] = None,
 ) -> None:
     """Create segmentation from prediction.
 
@@ -1017,18 +970,6 @@ def run_unet_segmentation_slurm(
             This may help to reduce border artifacts. If set to 0 (the default) smoothing is not applied.
         original_shape: The original shape of the output, in case the prediction was resized.
     """
-    if watershed_params is not None and os.path.exists(watershed_params):
-        with open(watershed_params) as fh:
-            data = json.load(fh)
-        print(f"Loaded cached best params from {watershed_params}")
-        center_distance_threshold = data["params"]["center_distance_threshold"]
-        boundary_distance_threshold = data["params"]["boundary_distance_threshold"]
-        distance_smoothing = data["params"]["distance_smoothing"]
-
-    min_size = int(min_size)
-    center_distance_threshold = None if center_distance_threshold is None else float(center_distance_threshold)
-    boundary_distance_threshold = None if boundary_distance_threshold is None else float(boundary_distance_threshold)
-    distance_smoothing = float(distance_smoothing)
     pmap_out = os.path.join(output_folder, "predictions.zarr")
     distance_watershed_implementation(pmap_out, output_folder, center_distance_threshold=center_distance_threshold,
                                       boundary_distance_threshold=boundary_distance_threshold,

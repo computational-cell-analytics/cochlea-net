@@ -15,7 +15,7 @@ The name: the 'Standardized' name of doc/data/synapses_v5.tsv. An MWfLS crop get
 
 Outputs: ROOT/v12_train_data (train and val crops, train_val_split.json) and ROOT/v12_test_data (test crops), each with
 images, labels, crops.tsv and changes.tsv. The crops table of both folders also goes to
-doc/training_data_synapses_v12.tsv. The README.md of each folder is written by hand and stays.
+doc/data/records/training_data_synapses_v12.tsv. The README.md of each folder is written by hand and stays.
 
 Usage: python 2026-12_build_synapse_training_data_v12.py -r <synapse_training_data folder> [-f]
 """
@@ -36,7 +36,7 @@ from flamingo_tools.synapse_detection.detection_dataset import read_csv_points
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 NAME_TABLE = os.path.join(REPO, "doc", "data", "synapses_v5.tsv")
-CROP_TABLE = os.path.join(REPO, "doc", "training_data_synapses_v12.tsv")
+CROP_TABLE = os.path.join(REPO, "doc", "data", "records", "training_data_synapses_v12.tsv")
 
 V11, CONSENSUS, MWFLS = "v11_train", "consensus_2026-04", "mwfls_2026-11-30"
 SOURCES = {

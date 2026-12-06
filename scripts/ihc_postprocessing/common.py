@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 from skimage.measure import label as label_pieces
 from skimage.segmentation import relabel_sequential
 
-from flamingo_tools.export_data_utils import parse_crop_file
+from flamingo_tools.export_data.utils import parse_crop_file
 from flamingo_tools.postprocessing.ihc_morphology import correct_ihc_row, ihc_row_reference
 from flamingo_tools.postprocessing.label_components import linked_row_path, refine_ihc_row
 from flamingo_tools.s3_utils import get_s3_path

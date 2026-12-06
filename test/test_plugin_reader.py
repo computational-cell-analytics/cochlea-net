@@ -10,7 +10,7 @@ import pandas as pd
 @unittest.skipIf(importlib.util.find_spec("napari_builtins") is None, "the napari reader needs napari")
 class TestPluginReader(unittest.TestCase):
     def test_points_csv(self):
-        from flamingo_tools.extract_block_util import extract_points_single
+        from flamingo_tools.postprocessing.extract_block_utils import extract_points_single
         from flamingo_tools.plugin.reader import POINT_SIZE, get_csv_reader
 
         points = pd.DataFrame({

@@ -26,14 +26,13 @@ from typing import Tuple
 import pandas as pd
 
 from elf.io import open_file
-from flamingo_tools.model_utils import get_default_detection_settings
+from flamingo_tools.model_utils import get_default_detection_settings, model_out_channels
 from flamingo_tools.segmentation.unet_prediction import prediction_impl, run_unet_prediction
 from flamingo_tools.segmentation.synapse_detection import (
     synapse_detection_from_prediction,
-    _get_model_out_channels,
     pad_to_block_shape,
-    _PREDICTION_BLOCK_SHAPE,
-    _PREDICTION_HALO,
+    PREDICTION_BLOCK_SHAPE,
+    PREDICTION_HALO,
 )
 
 COCHLEA_DIR = "/mnt/vast-nhr/projects/nim00007/data/moser/cochlea-lightsheet"
@@ -49,7 +48,7 @@ VOXEL_SIZE = (0.38, 0.38, 0.38)  # µm per voxel in x, y, z order.
 
 # Production values, kept in one place so a pipeline change is easy to mirror. The detect_synapses
 # template of slurm-workflows passes the same threshold. Every synapses.json entry written before
-# 2026-10-28 used min_distance 2. Select new values with flamingo_tools/synapse_detection/gridsearch.py
+# 2026-10-28 used min_distance 2. Select new values with gridsearch_detection_params.py
 # on the validation crops, not on these.
 PRODUCTION_THRESHOLD = get_default_detection_settings("Synapses")["threshold"]
 PRODUCTION_MIN_DISTANCE = get_default_detection_settings("Synapses")["min_distance"]
@@ -146,10 +145,10 @@ def pred_synapse_impl(
     prediction_impl(
         input_path=prediction_path, input_key=input_key, output_folder=output_folder,
         model_path=model_path,
-        scale=None, block_shape=_PREDICTION_BLOCK_SHAPE, halo=_PREDICTION_HALO,
+        scale=None, block_shape=PREDICTION_BLOCK_SHAPE, halo=PREDICTION_HALO,
         apply_postprocessing=False,
         # A flow model has five output channels; assuming one silently discards the flow.
-        output_channels=_get_model_out_channels(model_path),
+        output_channels=model_out_channels(model_path),
     )
 
     output_path = os.path.join(output_folder, "predictions.zarr")

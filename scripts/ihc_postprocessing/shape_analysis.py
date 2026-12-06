@@ -37,7 +37,7 @@ from scipy.stats import spearmanr
 from elf.evaluation import matching
 
 from flamingo_tools.annotation.issues import annotation_row_path, cell_voxels
-from flamingo_tools.measurements import compute_object_measures_impl
+from flamingo_tools.postprocessing.measurements import compute_object_measures_impl
 from flamingo_tools.postprocessing.cochlea_mapping import tonotopic_mapping
 from flamingo_tools.postprocessing.ihc_morphology import (
     TIP_DISTANCE, correct_ihc_row, find_ihc_tips_height, find_ihc_tips_path, foot_points, ihc_row_reference,

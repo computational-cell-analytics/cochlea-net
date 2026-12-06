@@ -20,12 +20,13 @@ from skimage.transform import downscale_local_mean
 from scipy.ndimage import binary_dilation
 from tqdm import tqdm
 
-from .cpu_utils import available_cpus
-from .file_utils import read_image_data
-from .postprocessing.label_components import compute_table_on_the_fly
+from flamingo_tools.cpu_utils import available_cpus
+from flamingo_tools.file_utils import read_image_data
+from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
 import flamingo_tools.s3_utils as s3_utils
-from flamingo_tools.json_util import load_processing_params
-from flamingo_tools.s3_utils import default_table_path, MOBIE_FOLDER
+from flamingo_tools.json_utils import load_processing_params
+from flamingo_tools.s3_utils import default_image_path, default_table_path, MOBIE_FOLDER
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 
 def _measure_volume_and_surface(
@@ -610,12 +611,7 @@ def object_measures_single(
             f"for {len(image_paths)} image path(s)."
         )
 
-    if not isinstance(voxel_size, float):
-        if len(voxel_size) == 1:
-            voxel_size = voxel_size * 3
-        assert len(voxel_size) == 3
-    else:
-        voxel_size = (voxel_size,) * 3
+    voxel_size = normalize_voxel_size(voxel_size)
 
     if bg_cache_paths is None:
         bg_cache_paths = [None for _ in range(len(image_paths))]
@@ -758,7 +754,9 @@ def _object_measures_from_params(
         for img_channel in image_channels:
             i_str = img_channel.replace('_', '-')
             meas_table_name = f"{i_str}_{s_str}_object-measures{suffix}.tsv"
-            out_paths_tmp.append(os.path.join(mobie_dir, cochlea, "tables", seg_channel, meas_table_name))
+            out_paths_tmp.append(
+                default_table_path(cochlea, seg_channel, mobie_dir=mobie_dir, table_name=meas_table_name)
+            )
 
     # create distinct output names in output folder
     elif len(out_paths) == 1 and ".tsv" not in out_paths[0]:
@@ -813,19 +811,10 @@ def _object_measures_from_params(
     # create paths based on JSON parameters
     if table_path is None:
         table_path = default_table_path(cochlea, seg_channel, s3=s3, mobie_dir=mobie_dir)
-    if s3:
-        if image_paths is None:
-            image_paths = [f"{cochlea}/images/ome-zarr/{ch}.ome.zarr"
-                           for ch in image_channels]
-        if seg_path is None:
-            seg_path = f"{cochlea}/images/ome-zarr/{seg_channel}.ome.zarr"
-    else:
-        if image_paths is None:
-            image_paths = [os.path.join(mobie_dir, cochlea, "images", "ome-zarr", f"{ch}.ome.zarr")
-                           for ch in image_channels]
-        if seg_path is None:
-            seg_path = os.path.join(mobie_dir, cochlea, "images", "ome-zarr",
-                                    f"{seg_channel}.ome.zarr")
+    if image_paths is None:
+        image_paths = [default_image_path(cochlea, ch, s3=s3, mobie_dir=mobie_dir) for ch in image_channels]
+    if seg_path is None:
+        seg_path = default_image_path(cochlea, seg_channel, s3=s3, mobie_dir=mobie_dir)
 
     # use_bg_mask is passed explicitly, so it must not also arrive through the entry.
     kwargs = {**kwargs, **{k: v for k, v in params.items() if k != "use_bg_mask"}}

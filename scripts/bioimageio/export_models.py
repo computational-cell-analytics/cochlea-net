@@ -25,7 +25,7 @@ import torch_em.model.unet
 from bioimageio.spec import save_bioimageio_package_as_folder
 
 from flamingo_tools.model_utils import load_model_from_path
-from flamingo_tools.test_data import _sample_registry
+from flamingo_tools.test_data import sample_registry
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 OUTPUT_ROOT = os.path.join(ROOT, "models", "bioimageio")
@@ -257,7 +257,7 @@ def export_model(key, cfg, tmp):
     torch.save(model.state_dict(), weights_path)
     shutil.copyfile(torch_em.model.unet.__file__, arch_path)
 
-    raw = imageio.imread(_sample_registry().fetch(cfg["sample"]), extension=".tif").astype("float32")
+    raw = imageio.imread(sample_registry().fetch(cfg["sample"]), extension=".tif").astype("float32")
     test_input = raw[None, None]
     # Same as the declared preprocessing: zero_mean_unit_variance over z, y, x with eps=1e-6.
     normalized = (test_input - test_input.mean()) / (test_input.std() + 1e-6)

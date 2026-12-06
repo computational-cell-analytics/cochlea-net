@@ -31,7 +31,7 @@ from skimage.segmentation import relabel_sequential
 from flamingo_tools.postprocessing.label_components import label_components_ihc
 from flamingo_tools.s3_utils import default_table_path, read_table
 from flamingo_tools.validation import (
-    _parse_annotation_path, compute_matches_for_annotated_slice, compute_scores_from_counts,
+    parse_annotation_path, compute_matches_for_annotated_slice, compute_scores_from_counts,
 )
 
 from common import REPOSITORY, correct_region, read_volume, row_variants, volume_shape
@@ -61,7 +61,7 @@ def evaluation_planes(folder):
         stem = os.path.splitext(os.path.basename(path))[0]
         alias, rest = stem[:5], stem[6:]
         name = f"{original[alias]}_{rest}"
-        cochlea, z = _parse_annotation_path(f"{name}.csv")
+        cochlea, z = parse_annotation_path(f"{name}.csv")
         planes.append({"name": name, "path": path, "cochlea": cochlea, "z": z})
     return planes
 

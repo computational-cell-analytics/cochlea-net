@@ -23,8 +23,9 @@ from elf.parallel.local_maxima import find_local_maxima
 from elf.parallel.distance_transform import map_points_to_objects
 from flamingo_tools.cpu_utils import available_cpus
 from flamingo_tools.file_utils import read_image_data
-from flamingo_tools.model_utils import get_default_detection_settings
-from flamingo_tools.segmentation.unet_prediction import _load_mean_std, prediction_impl, SelectChannel
+from flamingo_tools.model_utils import get_default_detection_settings, model_out_channels
+from flamingo_tools.segmentation.unet_prediction import prediction_impl, SelectChannel
+from flamingo_tools.voxel_utils import normalize_voxel_size
 import flamingo_tools.s3_utils as s3_utils
 
 # Must match the sigma used in CsvHeatmapFlowTransform during training.
@@ -40,41 +41,8 @@ _DETECTION_BLOCK_VOXELS = 32_000_000
 # Both the single-job and the parallel entry point must use the same values. The block is
 # tuned for the A100 and needs ~19 GB, so it applies to GPU runs only. The prediction array
 # always runs on a GPU, so its tasks agree on the grid.
-_PREDICTION_BLOCK_SHAPE = (64, 256, 256)
-_PREDICTION_HALO = (16, 64, 64)
-
-
-def _normalize_voxel_size(voxel_size):
-    """Return the voxel size as an (x, y, z) tuple of floats.
-
-    Accepts a scalar, a sequence of one or three values, or a string, so that the slurm
-    entry points can take their arguments straight from the environment.
-    """
-    if isinstance(voxel_size, str):
-        voxel_size = [float(v) for v in voxel_size.replace(",", " ").split()]
-    elif isinstance(voxel_size, (int, float)):
-        voxel_size = [float(voxel_size)]
-    else:
-        voxel_size = [float(v) for v in voxel_size]
-
-    if len(voxel_size) == 1:
-        voxel_size = voxel_size * 3
-    if len(voxel_size) != 3:
-        raise ValueError(f"Expect a voxel size with one or three values, got {voxel_size}.")
-    return tuple(voxel_size)
-
-
-def _get_model_out_channels(model_path):
-    """Return the number of output channels of a model file or trainer checkpoint."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        obj = torch.load(model_path, map_location="cpu", weights_only=False)
-    if isinstance(obj, dict) and "model_state" in obj:
-        model_kwargs = obj["init"]["model_kwargs"]
-        # A MeanEnsemble keeps the arguments of its members under 'model_kwargs'.
-        model_kwargs = model_kwargs.get("model_kwargs", model_kwargs)
-        return model_kwargs.get("out_channels", 1)
-    return obj.state_dict()["out_conv.bias"].shape[0]
+PREDICTION_BLOCK_SHAPE = (64, 256, 256)
+PREDICTION_HALO = (16, 64, 64)
 
 
 def pad_to_block_shape(input_path: str, input_key: str, output_folder: str) -> Tuple[str, Tuple[int, ...]]:
@@ -96,7 +64,7 @@ def pad_to_block_shape(input_path: str, input_key: str, output_folder: str) -> T
     """
     raw = np.asarray(zarr.open(store=input_path, mode="r")[input_key][:])
     shape = raw.shape
-    target = tuple(int(np.ceil(s / b) * b) for s, b in zip(shape, _PREDICTION_BLOCK_SHAPE))
+    target = tuple(int(np.ceil(s / b) * b) for s, b in zip(shape, PREDICTION_BLOCK_SHAPE))
     if target == shape:
         return input_path, shape
 
@@ -248,7 +216,7 @@ def map_and_filter_detections(
     return detections
 
 
-def _to_mobie_format(coords: np.ndarray, voxel_size: Tuple[float, float, float]) -> pd.DataFrame:
+def to_mobie_spot_table(coords: np.ndarray, voxel_size: Tuple[float, float, float]) -> pd.DataFrame:
     """Convert (N, 3) [z, y, x] pixel coordinates to a MoBIE-compatible spot table."""
     coords = np.concatenate(
         [np.arange(1, len(coords) + 1)[:, None], coords[:, ::-1]], axis=1
@@ -305,13 +273,13 @@ def synapse_detection_from_prediction(
             pred, min_distance=min_distance, threshold_abs=threshold,
             block_shape=det_block_shape, n_threads=n_threads,
         )
-        detections = _to_mobie_format(coords, voxel_size)
+        detections = to_mobie_spot_table(coords, voxel_size)
         detections.to_csv(detection_path, index=False, sep="\t")
 
         if save_no_flow:
             base, ext = os.path.splitext(detection_path)
             no_flow_path = f"{base}_no-flow{ext}"
-            _to_mobie_format(no_flow_coords, voxel_size).to_csv(no_flow_path, index=False, sep="\t")
+            to_mobie_spot_table(no_flow_coords, voxel_size).to_csv(no_flow_path, index=False, sep="\t")
     else:
         print(f"Skipping peak detection. {detection_path} already exists.")
         detections = pd.read_csv(detection_path, sep="\t")
@@ -400,26 +368,24 @@ def _check_mask_dilation(image_shape, mask_shape, dilation_iterations, voxel_siz
 
 
 def _predict_synapses(
-    input_path, input_key, output_folder, model_path, block_shape, halo,
-    prediction_instances=1, slurm_task_id=0, mean=None, std=None,
+    input_path, input_key, output_folder, model_path, block_shape, halo, prediction_instances=1, slurm_task_id=0,
 ):
     """Run the U-Net inference stage of synapse detection."""
     # Without a GPU, leave the tiling to '_get_device_and_tiling', which derives it from the
     # chunks of the input. The production block would need ~19 GB of host memory per block.
     have_cuda = torch.cuda.is_available()
     if block_shape is None and have_cuda:
-        block_shape = _PREDICTION_BLOCK_SHAPE
+        block_shape = PREDICTION_BLOCK_SHAPE
     if halo is None and have_cuda:
-        halo = _PREDICTION_HALO
+        halo = PREDICTION_HALO
     prediction_impl(
         input_path, input_key, output_folder, model_path,
         scale=None,
         block_shape=block_shape,
         halo=halo,
         apply_postprocessing=False,
-        output_channels=_get_model_out_channels(model_path),
+        output_channels=model_out_channels(model_path),
         prediction_instances=prediction_instances, slurm_task_id=slurm_task_id,
-        mean=mean, std=std,
     )
 
 
@@ -441,8 +407,8 @@ def run_synapse_prediction_preprocess_slurm(
     dilation_iterations: int = 4,
     voxel_size: Union[float, Tuple[float, float, float]] = (0.38, 0.38, 0.38),
     max_distance: float = 3.0,
-    s3_input: Optional[str] = None,
-    s3_mask: Optional[str] = None,
+    s3_input: bool = False,
+    s3_mask: bool = False,
     s3_bucket_name: Optional[str] = None,
     s3_service_endpoint: Optional[str] = None,
     s3_credentials: Optional[str] = None,
@@ -495,12 +461,11 @@ def run_synapse_prediction_preprocess_slurm(
         )
     else:
         mask_shape = build_ihc_mask(
-            mask_path, output_folder, mask_input_key=mask_input_key,
-            dilation_iterations=int(dilation_iterations),
+            mask_path, output_folder, mask_input_key=mask_input_key, dilation_iterations=dilation_iterations,
         )
         _check_mask_dilation(
-            read_image_data(input_path, input_key).shape, mask_shape, int(dilation_iterations),
-            _normalize_voxel_size(voxel_size), float(max_distance),
+            read_image_data(input_path, input_key).shape, mask_shape, dilation_iterations,
+            normalize_voxel_size(voxel_size), max_distance,
         )
 
 
@@ -512,7 +477,7 @@ def run_synapse_prediction_slurm(
     block_shape: Optional[Tuple[int, int, int]] = None,
     halo: Optional[Tuple[int, int, int]] = None,
     prediction_instances: int = 1,
-    s3_input: Optional[str] = None,
+    s3_input: bool = False,
     s3_bucket_name: Optional[str] = None,
     s3_service_endpoint: Optional[str] = None,
     s3_credentials: Optional[str] = None,
@@ -540,7 +505,6 @@ def run_synapse_prediction_slurm(
         s3_credentials: File path to credentials for S3 bucket.
     """
     os.makedirs(output_folder, exist_ok=True)
-    prediction_instances = int(prediction_instances)
 
     slurm_task_id = os.environ.get("SLURM_ARRAY_TASK_ID")
     if slurm_task_id is None:
@@ -557,14 +521,11 @@ def run_synapse_prediction_slurm(
         service_endpoint=s3_service_endpoint, credential_file=s3_credentials,
     )
 
-    mean, std = _load_mean_std(output_folder)
-
     # No skip check on the existing prediction here: the dataset is created by whichever task
     # starts first, so skipping on its existence would leave the other tasks' blocks empty.
     _predict_synapses(
         input_path, input_key, output_folder, model_path, block_shape, halo,
         prediction_instances=prediction_instances, slurm_task_id=slurm_task_id,
-        mean=mean, std=std,
     )
 
 
@@ -578,7 +539,7 @@ def run_synapse_detection_slurm(
     mask_key: str = "s0",
     max_distance: float = 3.0,
     force_overwrite: bool = False,
-    s3_mask: Optional[str] = None,
+    s3_mask: bool = False,
     s3_bucket_name: Optional[str] = None,
     s3_service_endpoint: Optional[str] = None,
     s3_credentials: Optional[str] = None,
@@ -608,10 +569,7 @@ def run_synapse_detection_slurm(
         s3_service_endpoint: S3 service endpoint.
         s3_credentials: File path to credentials for S3 bucket.
     """
-    voxel_size = _normalize_voxel_size(voxel_size)
-    threshold = float(threshold)
-    min_distance = int(min_distance)
-    n_threads = None if n_threads is None else int(n_threads)
+    voxel_size = normalize_voxel_size(voxel_size)
     mask_path = s3_utils.resolve_path(
         mask_path, s3_mask, bucket_name=s3_bucket_name,
         service_endpoint=s3_service_endpoint, credential_file=s3_credentials,
@@ -629,7 +587,7 @@ def run_synapse_detection_slurm(
         segmentation = read_image_data(mask_path, mask_key)
         detections_filtered = map_and_filter_detections(
             segmentation=segmentation, detections=detections,
-            max_distance=float(max_distance), voxel_size=voxel_size, n_threads=n_threads,
+            max_distance=max_distance, voxel_size=voxel_size, n_threads=n_threads,
         )
         detections_filtered.to_csv(
             os.path.join(output_folder, "synapse_detection_filtered.tsv"), index=False, sep="\t"
@@ -652,8 +610,8 @@ def marker_detection(
     block_shape: Optional[Tuple[int, int, int]] = None,
     halo: Optional[Tuple[int, int, int]] = None,
     n_threads: Optional[int] = None,
-    s3_input: Optional[str] = None,
-    s3_mask: Optional[str] = None,
+    s3_input: bool = False,
+    s3_mask: bool = False,
     s3_bucket_name: Optional[str] = None,
     s3_service_endpoint: Optional[str] = None,
     s3_credentials: Optional[str] = None,
@@ -690,7 +648,7 @@ def marker_detection(
         s3_service_endpoint: S3 service endpoint.
         s3_credentials: File path to credentials for S3 bucket.
     """
-    voxel_size = _normalize_voxel_size(voxel_size)
+    voxel_size = normalize_voxel_size(voxel_size)
 
     # Resolve both paths here, once. The stages below are then given the stores directly, so
     # that none of them looks up an already resolved path a second time.
@@ -719,11 +677,7 @@ def marker_detection(
         )
 
         # 2.) Run the inference.
-        mean, std = _load_mean_std(output_folder)
-        _predict_synapses(
-            input_path, input_key, output_folder, model_path, block_shape, halo,
-            mean=mean, std=std,
-        )
+        _predict_synapses(input_path, input_key, output_folder, model_path, block_shape, halo)
     else:
         print(f"Skipping prediction. {output_path} already exists.")
 

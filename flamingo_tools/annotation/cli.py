@@ -50,7 +50,7 @@ def load_region_sources(
     info: Optional[CropInfo], names: Union[str, Sequence[str]], cache_dir: str,
 ) -> Dict[str, np.ndarray]:
     """The S3 IHC model segmentations of a crop for the region proposal: 'all', or the listed sources."""
-    from flamingo_tools.export_data_utils import source_types
+    from flamingo_tools.export_data.utils import source_types
 
     if info is None:
         print("The crop has no S3 position, so the region proposal uses the annotation only.")
@@ -65,7 +65,7 @@ def load_region_sources(
     return {name: read_reference(info, name, cache_dir) for name in available}
 
 
-def _region_items(
+def _propose_region_items(
     labels: np.ndarray,
     session: Session,
     regions: Sequence[Tuple[int, int]],
@@ -211,8 +211,8 @@ def prepare_correction(
         else:
             sources = {name: compact(source)[0] for name, source in sources.items()}
         base_source = "annotation" if edit_annotation else s3_name
-        items, row = _region_items(labels, session, regions, id_labels, id_original, sources, base_source,
-                                   settings.voxel_size)
+        items, row = _propose_region_items(labels, session, regions, id_labels, id_original, sources, base_source,
+                                           settings.voxel_size)
         if issue_rows is not None and len(issue_rows):
             findings = table_findings(issue_rows, labels, cell_voxels(labels), table_ids.get("original"),
                                       table_ids.get("source_labels"))

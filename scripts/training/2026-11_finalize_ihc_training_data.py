@@ -16,8 +16,8 @@ Steps for each crop of the refined folder:
 5. The checks.
 
 Outputs in TARGET: the folders train and val, changes.tsv (each change from the original to the final
-annotation), id_map.tsv and crops.tsv. crops.tsv also goes to doc/revised_training_data_IHC_v11.tsv. The README.md
-of TARGET is written by hand and stays.
+annotation), id_map.tsv and crops.tsv. crops.tsv also goes to doc/data/records/revised_training_data_IHC_v11.tsv.
+The README.md of TARGET is written by hand and stays.
 
 Usage: python 2026-11_finalize_ihc_training_data.py [-f]
 """
@@ -46,7 +46,7 @@ CORRECTED = os.path.join(ROOT, "IHC_v11_training_data_corrected")
 TARGET = os.path.join(ROOT, "IHC_v11_training_data_finalized")
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 NAME_TABLE = os.path.join(REPO, "doc", "data", "IHC_v11.tsv")
-CROP_TABLE = os.path.join(REPO, "doc", "revised_training_data_IHC_v11.tsv")
+CROP_TABLE = os.path.join(REPO, "doc", "data", "records", "revised_training_data_IHC_v11.tsv")
 TRAINING_SCRIPT = os.path.join(REPO, "scripts", "training", "train_distance_unet.py")
 SPLITS = {"train": 75, "val": 14}
 

@@ -9,7 +9,7 @@ import tifffile
 from tqdm import tqdm
 
 from ..cpu_utils import available_cpus
-from ..export_data_utils import normalize_voxel_size
+from ..voxel_utils import normalize_voxel_size
 
 # Label values used by the napari annotation layer, see `annotation_utils.annotation_napari`.
 NEGATIVE_LABEL = 1
@@ -118,7 +118,7 @@ def get_roi(
 ) -> Tuple[slice, ...]:
     """Get the region of interest that an exported crop was taken from.
 
-    The crop was written by `export_data_utils.compute_crop_bb`, which clamps the bounding box to
+    The crop was written by `export_data.utils.compute_crop_bb`, which clamps the bounding box to
     the volume with `start = max(0, center - halo)` and `stop = min(shape, center + halo)`. A crop
     at a volume border is therefore smaller than 2 * halo and not centered on `coord`, so its halo
     cannot be recovered as `shape // 2`. Clamping the start into `[0, data_shape - crop_shape]`
@@ -196,7 +196,7 @@ def find_inbetween_ids(
     arr_negexc: np.typing.ArrayLike,
     arr_allweak: np.typing.ArrayLike,
     roi_seg: np.typing.ArrayLike,
-) -> List[int]:
+) -> Tuple[List[int], List[int], List[int], List[int], List[int]]:
     """Identify list of segmentation IDs inbetween thresholds.
 
     Args:
@@ -205,7 +205,8 @@ def find_inbetween_ids(
         roi_seg: Region of interest of segmentation.
 
     Returns:
-        A list of the ids that are in between the respective thresholds.
+        The ids that are in between the respective thresholds, and the ids that overlap with the positive or
+        negative labels of each array: allweak_pos, negexc_neg, allweak_neg, negexc_pos.
     """
     negexc_neg = find_overlapping_masks(arr_negexc, roi_seg, label_id_base=NEGATIVE_LABEL)
     allweak_pos = find_overlapping_masks(arr_allweak, roi_seg, label_id_base=POSITIVE_LABEL)

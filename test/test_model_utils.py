@@ -13,9 +13,8 @@ from torch_em.model.unet import AnisotropicUNet
 
 from flamingo_tools.model_utils import (
     MODELS, MeanEnsemble, _create_model, export_ensemble, export_model, get_default_segmentation_settings, get_model,
-    get_model_path, get_model_url, load_model_from_path
+    get_model_path, get_model_url, load_model_from_path, model_out_channels,
 )
-from flamingo_tools.segmentation.synapse_detection import _get_model_out_channels
 
 
 class TestSegmentationDefaults(unittest.TestCase):
@@ -116,7 +115,7 @@ class TestGetModelPath(unittest.TestCase):
         model = load_model_from_path(model_path)
         self.assertEqual(type(model).__name__, "AnisotropicUNet")
         self._check_state(model)
-        self.assertEqual(_get_model_out_channels(model_path), 1)
+        self.assertEqual(model_out_channels(model_path), 1)
 
         model = get_model(self.model_type, device="cpu")
         self.assertEqual(type(model).__name__, "AnisotropicUNet")
@@ -189,7 +188,7 @@ class TestExportModel(unittest.TestCase):
         self.assertFalse(model.decoder.return_outputs)
         with torch.no_grad():
             self.assertEqual(model(torch.zeros(1, 1, 8, 32, 32)).shape, (1, 2, 8, 32, 32))
-        self.assertEqual(_get_model_out_channels(self.output_path), 2)
+        self.assertEqual(model_out_channels(self.output_path), 2)
 
     def test_trainer_checkpoint(self):
         model_path = os.path.join(self.tmp_dir.name, "latest.pt")
@@ -247,7 +246,7 @@ class TestExportEnsemble(unittest.TestCase):
         with torch.no_grad():
             expected = torch.stack([member(x) for member in self.members]).mean(dim=0)
             self.assertTrue(torch.allclose(ensemble(x), expected, atol=1e-6))
-        self.assertEqual(_get_model_out_channels(self.output_path), 2)
+        self.assertEqual(model_out_channels(self.output_path), 2)
 
     def test_export_model_of_ensemble(self):
         """export_model accepts an ensemble file, because a MeanEnsemble has init_kwargs."""

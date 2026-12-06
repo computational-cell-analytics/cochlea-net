@@ -45,7 +45,7 @@ class TestStageArguments(unittest.TestCase):
         from flamingo_tools.segmentation import cli
 
         with mock.patch.object(sys, "argv", [command] + argv), \
-                mock.patch.object(cli, "_get_model_path", side_effect=lambda model_type, path: path or "default"):
+                mock.patch.object(cli, "_resolve_model_path", side_effect=lambda model_type, path: path or "default"):
             getattr(cli, command)()
 
     def check(self, module, function, command, argv, expected):
@@ -151,7 +151,8 @@ class TestSegmentationArguments(unittest.TestCase):
         from flamingo_tools.segmentation import cli, unet_prediction
 
         argv = ["run_segmentation", "-i", "in.n5", "-k", "s0", "-o", "out", "-m", model_type] + argv
-        with mock.patch.object(sys, "argv", argv), mock.patch.object(cli, "_get_model_path", return_value="model"), \
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(cli, "_resolve_model_path", return_value="model"), \
                 mock.patch.object(unet_prediction, "run_unet_prediction") as function:
             cli.run_segmentation()
         defaults = {"legacy_mask": False, "absolute_threshold": None, "background_factor": None}
@@ -357,7 +358,7 @@ class TestExtractBlocksEndToEnd(unittest.TestCase):
         from io import StringIO
 
         import imageio.v3 as imageio
-        from flamingo_tools.extract_block_util import _crop_file_name
+        from flamingo_tools.postprocessing.extract_block_utils import crop_file_name
         from flamingo_tools.postprocessing import cli
 
         output_dir = os.path.join(self.folder, "crops")
@@ -371,7 +372,7 @@ class TestExtractBlocksEndToEnd(unittest.TestCase):
         self.assertEqual(len(params["crop_centers"]), 4)
         self.assertEqual(params["path_method"], "graph")
 
-        expected = sorted(_crop_file_name(center, "M_T_L", "PV", ".tif") for center in params["crop_centers"])
+        expected = sorted(crop_file_name(center, "M_T_L", "PV", ".tif") for center in params["crop_centers"])
         self.assertEqual(sorted(os.listdir(output_dir)), expected)
         crop = imageio.imread(os.path.join(output_dir, expected[0]))
         self.assertEqual(crop.shape, (4, 8, 8))

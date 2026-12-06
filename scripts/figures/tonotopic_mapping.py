@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import zarr
 from matplotlib import cm, colors
+from flamingo_tools.postprocessing.cochlea_mapping import greenwood_length_fraction
 from flamingo_tools.s3_utils import BUCKET_NAME, get_s3_path, read_table
 
 from util import (
@@ -181,10 +182,7 @@ def add_frequency_axis(ax, tick_size: int, label_size: int, label: str = "Freque
     """
     ax_top = ax.twiny()
     freq_ticks = np.array([2, 4, 8, 16, 32, 64])  # kHz
-    # Inverse of the mouse Greenwood mapping: length_fraction = log10(f / A) / a
-    var_A = 1.46
-    var_a = 1.77
-    length_positions = np.log10(freq_ticks / var_A) / var_a
+    length_positions = greenwood_length_fraction(freq_ticks, "mouse")
     ax_top.set_xticks(length_positions)
     ax_top.set_xticklabels([f"{f}" for f in freq_ticks], fontsize=tick_size)
     ax_top.set_xlabel(label, fontsize=label_size)

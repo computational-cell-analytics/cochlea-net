@@ -314,7 +314,7 @@ and k = round(gap / spacing) - 1.
 
 | Spacing | 2 cells | 3 cells | 4 cells | 5 cells | All: correct | Mean abs. error |
 |---|---|---|---|---|---|---|
-| crop median (`region._row_spacing`, the `--region` rule) | 0.830 | 0.854 | 0.750 | 0.690 | 0.786 | 0.246 |
+| crop median (`region.row_spacing`, the `--region` rule) | 0.830 | 0.854 | 0.750 | 0.690 | 0.786 | 0.246 |
 | local, 2 gaps on each side, typical cells | 0.868 | 0.771 | 0.659 | 0.690 | 0.754 | 0.283 |
 | local, 2 gaps on each side, all row cells | 0.849 | 0.708 | 0.682 | 0.667 | 0.733 | 0.299 |
 
@@ -733,6 +733,6 @@ the edit slices per unit (real + single), and the count:
   both are equal (border -0.08 um, -0.29..0.11). The pre-fixed rule (fewer slice errors on the rule set, interval
   without 0) keeps the combination.
 
-The refactored `refine_partition` (shared grouping `borders._groups`) gives the same partition as in round 9 in all
+The refactored `refine_partition` (shared grouping `borders.overlap_groups`) gives the same partition as in round 9 in all
 93 real cases. `refine_parts` gives back the start partition if a step empties a part, so the refinement keeps the
 count of `correct_ihc_row`. On the 35 crops, no part is empty.

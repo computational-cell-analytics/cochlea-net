@@ -91,7 +91,7 @@ To add a cochlea, write a new file with the name above, then add the cochlea to 
 parameters of a run: the entry of the same cochlea and segmentation gets the new
 `label_components` section and `component_list`, and keeps its other keys and sections. Another
 segmentation is added as a new entry. Edit the other sections by hand: `update_json` in
-`flamingo_tools/json_util.py` merges only top-level keys and would replace a whole section.
+`flamingo_tools/json_utils.py` merges only top-level keys and would replace a whole section.
 
 ## Cohorts
 

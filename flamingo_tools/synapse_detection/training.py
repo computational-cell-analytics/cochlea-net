@@ -66,7 +66,7 @@ class EpochCosineSchedule(torch.optim.lr_scheduler.CosineAnnealingLR):
         super().step()
 
 
-def get_3d_model(in_channels: int, out_channels: int, initial_features: int = 32) -> nn.Module:
+def get_synapse_unet(in_channels: int, out_channels: int, initial_features: int = 32) -> nn.Module:
     """Get the anisotropic 3D U-Net for synapse detection.
 
     Args:
@@ -184,7 +184,7 @@ def supervised_training(
         val_paths, val_label_paths, n_samples=n_samples_val, patch_seed=val_patch_seed, **loader_kwargs
     )
 
-    model = get_3d_model(in_channels=1, out_channels=out_channels)
+    model = get_synapse_unet(in_channels=1, out_channels=out_channels)
 
     trainer = torch_em.default_segmentation_trainer(
         name=name,

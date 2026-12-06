@@ -1,4 +1,4 @@
-"""private
+"""@private
 """
 import argparse
 import os
@@ -8,9 +8,9 @@ import pandas as pd
 from .label_components import label_components_json_wrapper, label_components_single
 from .cochlea_mapping import CENTRAL_PATH_METHODS, equidistant_centers_json_wrapper, tonotopic_mapping_json_wrapper
 from flamingo_tools.cli_utils import check_mode_options
-from flamingo_tools.json_util import export_dictionary_as_json
-from flamingo_tools.measurements import object_measures_json_wrapper
-from flamingo_tools.extract_block_util import extract_block_json_wrapper
+from flamingo_tools.json_utils import export_dictionary_as_json
+from flamingo_tools.postprocessing.measurements import object_measures_json_wrapper
+from flamingo_tools.postprocessing.extract_block_utils import extract_block_json_wrapper
 from flamingo_tools.s3_utils import MOBIE_FOLDER, split_table_path
 from flamingo_tools.analysis.central_path_utils import export_central_paths
 from flamingo_tools.analysis.density_utils import calc_sgn_density

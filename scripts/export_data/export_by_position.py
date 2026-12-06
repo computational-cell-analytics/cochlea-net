@@ -31,11 +31,12 @@ from flamingo_tools.export_data import (
     export_frequency_cochlea, export_lower_resolution_cochlea, export_marker_cochlea, export_subtypes_cochlea,
     export_synapses_cochlea,
 )
-from flamingo_tools.export_data_utils import (
-    crop_suffix, discover_crops, discover_source_types, find_crop_files, layer_kind, normalize_voxel_size,
-    resolve_source_name, source_types, synapse_source_for_ihc,
+from flamingo_tools.export_data.utils import (
+    crop_suffix, discover_crops, discover_source_types, find_crop_files, layer_kind, resolve_source_name,
+    source_types, synapse_source_for_ihc,
 )
 from flamingo_tools.s3_utils import BUCKET_NAME, SERVICE_ENDPOINT, get_s3_path
+from flamingo_tools.voxel_utils import normalize_voxel_size
 
 DEFAULT_POSITIONS = {"length_fraction": {"apex": [0.15], "mid": [0.5], "base": [0.85]}}
 
@@ -44,7 +45,7 @@ CHANNEL_COLORMAPS = ("green", "magenta", "cyan", "yellow")
 
 # Named export groups. "reference" resolves the crop centers, "channels" are exported without
 # filtering, "segmentations" with a component filter, and "synapses" adds a synapse export.
-# All names may be aliases (see flamingo_tools.export_data_utils.SOURCE_ALIASES); "synapses" may
+# All names may be aliases (see flamingo_tools.export_data.utils.SOURCE_ALIASES); "synapses" may
 # also be "auto" to use the synapse source that is matched to the group's IHC segmentation.
 # A group may also set "components", "roi_halo", "axis", "voxel_size" and "filter_cochlea" to
 # override the run-level values.
@@ -174,7 +175,7 @@ def build_group_passes(sources: Dict[str, str], group: dict) -> List[Tuple[str, 
     export_lower_resolution applies `filter_by_components` to every channel it is given.
 
     Args:
-        sources: Source names and types of the cochlea, see flamingo_tools.export_data_utils.
+        sources: Source names and types of the cochlea, see flamingo_tools.export_data.utils.
         group: Export group definition, see EXPORT_GROUPS.
 
     Returns:
@@ -223,7 +224,7 @@ def describe_position(entry: dict) -> str:
 
     Args:
         entry: Resolved position, see `resolve_positions`, or a crop that was discovered on
-            disk, see `flamingo_tools.export_data_utils.discover_crops`, which has no column.
+            disk, see `flamingo_tools.export_data.utils.discover_crops`, which has no column.
 
     Returns:
         The position label, with the column and value it was resolved from where they are known.
@@ -315,7 +316,7 @@ def group_source_kinds(group: dict) -> Dict[str, str]:
 
     The names are not resolved against the cochlea, so an alias stays an alias. This types the
     exported files of a group without reading the dataset on S3, see
-    `flamingo_tools.export_data_utils.discover_source_types`.
+    `flamingo_tools.export_data.utils.discover_source_types`.
 
     Args:
         group: Export group definition, see EXPORT_GROUPS.
@@ -351,7 +352,7 @@ def view_exported_crops(
         folder: Output folder that was used for the export.
         scale: Scale level(s) to open.
         declared_sources: Optional {source name or alias: source type} of the export, used to
-            tell images from labels, see `flamingo_tools.export_data_utils.discover_source_types`.
+            tell images from labels, see `flamingo_tools.export_data.utils.discover_source_types`.
         axis: Axis that was used for the export. Only used for crops whose file name holds no axis.
         voxel_size: Voxel size of the data in micrometer as [x, y, z], used as the layer scale.
         label: Optional name of the export group, shown in the window title.

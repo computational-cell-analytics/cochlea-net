@@ -65,7 +65,7 @@ import sys
 
 import numpy as np
 
-from flamingo_tools.synapse_detection.gridsearch import gridsearch
+from flamingo_tools.synapse_detection.gridsearch import gridsearch_detection_params
 
 model, train, ihc_links, out = sys.argv[1:]
 with open(os.path.join(train, "train_val_split.json")) as f:
@@ -81,7 +81,7 @@ for domain, prefix, n_expected in (("idisco", "M-LR-", 2), ("mwfls", "M-AMD-", 3
 thresholds = np.round(np.arange(0.01, 1.505, 0.01), 2)
 for suffix, split in splits.items():
     print(f"Gridsearch on {split}")
-    threshold, min_distance, scores = gridsearch(
+    threshold, min_distance, scores = gridsearch_detection_params(
         model, ihc_links, json_val_path=split, image_dir=os.path.join(train, "images"),
         label_dir=os.path.join(train, "labels"), thresholds=thresholds,
     )

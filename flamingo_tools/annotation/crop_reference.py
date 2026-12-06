@@ -44,7 +44,7 @@ def _table_entry(name: str) -> Optional[Dict[str, str]]:
     """The row of a crop in the tables of the training data, by its original name."""
     for path in sorted(glob.glob(os.path.join(TABLE_FOLDER, "*.tsv"))):
         table = pd.read_csv(path, sep="\t", dtype=str)
-        if "Original" not in table.columns:
+        if not {"Original", "Standardized"}.issubset(table.columns):
             continue
         match = table[table["Original"] == name]
         if len(match):
@@ -66,7 +66,7 @@ def crop_candidates(name: str) -> Tuple[Optional[str], Optional[np.ndarray], Opt
 
     The triplet is returned as it is written, see `position_hypotheses` for its meaning.
     """
-    from flamingo_tools.export_data_utils import parse_crop_file
+    from flamingo_tools.export_data.utils import parse_crop_file
 
     entry = _table_entry(name)
     standardized = entry["Standardized"] if entry else name
@@ -129,9 +129,9 @@ def _matches(patch: np.ndarray, reference: np.ndarray, min_correlation: float = 
 def open_source(cochlea: str, source: str):
     """The s0 array of an S3 source, as a lazy zarr array."""
     import zarr
-    from flamingo_tools.s3_utils import get_s3_path
+    from flamingo_tools.s3_utils import default_image_path, get_s3_path
 
-    store, _ = get_s3_path(f"{cochlea}/images/ome-zarr/{source}.ome.zarr")
+    store, _ = get_s3_path(default_image_path(cochlea, source, s3=True))
     return zarr.open(store, mode="r")["s0"]
 
 
@@ -202,7 +202,7 @@ def locate_crop(
     Returns:
         The crop position, or None if it is unknown (the reason is printed). The source types of the cochlea.
     """
-    from flamingo_tools.export_data_utils import source_types
+    from flamingo_tools.export_data.utils import source_types
 
     found_cochlea, triplet, stain, resized = crop_candidates(name)
     cochlea = cochlea or found_cochlea

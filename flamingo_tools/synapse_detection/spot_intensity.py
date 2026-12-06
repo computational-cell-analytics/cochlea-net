@@ -6,10 +6,9 @@ semi-axes in micrometer, because the spots of the light-sheet data are longer al
 and y. The shell leaves out the cores of the other spots of the same table, so that dense synapses do
 not raise the background.
 
-Run `python -m flamingo_tools.synapse_detection.spot_intensity -h` for the command line.
+Run `flamingo_tools.spot_intensity -h` for the command line.
 """
 
-import argparse
 import os
 from concurrent import futures
 from typing import Dict, List, Optional, Sequence, Tuple, Union
@@ -279,56 +278,3 @@ def spot_intensity_table(
     if output_path is not None:
         result.to_csv(output_path, sep="\t", index=False)
     return result
-
-
-def main():
-    parser = argparse.ArgumentParser(
-        description="Measure the stain intensity at synapse detections: the signal, the core mean and the "
-        "integrated intensity, and the local background with the ratio and the signal-to-noise ratio."
-    )
-    parser.add_argument("-t", "--table", required=True, help="Spot table with 'x', 'y', 'z' in micrometer.")
-    parser.add_argument("-i", "--image_paths", required=True, nargs="+",
-                        help="Image volumes, e.g. M_AMD_000117_L/images/ome-zarr/CTBP2.ome.zarr.")
-    parser.add_argument("-o", "--output", required=True, help="Output TSV file.")
-    parser.add_argument("--channel_names", nargs="+", default=None,
-                        help="Column prefixes for the channels. Default: the image file names.")
-    parser.add_argument("--id_column", default=None,
-                        help="Write only this column of the spot table, e.g. spot_id, and the measures. "
-                        "Default: write all columns of the spot table.")
-    parser.add_argument("-k", "--input_key", default="s0", help="Key of the image data. Default: s0")
-    parser.add_argument("--voxel_size", type=float, nargs=3, default=[0.38, 0.38, 0.38],
-                        help="Voxel size in micrometer (x, y, z).")
-    parser.add_argument("--signal_halo", type=int, default=DEFAULT_SIGNAL_HALO,
-                        help="Halo in voxels around the spot voxel for the signal: 0 = spot voxel only, "
-                        f"1 = 3 x 3 x 3 voxels. Default: {DEFAULT_SIGNAL_HALO}")
-    parser.add_argument("--core_radius", type=float, nargs=3, default=list(DEFAULT_CORE_RADIUS),
-                        help="Semi-axes of the core ellipsoid in micrometer (x, y, z).")
-    parser.add_argument("--background_radii", type=float, nargs=6,
-                        default=[r for radius in DEFAULT_BACKGROUND_RADII for r in radius],
-                        help="Inner and outer semi-axes of the background shell in micrometer "
-                        "(x_in, y_in, z_in, x_out, y_out, z_out).")
-    parser.add_argument("--n_threads", type=int, default=None, help="Number of threads.")
-    parser.add_argument("--s3_images", action="store_true", help="Read the images from the S3 bucket.")
-    parser.add_argument("--s3_table", action="store_true", help="Read the spot table from the S3 bucket.")
-    parser.add_argument("--s3_credentials", default=None,
-                        help="Input file containing S3 credentials. "
-                        "Optional if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY were exported.")
-    parser.add_argument("--s3_bucket_name", default=None, help="S3 bucket name. Optional if BUCKET_NAME was exported.")
-    parser.add_argument("--s3_service_endpoint", default=None,
-                        help="S3 service endpoint. Optional if SERVICE_ENDPOINT was exported.")
-    args = parser.parse_args()
-
-    spot_intensity_table(
-        table_path=args.table, image_paths=args.image_paths, output_path=args.output,
-        channel_names=args.channel_names, id_column=args.id_column, input_key=args.input_key,
-        voxel_size=args.voxel_size,
-        s3_images=args.s3_images, s3_table=args.s3_table, s3_credentials=args.s3_credentials,
-        s3_bucket_name=args.s3_bucket_name, s3_service_endpoint=args.s3_service_endpoint,
-        signal_halo=args.signal_halo, core_radius=args.core_radius,
-        background_radii=(args.background_radii[:3], args.background_radii[3:]),
-        n_threads=args.n_threads,
-    )
-
-
-if __name__ == "__main__":
-    main()

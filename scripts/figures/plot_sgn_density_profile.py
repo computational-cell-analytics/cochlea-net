@@ -15,6 +15,8 @@ import pandas as pd
 from matplotlib.patches import Rectangle
 from matplotlib.transforms import Bbox
 
+from flamingo_tools.postprocessing.cochlea_mapping import greenwood_length_fraction
+
 from data import get_sgn_length_data
 from util import (
     COCHLEA_DICT,
@@ -88,11 +90,8 @@ SIDE_TRENDLINES = {
     "R": {"label": "Non-Injected", "color": "grey", "linestyle": "dotted", "alpha": 0.7},
 }
 
-# Greenwood parameters f(x) = A * (10 ** (a * x) - k), see cochlea_mapping.map_frequency.
-GREENWOOD = {
-    "mouse": {"A": 1.46, "a": 1.77, "k": 0.0, "ticks": [2, 4, 8, 16, 32, 64]},
-    "gerbil": {"A": 0.35, "a": 2.1, "k": 0.7, "ticks": [0.5, 1, 2, 4, 8, 16, 32]},
-}
+# The frequency ticks of the top axis in kHz.
+FREQUENCY_TICKS = {"mouse": [2, 4, 8, 16, 32, 64], "gerbil": [0.5, 1, 2, 4, 8, 16, 32]}
 
 
 def build_plot_metadata(cochleae: List[str], cohort: Optional[str] = None) -> dict:
@@ -601,10 +600,8 @@ def plot_sgn_density_profile(
         reference_styles.append(style)
 
     if top_axis:
-        params = GREENWOOD[animal]
-        freq_ticks = np.array(params["ticks"], dtype=float)
-        # Inverse Greenwood mapping length_fraction = log10(f / A + k) / a.
-        length_positions = np.log10(freq_ticks / params["A"] + params["k"]) / params["a"]
+        freq_ticks = np.array(FREQUENCY_TICKS[animal], dtype=float)
+        length_positions = greenwood_length_fraction(freq_ticks, animal)
 
         ax_top = ax.twiny()
         ax_top.set_xlim(ax.get_xlim())

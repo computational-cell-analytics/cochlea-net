@@ -67,21 +67,23 @@ def default_table_path(
     seg_channel: str,
     s3: bool = False,
     mobie_dir: str = MOBIE_FOLDER,
+    table_name: str = "default.tsv",
 ) -> str:
-    """Build the path of the default segmentation table of one cochlea.
+    """Build the path of a table of a segmentation of one cochlea, by default its segmentation table.
 
     Args:
         cochlea: Name of the cochlea, the "dataset_name" of a parameter file.
         seg_channel: Name of the segmentation channel.
         s3: Build a path relative to the S3 bucket instead of a local one.
         mobie_dir: Local MoBIE directory. Ignored when s3 is set.
+        table_name: File name of the table in the table folder of the segmentation.
 
     Returns:
-        Path of the segmentation table.
+        Path of the table.
     """
     if s3:
-        return f"{cochlea}/tables/{seg_channel}/default.tsv"
-    return os.path.join(mobie_dir, cochlea, "tables", seg_channel, "default.tsv")
+        return f"{cochlea}/tables/{seg_channel}/{table_name}"
+    return os.path.join(mobie_dir, cochlea, "tables", seg_channel, table_name)
 
 
 def default_image_path(
@@ -142,7 +144,7 @@ def table_name_prefix(cochlea: str, seg_channel: str) -> str:
 def check_s3_credentials(
     bucket_name: Optional[str], service_endpoint: Optional[str], credential_file: Optional[str]
 ) -> Tuple[str, str, str]:
-    """Check if S3 parameter and credentials were set as input arguments, as environment variables, or as globals.
+    """Get the S3 parameters and credentials from the arguments, the environment variables, or the module defaults.
 
     Args:
         bucket_name: S3 bucket name
@@ -155,29 +157,9 @@ def check_s3_credentials(
         credential_file
     """
     if bucket_name is None:
-        bucket_name = os.getenv("BUCKET_NAME")
-        if bucket_name is None:
-            if "BUCKET_NAME" in globals():
-                bucket_name = BUCKET_NAME
-            else:
-                raise ValueError(
-                    "Provide a bucket name for accessing S3 data.\n"
-                    "Either by using an optional argument or exporting an environment variable:\n"
-                    "--s3_bucket_name <bucket_name>\n"
-                    "export BUCKET_NAME=<bucket_name>"
-                )
-
+        bucket_name = os.getenv("BUCKET_NAME", BUCKET_NAME)
     if service_endpoint is None:
-        service_endpoint = os.getenv("SERVICE_ENDPOINT")
-        if service_endpoint is None:
-            if "SERVICE_ENDPOINT" in globals():
-                service_endpoint = SERVICE_ENDPOINT
-            else:
-                raise ValueError(
-                    "Provide a service endpoint for accessing S3 data.\n"
-                    "Either by using an optional argument or exporting an environment variable:\n"
-                    "--s3_service_endpoint <endpoint>\n"
-                    "export SERVICE_ENDPOINT=<endpoint>")
+        service_endpoint = os.getenv("SERVICE_ENDPOINT", SERVICE_ENDPOINT)
 
     if credential_file is None:
         access_key = os.getenv("AWS_ACCESS_KEY_ID")
@@ -267,7 +249,7 @@ def get_s3_path(
 
 def resolve_path(
     path: Optional[Union[str, Store]],
-    from_s3: Union[bool, str, None] = False,
+    from_s3: bool = False,
     bucket_name: Optional[str] = None,
     service_endpoint: Optional[str] = None,
     credential_file: Optional[str] = None,
@@ -279,9 +261,7 @@ def resolve_path(
 
     Args:
         path: The path to resolve. It is relative to the bucket when `from_s3` is set.
-        from_s3: Whether to read this path from the bucket. The slurm entry points take their
-            arguments from the environment, so the strings "", "0", "false" and "no" are
-            accepted as off.
+        from_s3: Whether to read this path from the bucket.
         bucket_name: S3 bucket name.
         service_endpoint: S3 service endpoint.
         credential_file: Credential file containing access key and secret key.
@@ -289,8 +269,6 @@ def resolve_path(
     Returns:
         The S3 store for the path, or the path unchanged.
     """
-    if isinstance(from_s3, str):
-        from_s3 = from_s3.strip().lower() not in ("", "0", "false", "no")
     if path is None or not from_s3:
         return path
     s3_path, _ = get_s3_path(
@@ -302,7 +280,7 @@ def resolve_path(
 
 def read_table(
     table_path: str,
-    s3: Union[bool, str, None] = False,
+    s3: bool = False,
     bucket_name: Optional[str] = None,
     service_endpoint: Optional[str] = None,
     credential_file: Optional[str] = None,
@@ -311,7 +289,7 @@ def read_table(
 
     Args:
         table_path: The path to the table. It is relative to the bucket when `s3` is set.
-        s3: Whether to read the table from the bucket. Strings are read as in `resolve_path`.
+        s3: Whether to read the table from the bucket.
         bucket_name: S3 bucket name.
         service_endpoint: S3 service endpoint.
         credential_file: Credential file containing access key and secret key.
@@ -319,8 +297,6 @@ def read_table(
     Returns:
         The table.
     """
-    if isinstance(s3, str):
-        s3 = s3.strip().lower() not in ("", "0", "false", "no")
     if not s3:
         return pd.read_csv(table_path, sep="\t")
     tsv_path, fs = get_s3_path(

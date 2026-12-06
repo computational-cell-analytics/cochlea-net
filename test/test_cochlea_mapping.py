@@ -1,6 +1,4 @@
-import io
 import unittest
-from contextlib import redirect_stdout
 
 import numpy as np
 import pandas as pd
@@ -176,20 +174,6 @@ class TestPathMethodRegistry(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure_run_length([np.zeros((4, 3))], path_method="skeleton")
 
-    def test_notice_is_printed_only_for_the_new_default(self):
-        from flamingo_tools.postprocessing.cochlea_mapping import _resolve_path_method
-        stream = io.StringIO()
-        with redirect_stdout(stream):
-            _resolve_path_method("sgn")
-        self.assertIn("edt_refined", stream.getvalue())
-
-        stream = io.StringIO()
-        with redirect_stdout(stream):
-            _resolve_path_method("sgn", "edt_refined")
-            _resolve_path_method("sgn", "edt")
-            _resolve_path_method("ihc")
-        self.assertEqual(stream.getvalue(), "")
-
 
 # Measured on Linux before the two run-length functions were unified. Do not update these to make
 # a change pass: 'edt' exists to reproduce published results.
@@ -348,9 +332,9 @@ class TestRefinedCentralPath(unittest.TestCase):
 class TestSharedPathSteps(unittest.TestCase):
 
     def test_run_length_skips_the_gaps_between_components(self):
-        from flamingo_tools.postprocessing.cochlea_mapping import _centroids_per_component, measure_run_length
+        from flamingo_tools.postprocessing.cochlea_mapping import centroids_per_component, measure_run_length
         table, _, _ = _make_arc_table()
-        components = _centroids_per_component(table, [1, 2, 3])
+        components = centroids_per_component(table, [1, 2, 3])
 
         without_gap, path_dict = measure_run_length(components, path_method="graph")
         with_gap, _ = measure_run_length(components, path_method="graph", include_gap=True)
@@ -455,6 +439,46 @@ class TestEquidistantCentersJsonWrapper(unittest.TestCase):
         single = self.run_wrapper([self.generated, new], overrides={"n_blocks": 4})
         self.assertEqual(single.call_count, 2)
         self.assertEqual([call.kwargs["n_blocks"] for call in single.call_args_list], [4, 4])
+
+
+class TestGreenwood(unittest.TestCase):
+
+    def test_otof_follows_mueller_2005(self):
+        from flamingo_tools.postprocessing.cochlea_mapping import greenwood_frequency
+
+        # Mueller et al. 2005, Fig. 5: d = 156.5 - 82.5 * log10(f), d is the distance from the base in %.
+        x = np.linspace(0, 1, 11)
+        expected = 10 ** ((156.5 - 100 * (1 - x)) / 82.5)
+        np.testing.assert_allclose(greenwood_frequency(x, "mouse_otof"), expected, rtol=1e-12)
+        np.testing.assert_allclose(greenwood_frequency(np.array([0, 1]), "mouse_otof"), [4.840, 78.881], atol=1e-3)
+
+    def test_ranges(self):
+        from flamingo_tools.postprocessing.cochlea_mapping import greenwood_frequency
+
+        np.testing.assert_allclose(greenwood_frequency(np.array([0, 1]), "mouse"), [1.460, 85.971], atol=1e-3)
+        np.testing.assert_allclose(greenwood_frequency(np.array([0, 1]), "gerbil"), [0.105, 43.817], atol=1e-3)
+
+    def test_length_fraction_is_the_inverse(self):
+        from flamingo_tools.postprocessing.cochlea_mapping import (
+            GREENWOOD_PARAMS, greenwood_frequency, greenwood_length_fraction,
+        )
+
+        x = np.linspace(0, 1, 11)
+        for animal in GREENWOOD_PARAMS:
+            np.testing.assert_allclose(greenwood_length_fraction(greenwood_frequency(x, animal), animal), x,
+                                       atol=1e-12, err_msg=animal)
+
+    def test_map_frequency_otof(self):
+        from flamingo_tools.postprocessing.cochlea_mapping import greenwood_frequency, map_frequency
+
+        def mapped(animal, otof):
+            path_dict = map_frequency({0: {"length_fraction": 0.0}, 1: {"length_fraction": 1.0}}, animal, otof)
+            return [path_dict[key]["frequency[kHz]"] for key in (0, 1)]
+
+        np.testing.assert_allclose(mapped("mouse", True), greenwood_frequency(np.array([0, 1]), "mouse_otof"))
+        np.testing.assert_allclose(mapped("mouse", False), greenwood_frequency(np.array([0, 1]), "mouse"))
+        # The OTOF parameters exist only for mice.
+        np.testing.assert_allclose(mapped("gerbil", True), greenwood_frequency(np.array([0, 1]), "gerbil"))
 
 
 if __name__ == "__main__":

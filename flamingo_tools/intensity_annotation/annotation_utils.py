@@ -16,7 +16,7 @@ from elf.parallel.distance_transform import distance_transform
 from elf.parallel.seeded_watershed import seeded_watershed
 
 from flamingo_tools.cpu_utils import available_cpus
-from flamingo_tools.measurements import get_object_measures_from_table
+from flamingo_tools.postprocessing.measurements import get_object_measures_from_table
 from flamingo_tools.s3_utils import get_s3_path, read_table
 
 

@@ -7,7 +7,7 @@ import numpy as np
 class TestComputeCropBb(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import compute_crop_bb
+        from flamingo_tools.export_data.utils import compute_crop_bb
         self.fn = compute_crop_bb
         self.crop_center = [100.0, 200.0, 300.0]  # x, y, z
         self.roi_halo = [10, 20, 30]  # halo_x, halo_y, halo_z
@@ -91,7 +91,7 @@ class TestComputeCropBb(unittest.TestCase):
 class TestCropFilterVolume(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import crop_filter_volume
+        from flamingo_tools.export_data.utils import crop_filter_volume
         self.fn = crop_filter_volume
 
     def test_shape_matches_crop_when_fully_covered(self):
@@ -159,7 +159,7 @@ class TestCropFilterVolume(unittest.TestCase):
 class TestFilterVolumeDownscaleFactors(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import filter_volume_downscale_factors
+        from flamingo_tools.export_data.utils import filter_volume_downscale_factors
         self.fn = filter_volume_downscale_factors
 
     def test_isotropic_matches_historical_factor(self):
@@ -176,7 +176,7 @@ class TestFilterVolumeDownscaleFactors(unittest.TestCase):
 class TestExportOutputPath(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import export_output_path
+        from flamingo_tools.export_data.utils import export_output_path
         self.fn = export_output_path
         self.crop_center = [100.0, 200.0, 300.0]
         self.out_folder = os.path.join("base", "out")
@@ -209,7 +209,7 @@ class TestExportOutputPath(unittest.TestCase):
 class TestCropSuffix(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import crop_suffix
+        from flamingo_tools.export_data.utils import crop_suffix
         self.fn = crop_suffix
 
     def test_without_axis(self):
@@ -230,7 +230,7 @@ class TestCropSuffix(unittest.TestCase):
 class TestResolveSourceName(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import resolve_source_name
+        from flamingo_tools.export_data.utils import resolve_source_name
         self.fn = resolve_source_name
         self.sources = {
             "PV": "image",
@@ -298,7 +298,7 @@ class TestResolveSourceName(unittest.TestCase):
 class TestSynapseSourceForIhc(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import synapse_source_for_ihc
+        from flamingo_tools.export_data.utils import synapse_source_for_ihc
         self.fn = synapse_source_for_ihc
         self.sources = {
             "IHC_v4c": "segmentation",
@@ -336,7 +336,7 @@ class TestFindCropFiles(unittest.TestCase):
 
     def setUp(self):
         import tempfile
-        from flamingo_tools.export_data_utils import find_crop_files
+        from flamingo_tools.export_data.utils import find_crop_files
         self.fn = find_crop_files
         self.tmp_dir = tempfile.TemporaryDirectory()
         self.crop_center = [10.0, 20.0, 30.0]
@@ -380,7 +380,7 @@ class TestFindCropFiles(unittest.TestCase):
 class TestParseCropFile(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import parse_crop_file
+        from flamingo_tools.export_data.utils import parse_crop_file
         self.fn = parse_crop_file
 
     def test_full_name(self):
@@ -408,7 +408,7 @@ class TestParseCropFile(unittest.TestCase):
         self.assertIsNone(self.fn("PV.tif"))
 
     def test_round_trip_with_crop_suffix(self):
-        from flamingo_tools.export_data_utils import crop_suffix
+        from flamingo_tools.export_data.utils import crop_suffix
         name = "IHC_v11_crop_0010-0020-0030_axis-0_apex.tif"
         parsed = self.fn(name)
         suffix = crop_suffix(parsed["crop_center"], parsed["axis"], parsed["label"])
@@ -419,7 +419,7 @@ class TestDiscoverCrops(unittest.TestCase):
 
     def setUp(self):
         import tempfile
-        from flamingo_tools.export_data_utils import discover_crops, discover_source_types
+        from flamingo_tools.export_data.utils import discover_crops, discover_source_types
         self.discover_crops = discover_crops
         self.discover_source_types = discover_source_types
         self.tmp_dir = tempfile.TemporaryDirectory()
@@ -470,7 +470,7 @@ class TestDiscoverCrops(unittest.TestCase):
 class TestLayerKind(unittest.TestCase):
 
     def setUp(self):
-        from flamingo_tools.export_data_utils import layer_kind
+        from flamingo_tools.export_data.utils import layer_kind
         self.fn = layer_kind
         self.sources = {
             "PV": "image",

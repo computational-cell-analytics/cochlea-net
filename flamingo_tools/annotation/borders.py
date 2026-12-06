@@ -17,7 +17,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage
 
-FACES = ndimage.generate_binary_structure(3, 1)
+from ..voxel_utils import union_box
+from .cleanup import FACES_3D, _contact_label
 
 
 def _padded(mask: np.ndarray, crop_faces: Sequence[bool], pad: int) -> np.ndarray:
@@ -34,7 +35,7 @@ def _padded(mask: np.ndarray, crop_faces: Sequence[bool], pad: int) -> np.ndarra
 
 def surface(mask: np.ndarray) -> np.ndarray:
     """The voxels of the mask with a face neighbour outside it. The array border counts as inside."""
-    return mask & ~ndimage.binary_erosion(mask, FACES, border_value=1)
+    return mask & ~ndimage.binary_erosion(mask, FACES_3D, border_value=1)
 
 
 def concavity(
@@ -75,8 +76,9 @@ def interface(parts: np.ndarray, a: Optional[int] = None, b: Optional[int] = Non
 def keep_largest_pieces(parts: np.ndarray) -> np.ndarray:
     """Each part keeps its largest face-connected piece. The other pieces go to the part with the most contacts."""
     out = parts.copy()
-    for part in range(1, int(out.max()) + 1):
-        pieces, n_pieces = ndimage.label(out == part, FACES)
+    n_parts = int(out.max())
+    for part in range(1, n_parts + 1):
+        pieces, n_pieces = ndimage.label(out == part, FACES_3D)
         if n_pieces < 2:
             continue
         sizes = np.bincount(pieces.ravel())
@@ -85,11 +87,9 @@ def keep_largest_pieces(parts: np.ndarray) -> np.ndarray:
             if piece_id == np.argmax(sizes):
                 continue
             piece = pieces == piece_id
-            shell = ndimage.binary_dilation(piece, FACES) & ~piece
-            values, counts = np.unique(out[shell], return_counts=True)
-            keep = (values > 0) & (values != part)
-            if keep.any():
-                out[piece] = values[keep][np.argmax(counts[keep])]
+            target = _contact_label(out, piece, set(range(1, n_parts + 1)) - {part}, FACES_3D)
+            if target:
+                out[piece] = target
     return out
 
 
@@ -237,7 +237,7 @@ def refine_parts(
     return refined
 
 
-def _groups(
+def overlap_groups(
     labels: np.ndarray, corrected: np.ndarray, label_ids: Optional[Sequence[int]], min_overlap: float,
 ) -> List[Tuple[List[int], List[int]]]:
     """The groups of input labels and corrected cells that overlap by `min_overlap` of either, linked transitively.
@@ -275,9 +275,7 @@ def _cells_box(
     cell_boxes = [boxes[c - 1] for c in cells if c - 1 < len(boxes) and boxes[c - 1] is not None]
     if not cell_boxes:
         return None, []
-    low = [max(0, min(b[d].start for b in cell_boxes) - pad) for d in range(len(shape))]
-    high = [min(shape[d], max(b[d].stop for b in cell_boxes) + pad) for d in range(len(shape))]
-    box = tuple(slice(lo, hi) for lo, hi in zip(low, high))
+    box = union_box(cell_boxes, shape, pad)
     return box, [sl.start == 0 for sl in box] + [sl.stop == n for sl, n in zip(box, shape)]
 
 
@@ -313,7 +311,7 @@ def refine_partition(
     if not len(label_ids):
         return out
     boxes = ndimage.find_objects(out)
-    for _, cells in _groups(labels, corrected, label_ids, min_overlap):
+    for _, cells in overlap_groups(labels, corrected, label_ids, min_overlap):
         if len(cells) < 2:
             continue
         box, crop_faces = _cells_box(boxes, cells, out.shape, pad)

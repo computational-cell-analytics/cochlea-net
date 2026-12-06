@@ -41,7 +41,7 @@ Implementation in `flamingo_tools/postprocessing/ihc_morphology.py`:
 - `correct_ihc_row`: merges, splits and trims the row instances. It returns the corrected labels, a report with
   the class and the action of each input instance, and the tips.
 
-`flamingo_tools.measurements` has the feature set 'ellipsoid' (semi-axes a >= b >= c and the main axis of the
+`flamingo_tools.postprocessing.measurements` has the feature set 'ellipsoid' (semi-axes a >= b >= c and the main axis of the
 moment ellipsoid). The shape analysis uses it for the standard IHC.
 
 The correction is not part of a CLI or of the S3 tables. It works on a window of a segmentation. The evaluation

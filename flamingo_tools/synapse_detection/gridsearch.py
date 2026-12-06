@@ -1,10 +1,10 @@
 """Selection of the peak-detection settings for the synapse heatmap.
 
 Run it on the validation crops of a training run, never on the test crops that
-scripts/validation/synapses/run_evaluation.py reports.
+scripts/validation/synapses/run_evaluation.py reports. The command line is
+scripts/validation/synapses/gridsearch_detection_params.py.
 """
 
-import argparse
 import json
 import os
 import tempfile
@@ -14,10 +14,10 @@ import pandas as pd
 import zarr
 from skimage.feature import peak_local_max
 
+from flamingo_tools.model_utils import model_out_channels
 from flamingo_tools.segmentation.synapse_detection import (
-    _PREDICTION_BLOCK_SHAPE,
-    _PREDICTION_HALO,
-    _get_model_out_channels,
+    PREDICTION_BLOCK_SHAPE,
+    PREDICTION_HALO,
     map_and_filter_detections,
     pad_to_block_shape,
 )
@@ -25,10 +25,6 @@ from flamingo_tools.segmentation.unet_prediction import prediction_impl
 from flamingo_tools.synapse_detection.detection_dataset import read_csv_points
 from flamingo_tools.validation import match_detections
 
-COCHLEA_DIR = "/mnt/vast-nhr/projects/nim00007/data/moser/cochlea-lightsheet"
-DATA_ROOT = os.path.join(COCHLEA_DIR, "training_data/synapses/training_data/v11")
-TRAIN_ROOT = os.path.join(DATA_ROOT, "images")
-LABEL_ROOT = os.path.join(DATA_ROOT, "labels")
 VOXEL_SIZE = 0.38  # µm per voxel, isotropic.
 
 # The selection matches as the reported metric does: match_detections within 3 µm
@@ -49,7 +45,7 @@ def _predict_heatmap(image_path, raw_key, model_path, out_channels):
         padded_path, shape = pad_to_block_shape(image_path, raw_key, tmp_dir)
         _, pred = prediction_impl(
             padded_path, raw_key, None, model_path,
-            scale=None, block_shape=_PREDICTION_BLOCK_SHAPE, halo=_PREDICTION_HALO,
+            scale=None, block_shape=PREDICTION_BLOCK_SHAPE, halo=PREDICTION_HALO,
             apply_postprocessing=False, output_channels=out_channels,
         )
     heatmap = pred[0] if pred.ndim == 4 else pred
@@ -71,12 +67,12 @@ def _filter_by_ihc(peaks, segmentation_path):
 # Gridsearch
 # ---------------------------------------------------------------------------
 
-def gridsearch(
+def gridsearch_detection_params(
     model_path,
     ihc_dir,
+    image_dir,
+    label_dir,
     json_val_path=None,
-    image_dir=TRAIN_ROOT,
-    label_dir=LABEL_ROOT,
     raw_key="raw",
     out_channels=None,
     min_distances=(1, 2),
@@ -102,9 +98,9 @@ def gridsearch(
             by their distance to the IHCs, as in the evaluation. A radius filter around the
             annotations selects too low a threshold on the consensus crops, and no filter too
             high a threshold.
-        json_val_path: Path to the JSON train/val split file.
         image_dir: Directory containing the validation zarr files.
         label_dir: Directory containing the matching CSV label files.
+        json_val_path: Path to the JSON train/val split file.
         raw_key: Zarr key for the raw image data.
         out_channels: Number of model output channels.  Auto-detected if None.
         min_distances: The minimum voxel distances between detected peaks to compare.
@@ -116,7 +112,7 @@ def gridsearch(
         of every setting.
     """
     if out_channels is None:
-        out_channels = _get_model_out_channels(model_path)
+        out_channels = model_out_channels(model_path)
     if thresholds is None:
         thresholds = np.round(np.arange(0.05, 3.0, 0.05), 2)
 
@@ -166,28 +162,3 @@ def gridsearch(
     print(f"Best: threshold {best_threshold:.2f}, min_distance {best_min_distance} "
           f"(F1={scores['f1'].max():.3f})")
     return float(best_threshold), int(best_min_distance), scores
-
-
-def main():
-    parser = argparse.ArgumentParser(
-        description="Select the synapse detection threshold and min_distance on the validation crops."
-    )
-    parser.add_argument("-m", "--model", required=True, help="The model file or trainer checkpoint.")
-    parser.add_argument("-s", "--split", default=os.path.join(DATA_ROOT, "train_val_split.json"),
-                        help="The train_val_split*.json of the training run. Default: the split of the v11 data.")
-    parser.add_argument("-i", "--image_dir", default=TRAIN_ROOT)
-    parser.add_argument("-l", "--label_dir", default=LABEL_ROOT)
-    parser.add_argument("--ihc_dir", required=True,
-                        help="Folder with <crop>_ihc/segmentation.zarr for each crop, as prediction.py writes "
-                             "it. Filters the detections by their distance to the IHCs, as the evaluation does.")
-    parser.add_argument("--thresholds", type=float, nargs="+", default=None,
-                        help="The heatmap thresholds to compare. Default: 0.05 to 2.95 in steps of 0.05.")
-    args = parser.parse_args()
-    gridsearch(
-        args.model, args.ihc_dir, json_val_path=args.split, image_dir=args.image_dir, label_dir=args.label_dir,
-        thresholds=args.thresholds,
-    )
-
-
-if __name__ == "__main__":
-    main()

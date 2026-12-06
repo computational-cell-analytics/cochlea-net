@@ -80,7 +80,7 @@ def create_test_data(root: str, size: int = 256, n_channels: int = 2, n_tiles: i
             imageio.imwrite(out_path, data)
 
 
-def _sample_registry():
+def sample_registry():
     urls = {
         "PV": "https://owncloud.gwdg.de/index.php/s/JVZCOpkILT70sdv/download",
         "VGlut3": "https://owncloud.gwdg.de/index.php/s/LvGXh0xQR9IKvNk/download",
@@ -106,35 +106,35 @@ def _sample_registry():
 
 
 def sample_data_pv():
-    data_path = _sample_registry().fetch("PV")
+    data_path = sample_registry().fetch("PV")
     data = imageio.imread(data_path, extension=".tif")
     add_image_kwargs = {"name": "PV", "colormap": "gray"}
     return [(data, add_image_kwargs)]
 
 
 def sample_data_vglut3():
-    data_path = _sample_registry().fetch("VGlut3")
+    data_path = sample_registry().fetch("VGlut3")
     data = imageio.imread(data_path, extension=".tif")
     add_image_kwargs = {"name": "VGlut3", "colormap": "gray"}
     return [(data, add_image_kwargs)]
 
 
 def sample_data_ctbp2():
-    data_path = _sample_registry().fetch("CTBP2")
+    data_path = sample_registry().fetch("CTBP2")
     data = imageio.imread(data_path, extension=".tif")
     add_image_kwargs = {"name": "CTBP2", "colormap": "gray"}
     return [(data, add_image_kwargs)]
 
 
 def sample_data_pv_lowres():
-    data_path = _sample_registry().fetch("PV-lowres")
+    data_path = sample_registry().fetch("PV-lowres")
     data = imageio.imread(data_path, extension=".tif")
     add_image_kwargs = {"name": "PV-lowres", "colormap": "gray"}
     return [(data, add_image_kwargs)]
 
 
 def sample_data_myo_lowres():
-    data_path = _sample_registry().fetch("MYO-lowres")
+    data_path = sample_registry().fetch("MYO-lowres")
     data = imageio.imread(data_path, extension=".tif")
     add_image_kwargs = {"name": "MYO-lowres", "colormap": "gray"}
     return [(data, add_image_kwargs)]

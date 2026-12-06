@@ -4,7 +4,7 @@ from typing import List, Optional, Tuple
 
 import pandas as pd
 
-from flamingo_tools.json_util import export_dictionary_as_json
+from flamingo_tools.json_utils import export_dictionary_as_json
 from flamingo_tools.s3_utils import read_table
 
 

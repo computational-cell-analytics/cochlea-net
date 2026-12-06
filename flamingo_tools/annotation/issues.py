@@ -30,7 +30,8 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 from skimage.morphology import ball
 
-from .borders import refine_partition
+from ..voxel_utils import box_at_border, union_box, voxel_box, voxels_at_border
+from .borders import overlap_groups, refine_partition
 
 # The 5th percentile of the IHC length along the local axis in um, of the refined annotations of the IHC_v11
 # training crops (scripts/ihc_postprocessing/results/standard_ihc.tsv, feature 'length', tonotopy 'all').
@@ -96,21 +97,12 @@ def inner_point(voxels: np.ndarray) -> Tuple[int, int, int]:
     return tuple(int(v) for v in voxels[np.argmin(((voxels - voxels.mean(axis=0)) ** 2).sum(axis=1))])
 
 
-def _at_border(voxels: np.ndarray, shape: Sequence[int]) -> bool:
-    return bool((voxels.min(axis=0) == 0).any() or (voxels.max(axis=0) == np.array(shape) - 1).any())
-
-
-def _bbox(voxels: np.ndarray, shape: Sequence[int], pad: int) -> Tuple[slice, ...]:
-    low, high = voxels.min(axis=0) - pad, voxels.max(axis=0) + pad + 1
-    return tuple(slice(max(0, lo), min(size, hi)) for lo, hi, size in zip(low, high, shape))
-
-
 def piece_findings(labels: np.ndarray, coords: Dict[int, np.ndarray], min_piece: int = 50) -> List[Finding]:
     """Labels with a second connected piece (26-connectivity) of `min_piece` voxels or more."""
     findings = []
     structure = np.ones((3, 3, 3), dtype=bool)
     for label_id, voxels in coords.items():
-        box = _bbox(voxels, labels.shape, 0)
+        box = voxel_box(voxels, labels.shape, 0)
         pieces, n_pieces = ndimage.label(labels[box] == label_id, structure)
         if n_pieces < 2:
             continue
@@ -132,7 +124,7 @@ def indent_findings(
     structure = ball(radius_px).astype(bool)
     findings = []
     for label_id, voxels in coords.items():
-        box = _bbox(voxels, labels.shape, 2 * radius_px)
+        box = voxel_box(voxels, labels.shape, 2 * radius_px)
         region = labels[box]
         cell = region == label_id
         padded = np.pad(cell, radius_px)
@@ -150,12 +142,13 @@ def median_cell_size(labels: np.ndarray, coords: Optional[Dict[int, np.ndarray]]
     A crop needs 3 complete cells.
     """
     if coords is not None:
-        sizes = [len(v) for v in coords.values() if not _at_border(v, labels.shape) and len(v) >= MIN_CELL_SIZE]
+        sizes = [len(v) for v in coords.values()
+                 if not voxels_at_border(v, labels.shape).any() and len(v) >= MIN_CELL_SIZE]
     else:
         counts = np.bincount(labels.ravel())
         sizes = [counts[label_id] for label_id, bbox in enumerate(ndimage.find_objects(labels), start=1)
                  if bbox is not None and counts[label_id] >= MIN_CELL_SIZE
-                 and not any(sl.start == 0 or sl.stop == size for sl, size in zip(bbox, labels.shape))]
+                 and not box_at_border(bbox, labels.shape)]
     return float(np.median(sizes)) if len(sizes) >= 3 else None
 
 
@@ -172,7 +165,7 @@ def size_findings(
         return []
     return [
         Finding("cell", "size", inner_point(v), label_id) for label_id, v in coords.items()
-        if not _at_border(v, labels.shape) and len(v) >= MIN_CELL_SIZE
+        if not voxels_at_border(v, labels.shape).any() and len(v) >= MIN_CELL_SIZE
         and not size_range[0] <= len(v) / median <= size_range[1]
     ]
 
@@ -223,7 +216,7 @@ def reference_findings(
         free = ref_voxels[~annotated]
         mask = np.zeros(labels.shape, dtype=bool)
         mask[tuple(free.T)] = True
-        box = _bbox(free, labels.shape, 0)
+        box = voxel_box(free, labels.shape, 0)
         pieces, n_pieces = ndimage.label(mask[box])
         if n_pieces == 0:
             continue
@@ -240,7 +233,7 @@ def reference_findings(
         if counts.max() < 0.5 * len(voxels):
             continue
         ref_id = ref_ids[np.argmax(counts)]
-        box = _bbox(np.concatenate([voxels, ref_coords[ref_id]]), labels.shape, 1)
+        box = voxel_box(np.concatenate([voxels, ref_coords[ref_id]]), labels.shape, 1)
         cell = labels[box] == label_id
         free = (reference[box] == ref_id) & (labels[box] == 0)
         # The free voxels that are connected to the cell.
@@ -348,35 +341,20 @@ def row_proposals(labels: np.ndarray, corrected: np.ndarray, label_ids: Sequence
         background. The input is the label of the voxel at the detection; the controller drops a row once the voxel
         changes.
     """
-    foreground = (labels > 0) | (corrected > 0)
-    pairs, counts = np.unique(np.stack([labels[foreground], corrected[foreground]]), axis=1, return_counts=True)
-    inputs = np.bincount(labels[foreground].astype("int64"))
-    outputs = np.bincount(corrected[foreground].astype("int64"))
-    # An input and an output with a large shared part belong to one group (union-find over the pairs).
-    parent: Dict[Tuple[str, int], Tuple[str, int]] = {}
-
-    def root(node):
-        while parent.setdefault(node, node) != node:
-            node = parent[node]
-        return node
-
-    for a, b, n in zip(*pairs, counts):
-        if a > 0 and b > 0 and (n >= 0.1 * inputs[a] or n >= 0.1 * outputs[b]):
-            parent[root(("in", int(a)))] = root(("out", int(b)))
+    group_of = {}
+    for group_in, group_out in overlap_groups(labels, corrected, None, 0.1):
+        group_of.update({label_id: (group_in, group_out) for label_id in group_in})
 
     boxes = {"in": ndimage.find_objects(labels), "out": ndimage.find_objects(corrected)}
     proposals = {}
     for label_id in label_ids:
-        group = root(("in", int(label_id)))
-        members = [node for node in list(parent) if root(node) == group]
-        group_in = sorted(i for kind, i in members if kind == "in") or [int(label_id)]
-        group_out = sorted(i for kind, i in members if kind == "out")
+        group_in, group_out = group_of.get(int(label_id), ([int(label_id)], []))
+        members = [("in", i) for i in group_in] + [("out", i) for i in group_out]
         member_boxes = [boxes[kind][i - 1] for kind, i in members if i <= len(boxes[kind])]
         member_boxes = [box for box in member_boxes if box is not None]
         if not member_boxes:
             continue
-        box = tuple(slice(min(b[d].start for b in member_boxes), max(b[d].stop for b in member_boxes))
-                    for d in range(labels.ndim))
+        box = union_box(member_boxes, labels.shape)
         region, region_corrected = labels[box], corrected[box]
         in_group = np.isin(region, group_in)
         out_group = np.isin(region_corrected, group_out)

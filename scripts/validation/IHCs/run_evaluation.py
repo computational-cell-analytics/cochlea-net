@@ -3,9 +3,9 @@ import os
 from glob import glob
 
 import pandas as pd
-from flamingo_tools.json_util import check_new_key, update_json
+from flamingo_tools.json_utils import check_new_key, update_json
 from flamingo_tools.validation import (
-    _parse_annotation_path, compute_scores_for_annotated_slice, compute_scores_from_counts,
+    parse_annotation_path, compute_scores_for_annotated_slice, compute_scores_from_counts,
     fetch_data_for_evaluation,
 )
 
@@ -88,7 +88,7 @@ def run_evaluation(root, annotation_folders, output_file, cache_folder, segmenta
         annotations = sorted(glob(os.path.join(root, folder, "*.csv")))
         for annotation_path in annotations:
             print(annotation_path)
-            cochlea, slice_id = _parse_annotation_path(annotation_path)
+            cochlea, slice_id = parse_annotation_path(annotation_path)
 
             if segmentation_name in list(COMPONENT_DICT.keys()):
                 component = COMPONENT_DICT[segmentation_name][cochlea]

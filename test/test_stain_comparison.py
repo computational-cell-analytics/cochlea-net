@@ -1,5 +1,7 @@
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -176,6 +178,32 @@ class TestCompareStains(unittest.TestCase):
         self.assertTrue(unmatched)
         self.assertTrue(all(value is None for value in unmatched.values()))
         self.assertIsNotNone(summary["median"]["reference"]["matched"]["CTBP2_signal"])
+
+
+class TestCommandLine(unittest.TestCase):
+
+    def _run(self, *args):
+        # Windows does not add ".exe" to a command name with a dot, but shutil.which does.
+        executable = shutil.which(args[0])
+        self.assertIsNotNone(executable, f"The console script {args[0]} is not installed.")
+        result = subprocess.run([executable, *args[1:]], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+
+    def test_spot_intensity_help(self):
+        self._run("flamingo_tools.spot_intensity", "-h")
+
+    def test_stain_comparison(self):
+        reference, test = _tables()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            paths = [os.path.join(tmp_dir, name) for name in ("CTBP2_spots.tsv", "Homer1_spots.tsv")]
+            for table, path in zip((reference, test), paths):
+                table.to_csv(path, sep="\t", index=False)
+            output_folder = os.path.join(tmp_dir, "out")
+            self._run("flamingo_tools.stain_comparison", "-r", paths[0], "-t", paths[1],
+                      "--reference_channel", "CTBP2", "--test_channel", "Homer1", "-o", output_folder)
+            with open(os.path.join(output_folder, "summary.json")) as f:
+                summary = json.load(f)
+        self.assertEqual(summary["reference_name"], "CTBP2_spots")
 
 
 if __name__ == "__main__":
