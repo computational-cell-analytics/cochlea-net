@@ -17,9 +17,7 @@ from scipy.optimize import linear_sum_assignment
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
-from skimage.measure import regionprops_table
 from skimage.segmentation import relabel_sequential
-from tqdm import tqdm
 
 from .s3_utils import get_s3_path, BUCKET_NAME, SERVICE_ENDPOINT
 
@@ -201,36 +199,6 @@ def _naive_matching(annotations, segmentation, segmentation_ids, matching_tolera
     return tp_ids_objects, tp_ids_annotations
 
 
-# There is a bug in here that neither I nor o3 can figure out ...
-def _assignment_based_matching(annotations, segmentation, segmentation_ids, matching_tolerance, coordinates):
-    n_objects, n_annotations = len(segmentation_ids), len(annotations)
-
-    # In order to get the full distance matrix, we compute the distance to all objects for each annotation.
-    # This is not very efficient, but it's the most straight-forward and most rigorous approach.
-    scores = np.zeros((n_objects, n_annotations), dtype="float")
-    i = 0
-    for _, row in tqdm(annotations.iterrows(), total=n_annotations, desc="Compute pairwise distances"):
-        coordinate = tuple(int(np.round(row[coord])) for coord in coordinates)
-        distance_input = np.ones(segmentation.shape, dtype="bool")
-        distance_input[coordinate] = False
-        distances = distance_transform_edt(distance_input)
-
-        props = regionprops_table(segmentation, intensity_image=distances, properties=("label", "min_intensity"))
-        distances = props["min_intensity"]
-        assert len(distances) == scores.shape[0]
-        scores[:, i] = distances
-        i += 1
-
-    # Find the assignment of points to objects.
-    # These correspond to the TP ids in the point / object annotations.
-    tp_ids_objects, tp_ids_annotations = linear_sum_assignment(scores)
-    match_ok = scores[tp_ids_objects, tp_ids_annotations] <= matching_tolerance
-    tp_ids_objects, tp_ids_annotations = tp_ids_objects[match_ok], tp_ids_annotations[match_ok]
-    tp_ids_objects = segmentation_ids[tp_ids_objects]
-
-    return tp_ids_objects, tp_ids_annotations
-
-
 def compute_matches_for_annotated_slice(
     segmentation: np.typing.ArrayLike,
     annotations: pd.DataFrame,
@@ -276,8 +244,6 @@ def compute_matches_for_annotated_slice(
         annotations[coord] -= bb.start
         assert (annotations[coord] <= bb.stop).all()
 
-    # tp_ids_objects, tp_ids_annotations =\
-    #     _assignment_based_matching(annotations, segmentation, segmentation_ids, matching_tolerance, coordinates)
     tp_ids_objects, tp_ids_annotations =\
         _naive_matching(annotations, segmentation, segmentation_ids, matching_tolerance, coordinates)
     assert len(tp_ids_objects) == len(tp_ids_annotations)
@@ -756,33 +722,3 @@ def match_detections(
     fn_ann_ids = np.setdiff1d(np.arange(M), tp_ann_ids, assume_unique=True)
 
     return tp_det_ids, tp_ann_ids, fp_det_ids, fn_ann_ids
-
-
-def for_visualization(segmentation, annotations, matches):
-    green_red = ["#00FF00", "#FF0000"]
-
-    seg_vis = np.zeros_like(segmentation)
-    tps, fps = matches["tp_objects"], matches["fp"]
-    seg_vis[np.isin(segmentation, tps)] = 1
-    seg_vis[np.isin(segmentation, fps)] = 2
-
-    seg_props = dict(colormap={1: green_red[0], 2: green_red[1]})
-
-    point_vis = annotations.copy()
-    tps = matches["tp_annotations"]
-    match_properties = ["tp" if aid in tps else "fn" for aid in range(len(annotations))]
-    # The color cycle assigns the first color to the first property etc.
-    # So we need to set the first color to red if the first id is a false negative and vice versa.
-    color_cycle = green_red[::-1] if match_properties[0] == "fn" else green_red
-    point_props = dict(
-        properties={
-            "id": list(range(len(annotations))),
-            "match": match_properties,
-        },
-        face_color="match",
-        face_color_cycle=color_cycle,
-        border_width=0.25,
-        size=10,
-    )
-
-    return seg_vis, point_vis, seg_props, point_props

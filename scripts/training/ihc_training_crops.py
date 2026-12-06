@@ -71,10 +71,6 @@ def main():
         force_overwrite=args.force,
     )
 
-    # from flamingo_tools.analysis.training_data_utils import create_xlsx_for_crops
-    # save_path = os.path.join(args.json_dir, "ihc_center_location.xlsx")
-    # export_position_for_crop_centers(json_files, save_path=save_path)
-
     if args.output_folder is not None:
         # extract crops for cochlea(e)
         os.makedirs(args.output_folder, exist_ok=True)

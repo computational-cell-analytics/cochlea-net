@@ -8,16 +8,6 @@ import pandas as pd
 import zarr
 
 
-def get_voxel_size(imaris_file):
-    with h5py.File(imaris_file, "r") as f:
-        info = f["/DataSetInfo/Image"]
-        ext = [[float(b"".join(info.attrs[f"ExtMin{i}"]).decode()),
-                float(b"".join(info.attrs[f"ExtMax{i}"]).decode())] for i in range(3)]
-        size = [int(b"".join(info.attrs[dim]).decode()) for dim in ["X", "Y", "Z"]]
-        vsize = np.array([(max_ - min_) / s for (min_, max_), s in zip(ext, size)])
-    return vsize
-
-
 def get_transformation(imaris_file):
     with h5py.File(imaris_file) as f:
         info = f["DataSetInfo"]["Image"].attrs

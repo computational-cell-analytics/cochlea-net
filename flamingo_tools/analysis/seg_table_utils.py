@@ -150,55 +150,6 @@ def add_stain_intensity(
     return df
 
 
-def add_object_measures_to_table(
-    table_seg_path: str,
-    table_meas_path: str,
-    output_path: Optional[str] = None,
-    s3_seg: bool = False,
-    s3_meas: bool = False,
-    bg_mask: bool = False,
-    intensity_keyword: str = "median",
-):
-    """Add object measures to the main segmentation table.
-
-    Args:
-        table_seg_path: Path to segmentation table.
-        table_meas_path: Path to table with object measures.
-        output_path: Path to edited table. Default: Local segmentation table is overwritten. Required for S3.
-        s3_seg: Flag for segmentation table on S3 bucket.
-        s3_meas: Flag for measurement table on S3 bucket.
-        bg_mask: Object measures using background mask. Implicit if meas table contains "bg-mask".
-        intensity_keyword: Keyword for measurement table. Default: "median".
-    """
-    if output_path is None:
-        if s3_seg:
-            raise ValueError("Please provide a local output path for the segmentation table on S3.")
-        else:
-            output_path = table_seg_path
-
-    table_seg = read_table(table_seg_path, s3_seg)
-
-    table_meas = read_table(table_meas_path, s3_meas)
-
-    base_name = os.path.basename(table_meas_path).split(".")[0]
-    meas_content = base_name.split("_")
-    if "object-measures" not in meas_content[-1]:
-        warnings.warn("Change to default naming scheme for object measures: "
-                      "<cochlea>_<stain>_<seg_name>_object-measures.tsv"
-                      "<stain>_<seg_name>_object-measures.tsv")
-
-    if "bg-mask" in base_name:
-        bg_mask = True
-
-    if len(meas_content) == 4:
-        stain = meas_content[1]
-    else:
-        stain = meas_content[0]
-
-    table_seg = add_stain_intensity(table_seg, table_meas, stain, bg_mask=bg_mask, keyword=intensity_keyword)
-    table_seg.to_csv(output_path, sep="\t", index=False)
-
-
 def create_main_table(
     input_path: str,
     output_path: str,
