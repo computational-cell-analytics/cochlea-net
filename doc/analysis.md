@@ -572,7 +572,7 @@ python scripts/measurements/synapse_colocalization.py \
 ```
 The result has 486 valid IHCs, 6701 CTBP2 synapses, 3371 RibA synapses, and 3119 matched pairs.
 Thus, 92.5 % of the RibA synapses and 46.5 % of the CTBP2 synapses colocalize.
-The docstring of `fig_06d` in `scripts/figures/plot_fig6.py` has the same numbers, but with the two stains swapped.
+The docstring of `fig_06d` in `scripts/figures/plot_fig6.py` (at the tag `1.0.0`) has the same numbers, but with the two stains swapped.
 
 ## Synapse intensity
 

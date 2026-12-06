@@ -58,3 +58,10 @@ python3.11 -m pip install 'tensorflow[and-cuda]'
 python3.11 -m pip install stardist
 python3.11 -m pip install 'numpy<2'
 ```
+
+## Evaluation
+
+`eval_baseline.py` scores the segmentations of all baselines against the annotations of the validation crops.
+It prints the precision, recall, F1-score and run time of each baseline.
+With `-o <folder>`, it also writes `SGN.json` and `IHC.json`.
+The copies in `reproducibility/model_accuracy/` are the input of the figure scripts.
