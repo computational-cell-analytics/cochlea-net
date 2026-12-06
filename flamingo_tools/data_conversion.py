@@ -66,7 +66,10 @@ def _read_voxel_size_and_unit_flamingo(mdata_path):
                 voxel_size = float(line.split(" ")[-1])
                 break
     if voxel_size is None:
-        raise RuntimeError
+        raise RuntimeError(
+            f"The settings file {mdata_path} has no 'Plane spacing' line. "
+            "Make sure that the file is complete."
+        )
 
     unit = "micrometer"
 
@@ -96,7 +99,12 @@ def _read_start_position_flamingo(path):
             if (start_x is not None) and (start_y is not None) and (start_z is not None):
                 break
 
-    assert (start_x is not None) and (start_y is not None) and (start_z is not None)
+    missing = [name for name, value in zip("XYZ", (start_x, start_y, start_z)) if value is None]
+    if missing:
+        raise RuntimeError(
+            f"The settings file {path} has no {', '.join(missing)} line(s) after '<Start Position>'. "
+            "Make sure that the file is complete."
+        )
     start_position = [start_x, start_y, start_z]
     return start_position
 

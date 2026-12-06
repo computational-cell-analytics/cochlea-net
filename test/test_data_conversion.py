@@ -271,6 +271,25 @@ class TestRawConversion(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._convert()
 
+    def test_incomplete_settings_file_is_named(self):
+        settings = os.path.join(
+            self.root, "tile1", "S000_t000000_V000_R0001_X000_C00_I0_D0_P00000_Settings.txt"
+        )
+        with open(settings) as f:
+            lines = f.readlines()
+        for removed, expected in [
+            ("Plane spacing", "no 'Plane spacing' line"),
+            ("Y ", "no Y line(s) after '<Start Position>'"),
+            ("AOI width", "no 'AOI width' line(s)"),
+        ]:
+            with self.subTest(removed=removed):
+                with open(settings, "w") as f:
+                    f.writelines(line for line in lines if not line.startswith(removed))
+                with self.assertRaises(RuntimeError) as raised:
+                    self._convert(restart=True)
+                self.assertIn(settings, str(raised.exception))
+                self.assertIn(expected, str(raised.exception))
+
     def test_stage_dir_converts_and_cleans_up(self):
         stage_dir = os.path.join(self.folder, "stage")
         self._convert(stage_dir=stage_dir)
