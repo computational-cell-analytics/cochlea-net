@@ -5,8 +5,9 @@ The loop:
   The slices are z planes, or planes along the array axis nearest to the long axis of the cell.
 - A visit can change its target cell and the cells near it (the focus). All other cells are locked, until the
   user unlocks one (`Controller.unlock`).
-- Next: the edit is filled (`fill_visit`) and committed. A cell that the visit changes goes to the end of the
-  queue for another look. A cell that the visit does not change is done.
+- Next: the edit is filled (`fill_visit`), the small separate pieces that the fill leaves of the changed cells
+  go to a neighbour (`cleanup.clean_remnants`), and the result is committed. A cell that the visit changes goes
+  to the end of the queue for another look. A cell that the visit does not change is done.
 - Accept: as Next, but the cell is done in any case.
 - Reject drops a proposed cell, Defer moves the item to the end of the queue, Delete removes the cell.
 - A focus cell that the visit changes goes back into the queue only if the shape detectors flag it. A pending
@@ -30,7 +31,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage
 
-from .cleanup import clean_labels, clean_slice
+from .cleanup import clean_labels, clean_remnants, clean_slice
 from .dataset_cleanup import clean_changed_labels
 from .fill import fill_sparse, select_slices, visit_region
 from .issues import Item, inner_point, median_cell_size, shape_findings, template_cell
@@ -299,6 +300,8 @@ class Controller:
         self.messages: List[str] = []
         self.name_of: Callable[[int], str] = str
         self._median_size: Optional[float] = None
+        # The bounding boxes of the labels (`ndimage.find_objects`), cached until the labels change.
+        self._boxes: Optional[list] = None
 
     @classmethod
     def create(cls, image, labels, items, session, settings, propose=None, redetect=None,
@@ -541,8 +544,12 @@ class Controller:
             # The preview does not use up label ids.
             counter = iter(range(self.next_label, 2 ** 32))
             new_label = counter.__next__
-        return fill_visit(self.labels[visit.roi], edit, visit.axis, visit.local_slices, visit.editable, self.settings,
-                          new_label)
+        result, splits = fill_visit(self.labels[visit.roi], edit, visit.axis, visit.local_slices, visit.editable,
+                                    self.settings, new_label)
+        if self._boxes is None:
+            self._boxes = ndimage.find_objects(self.labels)
+        return clean_remnants(self.labels, visit.roi, result, visit.editable, self.settings.split_size,
+                              self._boxes), splits
 
     # The actions.
 
@@ -579,6 +586,7 @@ class Controller:
                 record["patch"] = None
             return None
         self.labels[roi] = after
+        self._boxes = None
         self.step += 1
         for label in entry["delta"]:
             self.last_change[int(label)] = self.step
@@ -727,7 +735,7 @@ class Controller:
         self.checked_at = int(state["checked_at"])
         self.last_change = {int(k): v for k, v in state["last_change"].items()}
         self.finished = bool(state["finished"])
-        self.visit, self.restored_edit, self._median_size = None, None, None
+        self.visit, self.restored_edit, self._median_size, self._boxes = None, None, None, None
         self._update_state()
         edit = None
         if record["patch"] is None:
@@ -831,6 +839,7 @@ class Controller:
                     "reasons": ",".join(sorted({record["kind"] for record in records}))}
             self.session.commit(tuple(sl.start for sl in roi), self.labels[roi], cleaned[roi], meta)
             self.labels[roi] = cleaned[roi]
+            self._boxes = None
             self.messages.append(f"The export cleanup changed {len(difference)} voxels: "
                                  + ", ".join(f"{n} {kind}" for kind, n in _count_kinds(records).items()) + ".")
         self.session.export(self.labels, original, output_path, table_path, keep)

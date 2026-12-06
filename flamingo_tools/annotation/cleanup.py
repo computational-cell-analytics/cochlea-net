@@ -198,6 +198,66 @@ def _clean_pieces(
     return splits
 
 
+def clean_remnants(
+    labels: np.ndarray,
+    roi: Tuple[slice, ...],
+    result: np.ndarray,
+    editable: Collection[int],
+    split_size: int = 1000,
+    boxes: Optional[Sequence[Optional[Tuple[slice, ...]]]] = None,
+) -> np.ndarray:
+    """Give the small separate pieces that a filled region leaves of its labels to a neighbour.
+
+    `clean_labels` sees only the region, so it keeps a piece at the region border: the cell can continue outside
+    the region. Here the pieces are checked in the crop. A piece of a changed label is a remnant if it has no
+    contact (26-neighbourhood) to the rest of the label in the crop, is not its largest piece, has less than
+    `split_size` voxels and lies in the region. It goes to the touching editable label with the most face
+    contacts, or to the background. Example: the fill keeps a part of an old label between two edit slices after
+    the user painted it over on both slices, and the part touches the crop face.
+
+    Args:
+        labels: The labels of the crop before the change of the region.
+        roi: The region.
+        result: The new labels of the region.
+        editable: The labels that may change.
+        split_size: The minimal size in voxels of a separate piece that stays.
+        boxes: The bounding box of each label in `labels`, as from `ndimage.find_objects`. Computed if None.
+
+    Returns:
+        The cleaned labels of the region.
+    """
+    out = result.copy()
+    ids = _changed_ids(out, labels[roi], editable)
+    if not len(ids):
+        return out
+    if boxes is None:
+        boxes = ndimage.find_objects(labels)
+    candidates = set(editable)
+    for label_id in ids:
+        box = boxes[label_id - 1] if label_id - 1 < len(boxes) else None
+        if box is None:
+            box = roi
+        box = tuple(slice(min(a.start, r.start), max(a.stop, r.stop)) for a, r in zip(box, roi))
+        inner = tuple(slice(r.start - b.start, r.stop - b.start) for r, b in zip(roi, box))
+        context = labels[box].copy()
+        context[inner] = out
+        pieces, n_pieces = ndimage.label(context == label_id, np.ones((3, 3, 3), dtype=bool))
+        if n_pieces < 2:
+            continue
+        sizes = np.bincount(pieces.ravel())
+        sizes[0] = 0
+        outside = pieces.copy()
+        outside[inner] = 0
+        crossing = set(np.unique(outside).tolist())
+        local = pieces[inner]
+        for piece_id in np.flatnonzero((sizes > 0) & (sizes < split_size)):
+            if piece_id == np.argmax(sizes) or piece_id in crossing:
+                continue
+            piece = local == piece_id
+            out[piece] = _contact_label(out, piece, candidates - {int(label_id)}, FACES_3D)
+    return out
+
+
 def clean_labels(
     labels: np.ndarray,
     before: np.ndarray,

@@ -160,5 +160,36 @@ class TestCleanLabels(unittest.TestCase):
         self.assertEqual(splits, {})
 
 
+class TestCleanRemnants(unittest.TestCase):
+
+    def test_remnants(self):
+        from flamingo_tools.annotation.cleanup import clean_remnants
+
+        # Cell 1 and cell 2 side by side along y; both touch the crop face x = 0.
+        labels = np.zeros((20, 20, 16), dtype="uint32")
+        labels[2:18, 2:9, 0:8] = 1
+        labels[2:18, 9:16, 0:8] = 2
+        roi = (slice(0, 20), slice(0, 20), slice(0, 12))
+        # The edit gives the upper part of cell 1 to cell 2. The fill keeps a flat part of cell 1 between two edit
+        # slices, at the crop face: a remnant without contact to the rest of cell 1.
+        result = labels[roi].copy()
+        result[10:18, 2:9, 0:8] = 2
+        result[13:15, 3:7, 0:2] = 1
+        # A small piece of cell 1 that continues outside the region (x >= 12) stays: the region does not hold it.
+        labels[14:16, 17:19, 10:14] = 1
+        result[14:16, 17:19, 10:12] = 1
+        cleaned = clean_remnants(labels, roi, result, [1, 2], split_size=1000)
+        np.testing.assert_array_equal(cleaned[13:15, 3:7, 0:2], 2)
+        np.testing.assert_array_equal(cleaned[14:16, 17:19, 10:12], 1)
+        self.assertEqual(int((cleaned == 1).sum()), int((result == 1).sum()) - 16)
+
+        # A remnant of split_size voxels or more stays, and a locked label is no target.
+        np.testing.assert_array_equal(clean_remnants(labels, roi, result, [1, 2], split_size=16), result)
+        cleaned = clean_remnants(labels, roi, result, [1], split_size=1000)
+        np.testing.assert_array_equal(cleaned[13:15, 3:7, 0:2], 0)
+        # Without a change, nothing happens.
+        np.testing.assert_array_equal(clean_remnants(labels, roi, labels[roi], [1, 2]), labels[roi])
+
+
 if __name__ == "__main__":
     unittest.main()

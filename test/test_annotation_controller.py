@@ -70,6 +70,8 @@ class TestController(unittest.TestCase):
         from scipy import ndimage
 
         redetect = mock.Mock(return_value=[])
+        # The halves of a cut cell are cells, not remnants (the synthetic cells have about 1300 voxels).
+        self.settings.split_size = 100
         controller = self.controller(redetect=redetect)
         visit = controller.view()
         # The cells 3 and 5 touch cell 4, so they can change; no other cell is in the region.
@@ -517,6 +519,34 @@ class TestController(unittest.TestCase):
             slices = list(visit.slices)
             self.assertTrue(controller.unlock(3))
             self.assertEqual(visit.slices, slices)
+
+    def test_remnant_at_crop_face(self):
+        from scipy import ndimage
+
+        from flamingo_tools.annotation.controller import fill_visit
+
+        # A flat part of cell 4 between the edit slices 24 and 28 reaches the crop face x = 39.
+        self.labels = self.gt.copy()
+        plate = (slice(27, 28), slice(38, 42), slice(22, 40))
+        self.labels[plate] = np.where(self.labels[plate] == 0, 4, self.labels[plate])
+        controller = self.controller([self.items[0]])
+        visit = controller.view()
+        self.assertEqual(visit.roi[2].stop, 40)
+        self.assertFalse(np.isin(np.arange(25, 28), visit.slices).any())
+        # The edit gives the side of cell 4 next to the flat part (y >= 37) to a new cell on all slices.
+        edit = controller.prefill()
+        new = controller.new_label()
+        y = np.indices(edit.shape)[1] + visit.roi[1].start
+        edit[(edit == 4) & (y >= 37)] = new
+        # The fill keeps the flat part as a separate piece of cell 4 at the region border, which is the crop face.
+        filled, _ = fill_visit(self.labels[visit.roi], edit, visit.axis, visit.local_slices, visit.editable,
+                               self.settings)
+        self.assertEqual(ndimage.label(filled == 4, np.ones((3, 3, 3)))[1], 2)
+        # The crop has no more of cell 4 there, so the preview and the commit give the piece to the new cell.
+        preview = controller.preview(edit)
+        self.assertEqual(ndimage.label(preview == 4, np.ones((3, 3, 3)))[1], 1)
+        self.assertTrue(controller.next(edit))
+        self.assertTrue((self.labels[27, 38:42, 26:40] == new).all())
 
 
 class TestPrepareCorrection(unittest.TestCase):

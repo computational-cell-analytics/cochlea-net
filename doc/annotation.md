@@ -211,6 +211,12 @@ the focus cells change, and only near the voxels that the edit changed:
    cell between the slices next to it; these specks are connected to the cell in 3D. A speck that does not touch
    the change stays, for example one from before the edit. Then step 4 runs again, without new cells.
 6. Holes: the holes of a changed cell near the change, in 3D and on the planes along each axis.
+7. Remnants: steps 4 and 5 see only the visit region, so they keep a piece at the region border, because the cell
+   can continue outside the region. This step checks the pieces in the whole crop. A piece of a changed cell that
+   has no contact to the rest of the cell in the crop, is not its largest piece, has less than 1000 voxels
+   (`--split_size`) and lies in the region goes to the touching focus cell with the most contacts, or to the
+   background. Example: you paint a cell over on all slices, and the fill keeps a flat part of it between two
+   slices at the crop face.
 
 The preview (`g`) shows the cleaned result. `scripts/annotation/clean_annotation.py` runs steps 3, 4 and 6 on a
 finished annotation, for the cells that differ from the base. `scripts/annotation/replay_session.py` computes a
