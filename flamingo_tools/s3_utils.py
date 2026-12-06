@@ -144,7 +144,7 @@ def table_name_prefix(cochlea: str, seg_channel: str) -> str:
 def check_s3_credentials(
     bucket_name: Optional[str], service_endpoint: Optional[str], credential_file: Optional[str]
 ) -> Tuple[str, str, str]:
-    """Check if S3 parameter and credentials were set as input arguments, as environment variables, or as globals.
+    """Get the S3 parameters and credentials from the arguments, the environment variables, or the module defaults.
 
     Args:
         bucket_name: S3 bucket name
@@ -157,29 +157,9 @@ def check_s3_credentials(
         credential_file
     """
     if bucket_name is None:
-        bucket_name = os.getenv("BUCKET_NAME")
-        if bucket_name is None:
-            if "BUCKET_NAME" in globals():
-                bucket_name = BUCKET_NAME
-            else:
-                raise ValueError(
-                    "Provide a bucket name for accessing S3 data.\n"
-                    "Either by using an optional argument or exporting an environment variable:\n"
-                    "--s3_bucket_name <bucket_name>\n"
-                    "export BUCKET_NAME=<bucket_name>"
-                )
-
+        bucket_name = os.getenv("BUCKET_NAME", BUCKET_NAME)
     if service_endpoint is None:
-        service_endpoint = os.getenv("SERVICE_ENDPOINT")
-        if service_endpoint is None:
-            if "SERVICE_ENDPOINT" in globals():
-                service_endpoint = SERVICE_ENDPOINT
-            else:
-                raise ValueError(
-                    "Provide a service endpoint for accessing S3 data.\n"
-                    "Either by using an optional argument or exporting an environment variable:\n"
-                    "--s3_service_endpoint <endpoint>\n"
-                    "export SERVICE_ENDPOINT=<endpoint>")
+        service_endpoint = os.getenv("SERVICE_ENDPOINT", SERVICE_ENDPOINT)
 
     if credential_file is None:
         access_key = os.getenv("AWS_ACCESS_KEY_ID")

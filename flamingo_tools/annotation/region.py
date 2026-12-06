@@ -24,7 +24,7 @@ from scipy.spatial import cKDTree
 from ..voxel_utils import projected_extent
 from .cleanup import clean_labels
 from .crop_reference import model_rank
-from .issues import RowContext, annotation_row_path, cell_voxels, inner_point
+from .issues import Item, RowContext, annotation_row_path, cell_voxels, inner_point
 
 # The shape of a typical IHC relative to the typical IHC of the crop: size, length along the local axis and width
 # along the path (the limits of the class 'normal' of `correct_ihc_row`).
@@ -430,8 +430,6 @@ def region_items(
 
     A cell without voxels is a missing cell at its anchor.
     """
-    from .issues import Item
-
     items = []
     for label_id, cell in cells:
         if label_id == 0:

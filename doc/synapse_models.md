@@ -85,8 +85,8 @@ The data folders are `$ROOT/training_data/synapses/v12_train_data` and `v12_test
 - The manual annotations stay as they are, after a visual check of the v11 false positives.
 - Every crop has a standard name, `<cochlea>_crop_<part>_CTBP2` (for the v11 crops the
   `Standardized` name of `doc/data/synapses_v5.tsv`). The images and labels are byte copies.
-  `doc/training_data_synapses_v12.tsv` maps each name to the original name. Each data folder has a
-  README, `crops.tsv` and `changes.tsv`.
+  `doc/data/records/training_data_synapses_v12.tsv` maps each name to the original name. Each
+  data folder has a README, `crops.tsv` and `changes.tsv`.
 - The consensus labels are those of v11 (1,149 points). An older copy with 1,133 points exists;
   the build script stops if the consensus point counts differ (val 416, test 733).
 

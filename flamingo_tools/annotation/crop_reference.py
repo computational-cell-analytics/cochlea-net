@@ -44,7 +44,7 @@ def _table_entry(name: str) -> Optional[Dict[str, str]]:
     """The row of a crop in the tables of the training data, by its original name."""
     for path in sorted(glob.glob(os.path.join(TABLE_FOLDER, "*.tsv"))):
         table = pd.read_csv(path, sep="\t", dtype=str)
-        if "Original" not in table.columns:
+        if not {"Original", "Standardized"}.issubset(table.columns):
             continue
         match = table[table["Original"] == name]
         if len(match):
