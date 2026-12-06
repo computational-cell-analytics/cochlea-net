@@ -46,7 +46,7 @@ def main():
     args = parser.parse_args()
     root = args.root
 
-    images, labels = get_image_and_label_paths(root)
+    images, labels, _ = get_image_and_label_paths(root)
 
     check_visually(images, labels)
     if args.check_labels:
