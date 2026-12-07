@@ -698,6 +698,20 @@ In the axis titles, `bg` is the `background` of the spot, the median of its loca
 Their intensity is the median of the object minus the median of the regional background, see above.
 Thus the synapse values are not comparable with the SGN and IHC values.
 
+### Synapse model of the MWfLS panels
+
+`--synapse_model` of `plot_mwfls.py` selects the synapse detections of the main panels:
+- `v3` (default): the sources of `SYNAPSE_DICT`, `synapse_v3_ihc_v11` on `IHC_v11`.
+- `v12`: the v12-ens detections `synapse_v12_ihc_v11b`. They count for the IHCs of `IHC_v11b`, so the IHC counts also come from `IHC_v11b`. The supplement then shows the v12 synapses as a third model generation.
+
+`IHC_v11b` has no VGlut3 object measures on S3.
+Thus run `v12` with `--intensity SGN synapse`.
+The IHC intensity cells of Table 3 then stay empty.
+Write the output to a separate folder, so that it does not replace the v3 panels:
+```bash
+python plot_mwfls.py -f <plots_synapse_v12> --synapse_model v12 --intensity SGN synapse
+```
+
 ## Synapse crops
 
 `reproducibility/block_extraction` has crops for the stains CTBP2, Homer1 and Vglut3 and the IHC segmentation.

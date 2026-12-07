@@ -240,6 +240,15 @@ class TestPlotMwfls(unittest.TestCase):
         self.assertEqual(first["Synapse intensity"], "")
         self.assertEqual(last["Synapse #"], f"2.5 ± {np.std(indices, ddof=1):.1f}")
 
+        # A structure without intensities, e.g. IHC_v11b without Vglut3 measures, has empty intensity cells.
+        tables["IHC"] = {name: table.drop(columns="intensity") for name, table in tables["IHC"].items()}
+        table = plot_mwfls.measurements_table(tables)
+        self.assertTrue(table["IHC_intensity_mean"].isna().all())
+        self.assertEqual(table["IHC_intensity_n"].tolist(), [0] * len(table))
+        formatted = plot_mwfls.format_measurements_table(table)
+        self.assertEqual(formatted["IHC intensity"].tolist(), [""] * len(table))
+        self.assertEqual(formatted["SGN intensity"].iloc[0], first["SGN intensity"])
+
     def test_load_tables_versions(self):
         plot_mwfls = self.plot_mwfls
         name = plot_mwfls.cohort_cochleae("mwfls")[0]
@@ -267,11 +276,43 @@ class TestPlotMwfls(unittest.TestCase):
             # Without versions, the sources of Fig 2 and 3.
             read.clear()
             plot_mwfls.load_tables(cohorts=["mwfls"], intensity=())
+            defaults = list(read)
+
+            # A partial mapping replaces only its structures.
+            read.clear()
+            plot_mwfls.load_tables(cohorts=["mwfls"], intensity=(), versions=plot_mwfls.SYNAPSE_MODELS["v12"])
+            overrides = list(read)
         synapse_entry = plot_mwfls.SYNAPSE_DICT[name]
-        self.assertEqual(read, [
+        self.assertEqual(defaults, [
             (name, "SGN", plot_mwfls.SGN_VERSION["mwfls"]), (name, "IHC", synapse_entry["ihc_table_name"]),
             (name, "synapse", synapse_entry["synapse_table_name"]),
         ])
+        self.assertEqual(overrides, [
+            (name, "SGN", plot_mwfls.SGN_VERSION["mwfls"]), (name, "IHC", "IHC_v11b"),
+            (name, "synapse", "synapse_v12_ihc_v11b"),
+        ])
+
+    def test_synapse_models(self):
+        plot_mwfls = self.plot_mwfls
+        # The default synapse model gives the sources of SYNAPSE_DICT, so the default panels do not change.
+        v3 = plot_mwfls.SYNAPSE_MODELS["v3"]
+        for cohort in plot_mwfls.COHORTS:
+            for name in plot_mwfls.cohort_cochleae(cohort):
+                entry = plot_mwfls.SYNAPSE_DICT[name]
+                self.assertEqual((entry["ihc_table_name"], entry["synapse_table_name"]), (v3["IHC"], v3["synapse"]))
+                for versions in plot_mwfls.SYNAPSE_MODELS.values():
+                    self.assertIn(versions["IHC"], plot_mwfls.VALUE_DICT[name]["IHC"], name)
+        self.assertEqual(set(plot_mwfls.SUPPLEMENT_MODELS), set(plot_mwfls.SYNAPSE_MODELS))
+        for models in plot_mwfls.SUPPLEMENT_MODELS.values():
+            self.assertTrue(set(models) <= set(plot_mwfls.MODEL_VERSIONS))
+
+    def test_axis_models(self):
+        plot_mwfls = self.plot_mwfls
+        models = ["cochleanet", "mwfls", "mwfls_v12"]
+        self.assertEqual(plot_mwfls._axis_models(models, "SGN"), ["cochleanet", "mwfls"])
+        self.assertEqual(plot_mwfls._axis_models(models, "IHC"), ["cochleanet", "mwfls"])
+        self.assertEqual(plot_mwfls._axis_models(models, "synapse"), models)
+        self.assertEqual(plot_mwfls._axis_models(["mwfls_v12", "mwfls"], "SGN"), ["mwfls_v12"])
 
     def test_model_versions_are_registered(self):
         # load_tables checks each count against VALUE_DICT and reads the components from COCHLEA_DICT.
@@ -307,11 +348,18 @@ class TestPlotMwfls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self._write_accuracy(tmp)
             table = plot_mwfls.model_accuracy("SGN", tmp)
-            self.assertEqual(table["model"].tolist(), list(plot_mwfls.MODEL_VERSIONS))
+            self.assertEqual(table["model"].tolist(), plot_mwfls.SUPPLEMENT_MODELS["v3"])
             self.assertEqual(table[["tp", "fp", "fn"]].values.tolist(), [[18, 2, 5]] * 2)
             # The scores are rounded to 3 decimals, as in the accuracy files.
             self.assertEqual(table["precision"].tolist(), [0.9] * 2)
             self.assertEqual(table["f1-score"].tolist(), [round(36 / 43, 3)] * 2)
+
+            # The v12 generation shares the SGN model of "mwfls" and adds a synapse model.
+            models = plot_mwfls.SUPPLEMENT_MODELS["v12"]
+            self.assertEqual(plot_mwfls.model_accuracy("SGN", tmp, models)["model"].tolist(), ["cochleanet", "mwfls"])
+            self.assertEqual(plot_mwfls.model_accuracy("synapse", tmp, models)["model"].tolist(), models)
+            with self.assertRaisesRegex(KeyError, "ACCURACY_ENTRIES has no SGN key"):
+                plot_mwfls.model_accuracy("SGN", tmp, ["cochleanet", "mwfls_v12"])
 
             self._write_accuracy(tmp, crops_b=["a", "c"])
             with self.assertRaises(ValueError):
@@ -338,37 +386,47 @@ class TestPlotMwfls(unittest.TestCase):
     def test_repository_model_accuracy(self):
         # The accuracy files of the repository hold the keys of ACCURACY_ENTRIES on the same crops.
         plot_mwfls = self.plot_mwfls
-        for structure in plot_mwfls.ACCURACY_ENTRIES:
-            table = plot_mwfls.model_accuracy(structure)
-            self.assertEqual(len(table), len(plot_mwfls.MODEL_VERSIONS))
+        for models in plot_mwfls.SUPPLEMENT_MODELS.values():
+            for structure in plot_mwfls.ACCURACY_ENTRIES:
+                table = plot_mwfls.model_accuracy(structure, models=models)
+                self.assertEqual(table["model"].tolist(), plot_mwfls._axis_models(models, structure))
+        # v12-ens at (0.15, 1) on the test v11 crops, see doc/synapse_models.md "The ensemble result".
+        table = plot_mwfls.model_accuracy("synapse", models=plot_mwfls.SUPPLEMENT_MODELS["v12"])
+        self.assertEqual(table.set_index("model").loc["mwfls_v12", "f1-score"], 0.912)
 
     def test_plot_counts_by_model(self):
         import matplotlib.pyplot as plt
 
         plot_mwfls = self.plot_mwfls
         _, tables = self._tables(plot_mwfls.COHORTS)
-        tables_by_model = {model: tables for model in plot_mwfls.MODEL_VERSIONS}
         n_cochleae = sum(len(plot_mwfls.cohort_cochleae(cohort)) for cohort in plot_mwfls.COHORTS)
 
-        for remove_outliers in (False, True):
-            figures = []
-            with mock.patch.object(plot_mwfls, "save_panel", side_effect=lambda fig, *args: figures.append(fig)):
-                plot_mwfls.plot_counts_by_model(tables_by_model, "unused", remove_outliers=remove_outliers)
-            fig, = figures
-            fig.canvas.draw()
-            axes = [ax for ax in fig.axes if ax.get_title()]
-            self.assertEqual(len(axes), 3)
-            for ax, structure in zip(axes, ("SGN", "IHC", "synapse")):
-                labels = [plot_mwfls.VERSION_LABELS[versions[structure]]
-                          for versions in plot_mwfls.MODEL_VERSIONS.values()]
-                self.assertEqual([label.get_text() for label in ax.get_xticklabels()], labels * 2)
-                # One gray line per cochlea joins its values, also for an outlier.
-                lines = [line for line in ax.get_lines() if line.get_gid() == "cochlea_pair"]
-                self.assertEqual(len(lines), n_cochleae)
-                self.assertTrue(all(len(line.get_xdata()) == len(plot_mwfls.MODEL_VERSIONS) for line in lines))
-            legend, = fig.legends
-            self.assertEqual(len(legend.get_texts()), len(plot_mwfls.COHORTS))
-            plt.close(fig)
+        for models in plot_mwfls.SUPPLEMENT_MODELS.values():
+            tables_by_model = {model: tables for model in models}
+            for remove_outliers, structures in ((False, ("SGN", "IHC", "synapse")), (True, ("synapse",))):
+                figures = []
+                with mock.patch.object(plot_mwfls, "save_panel", side_effect=lambda fig, *args: figures.append(fig)):
+                    plot_mwfls.plot_counts_by_model(
+                        tables_by_model, "unused", remove_outliers=remove_outliers, structures=structures,
+                    )
+                fig, = figures
+                fig.canvas.draw()
+                axes = [ax for ax in fig.axes if ax.get_title()]
+                self.assertEqual(len(axes), len(structures))
+                for ax, structure in zip(axes, structures):
+                    axis_models = plot_mwfls._axis_models(models, structure)
+                    labels = [plot_mwfls.VERSION_LABELS[plot_mwfls.MODEL_VERSIONS[model][structure]]
+                              for model in axis_models]
+                    self.assertEqual([label.get_text() for label in ax.get_xticklabels()], labels * 2)
+                    # One gray line per cochlea joins its values, also for an outlier.
+                    lines = [line for line in ax.get_lines() if line.get_gid() == "cochlea_pair"]
+                    self.assertEqual(len(lines), n_cochleae)
+                    self.assertTrue(all(len(line.get_xdata()) == len(axis_models) for line in lines))
+                self.assertEqual(axes[0].get_ylabel(), "Count per cochlea" if len(structures) > 1 else
+                                 "Mean per cochlea")
+                legend, = fig.legends
+                self.assertEqual(len(legend.get_texts()), len(plot_mwfls.COHORTS))
+                plt.close(fig)
 
     def test_plot_model_accuracy(self):
         plot_mwfls = self.plot_mwfls
@@ -377,8 +435,11 @@ class TestPlotMwfls(unittest.TestCase):
             table = plot_mwfls.plot_model_accuracy(os.path.join(tmp, "accuracy"), data_dir=tmp)
             self.assertTrue(os.path.isfile(os.path.join(tmp, "accuracy.pdf")))
             self.assertTrue(os.path.isfile(os.path.join(tmp, "accuracy.png")))
-        n_models = len(plot_mwfls.MODEL_VERSIONS)
-        self.assertEqual(table["structure"].tolist(), [s for s in plot_mwfls.ACCURACY_ENTRIES for _ in range(n_models)])
+            table_v12 = plot_mwfls.plot_model_accuracy(
+                os.path.join(tmp, "accuracy_v12"), data_dir=tmp, models=plot_mwfls.SUPPLEMENT_MODELS["v12"],
+            )
+        self.assertEqual(table["structure"].tolist(), [s for s in plot_mwfls.ACCURACY_ENTRIES for _ in range(2)])
+        self.assertEqual(table_v12["structure"].tolist(), ["SGN", "SGN", "IHC", "IHC", "synapse", "synapse", "synapse"])
 
     def test_cohort_colors_are_panel_colors(self):
         # util.COHORT_DICT holds the hex values, because util does not import panel_style.
