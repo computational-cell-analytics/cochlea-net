@@ -715,6 +715,25 @@ python plot_mwfls.py -f <plots_synapse_v12> --synapse_model v12 --intensity SGN 
 Each run also writes the 03b variants `_all_cochleae`.
 They have no outlier, so every cochlea is part of the cohort mean.
 
+### Synapse model comparison
+
+`scripts/figures/plot_synapse_models.py` compares the synapses of v3, v11 and v12-ens on the whole MWfLS and iDISCO cochleae.
+A whole cochlea has no ground truth, so the comparison shows differences and plausibility, not accuracy.
+The reference model is v3 on `IHC_v11`, and the new model is v12-ens on `IHC_v11b`.
+The new-spot SNR needs the CtBP2 spot-intensity tables of `synapse_v12_ihc_v11b` on S3.
+
+| Output file | Content |
+|---|---|
+| `synapse_counts_by_model` | Synapses per IHC of each cochlea for v3, v11 and v12, with a gray line per cochlea. `_outlier` marks the cochleae of `OUTLIER_DICT`. |
+| `synapse_coverage` | One axis per cochlea: the rolling mean of the synapses per IHC (11 IHCs) along the cochlea, v3 in gray and v12 in the cohort color. The ticks below 0 mark the IHCs without a synapse. A stretch of ticks of only v12 can be a missing part of the v12 prediction. |
+| `synapse_overlap` | The share of the v3 synapses that v12 keeps, and the share of the v12 synapses without a v3 partner. The match is one to one, within 1 µm, over all detections of both tables. |
+| `synapse_new_spot_snr` | The CtBP2 SNR of the v12 synapses with a v3 partner (gray) and without one (cohort color). The dashed line is SNR 3. |
+| `synapse_model_comparison.tsv` | One row per cochlea with all values of the panels, the longest run of IHCs without a synapse, and its length fractions. |
+
+```bash
+python plot_synapse_models.py -f <plots_synapse_v12>
+```
+
 ## Synapse crops
 
 `reproducibility/block_extraction` has crops for the stains CTBP2, Homer1 and Vglut3 and the IHC segmentation.
