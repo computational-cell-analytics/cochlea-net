@@ -713,12 +713,12 @@ def plot_synapses_by_tonotopy(
     trendline: bool = False,
     plot: bool = False,
     show_legend: bool = False,
+    outliers=tuple(OUTLIER_DICT["synapse"]),
 ):
     """Plot the synapses per IHC along the cochlea for the cochleae of both cohorts.
 
-    Each cochlea has a shade of its cohort color and the cohort symbol. The synapse outliers of
-    OUTLIER_DICT are drawn as outlier crosses and stay out of the cohort mean. The counts of
-    Meyer et al. 2009 are the black line.
+    Each cochlea has a shade of its cohort color and the cohort symbol. The outliers are drawn as
+    outlier crosses and stay out of the cohort mean. The counts of Meyer et al. 2009 are the black line.
 
     Args:
         tables: Output of load_tables.
@@ -727,6 +727,7 @@ def plot_synapses_by_tonotopy(
         trendline: Draw the mean over the cochleae of each cohort as dashed line.
         plot: Show interactive plot.
         show_legend: Add a legend with one column per cohort right of the plot.
+        outliers: Names of the outlier cochleae. By default, the synapse outliers of OUTLIER_DICT.
     """
     fig, ax = new_panel(*PANEL_SIZES["synapses_legend" if show_legend else "synapses"])
     point_size = (0.75 * MARKER_SIZE) ** 2
@@ -734,7 +735,7 @@ def plot_synapses_by_tonotopy(
     for cohort in COHORTS:
         color = COHORT_DICT[cohort]["color"]
         cochleae = cohort_cochleae(cohort)
-        included = [name for name in cochleae if name not in OUTLIER_DICT["synapse"]]
+        included = [name for name in cochleae if name not in outliers]
         cochlea_colors = dict(zip(included, group_shades(color, len(included), hue_range=SHADE_HUE_RANGE[cohort])))
         profiles, entries = {}, []
         for name in cochleae:
@@ -1109,6 +1110,16 @@ def main():
     plot_synapses_by_tonotopy(
         tables, out("fig_03b_synapses_by_tonotopy_trendline_legend"), plot=args.plot, trendline=True,
         show_legend=True,
+    )
+    # The variants "_all_cochleae" have no outlier: every cochlea is part of the cohort mean.
+    plot_synapses_by_tonotopy(tables, out("fig_03b_synapses_by_tonotopy_all_cochleae"), plot=args.plot, outliers=())
+    plot_synapses_by_tonotopy(
+        tables, out("fig_03b_synapses_by_tonotopy_trendline_all_cochleae"), plot=args.plot, trendline=True,
+        outliers=(),
+    )
+    plot_synapses_by_tonotopy(
+        tables, out("fig_03b_synapses_by_tonotopy_trendline_legend_all_cochleae"), plot=args.plot, trendline=True,
+        show_legend=True, outliers=(),
     )
 
 

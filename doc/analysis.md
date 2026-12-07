@@ -712,6 +712,9 @@ Write the output to a separate folder, so that it does not replace the v3 panels
 python plot_mwfls.py -f <plots_synapse_v12> --synapse_model v12 --intensity SGN synapse
 ```
 
+Each run also writes the 03b variants `_all_cochleae`.
+They have no outlier, so every cochlea is part of the cohort mean.
+
 ## Synapse crops
 
 `reproducibility/block_extraction` has crops for the stains CTBP2, Homer1 and Vglut3 and the IHC segmentation.

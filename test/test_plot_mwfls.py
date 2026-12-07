@@ -441,6 +441,35 @@ class TestPlotMwfls(unittest.TestCase):
         self.assertEqual(table["structure"].tolist(), [s for s in plot_mwfls.ACCURACY_ENTRIES for _ in range(2)])
         self.assertEqual(table_v12["structure"].tolist(), ["SGN", "SGN", "IHC", "IHC", "synapse", "synapse", "synapse"])
 
+    def test_plot_synapses_by_tonotopy_outliers(self):
+        import matplotlib.pyplot as plt
+
+        plot_mwfls = self.plot_mwfls
+        # Cochlea i of a cohort has i synapses at each IHC, at every length fraction.
+        tables = {"IHC": {}}
+        for cohort in plot_mwfls.COHORTS:
+            for i, name in enumerate(plot_mwfls.cohort_cochleae(cohort)):
+                tables["IHC"][name] = pd.DataFrame({
+                    "length_fraction": np.linspace(0, 1, 50), "syn_per_IHC": np.full(50, i),
+                })
+        names = plot_mwfls.cohort_cochleae("mwfls")
+        outlier = plot_mwfls.OUTLIER_DICT["synapse"][0]
+        means = {}
+        for key, outliers in (("default", plot_mwfls.OUTLIER_DICT["synapse"]), ("all", ())):
+            figures = []
+            with mock.patch.object(plot_mwfls, "save_panel", side_effect=lambda fig, *args: figures.append(fig)):
+                plot_mwfls.plot_synapses_by_tonotopy(tables, "unused", trendline=True, outliers=outliers)
+            fig, = figures
+            color = plot_mwfls.COHORT_DICT["mwfls"]["color"]
+            line, = [
+                line for line in fig.axes[0].get_lines() if line.get_linestyle() == "--" and line.get_color() == color
+            ]
+            means[key] = np.nanmean(line.get_ydata())
+            plt.close(fig)
+        included = [i for i, name in enumerate(names) if name != outlier]
+        self.assertAlmostEqual(means["default"], np.mean(included))
+        self.assertAlmostEqual(means["all"], np.mean(range(len(names))))
+
     def test_cohort_colors_are_panel_colors(self):
         # util.COHORT_DICT holds the hex values, because util does not import panel_style.
         plot_mwfls = self.plot_mwfls
