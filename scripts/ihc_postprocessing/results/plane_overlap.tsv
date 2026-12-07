@@ -1,0 +1,3 @@
+plane	cochlea	z	crop	folder_split	n_points	n_inside	point_index
+MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	M-LR-000226-L_crop_2216-0850-1675_Vglut3	train	7	3	2 3 5
+MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	M-LR-000226-L_crop_0516-1274-1078_Vglut3	train	35	13	0 1 2 23 24 25 26 27 28 29 30 33 34

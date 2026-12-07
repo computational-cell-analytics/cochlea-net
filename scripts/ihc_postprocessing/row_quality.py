@@ -2,7 +2,8 @@
 
 `ihc_row_quality` (flamingo_tools/postprocessing/ihc_quality.py) flags row instances whose size, main-axis length,
 elongation or axis direction differs from their neighbours, gaps in the row, and extra instances next to the row.
-The data are the refined annotations of the IHC_v11 training crops (common.CROP_ROOT). See README.md, section 12.
+The data are the annotated crops of the sets D and V of the frozen split (common.gt_crops). See README.md,
+section 12.
 
 The ellipsoid tables of the row instances come from the S3 segmentations (30-70 s per cochlea). Each step computes
 the missing tables in ellipsoid/<cochlea>_<segmentation>.tsv of the output folder.
@@ -143,7 +144,7 @@ def validate_on_crops(out_dir, crops):
         inner = gt[~gt["border"]]
         gt_missed = int((cKDTree(table[COLUMNS].values).query(inner[COLUMNS].values)[0] >= MISS_DISTANCE).sum())
         crop_row = {
-            "crop": crop["name"], "cochlea": crop["cochlea"], "val": crop["val"], "n_gt": len(inner),
+            "crop": crop["name"], "cochlea": crop["cochlea"], "set": crop["set"], "n_gt": len(inner),
             "n_objects": len(objects), "true_errors": int((~objects["correct"]).sum()) + gt_missed,
             "gt_missed": gt_missed,
         }
@@ -165,8 +166,8 @@ def validate_on_crops(out_dir, crops):
     objects.to_csv(os.path.join(out_dir, "validation_objects.tsv"), sep="\t", index=False)
     crops.to_csv(os.path.join(out_dir, "validation_crops.tsv"), sep="\t", index=False)
 
-    val_crops = set(crops.loc[crops["val"], "crop"])
-    for subset, selection in [("all crops", objects["crop"]), ("IHC_v11 val crops", val_crops)]:
+    val_crops = set(crops.loc[crops["set"] == "V", "crop"])
+    for subset, selection in [("all crops", objects["crop"]), ("V crops", val_crops)]:
         part = objects[objects["crop"].isin(selection)]
         crop_part = crops[crops["crop"].isin(part["crop"])]
         wrong = ~part["correct"]

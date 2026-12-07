@@ -1,6 +1,6 @@
 """The shape of the annotated IHCs and the out-of-fold validation of `correct_ihc_row` on the training crops.
 
-The data are the refined annotations of the IHC_v11 training crops (common.CROP_ROOT). See README.md.
+The data are the annotated crops of the sets D and V of the frozen split (common.gt_crops). See README.md.
 
 Steps:
 - reference: the ellipsoid and the neighbourhood of each complete annotated IHC. It writes gt_objects.tsv.
@@ -13,7 +13,7 @@ Steps:
 - standard: the standard IHC, from gt_objects.tsv and tips/gt_cells.tsv. It writes standard_ihc.tsv: the
   percentiles of each feature per species and tonotopic third.
 - summary: the summary of the partition step. It writes summary.tsv: the partition F1 and the count error per
-  scenario, species and IHC_v11 split.
+  scenario, species and set (D, V).
 
 Validation protocol (leave one animal out): the percentile settings of `correct_ihc_row` for the crops of one
 animal come from the annotated IHCs of the other animals (`correction_settings`). The left and right cochlea of
@@ -48,7 +48,7 @@ from flamingo_tools.s3_utils import default_table_path, read_table
 
 from common import (
     COLUMNS, MIN_IHC_SIZE, REPOSITORY, VOXEL_SIZE, animal_ci, annotation_cells, crop_info, crop_start, gt_crops,
-    row_path,
+    path_cut, row_path,
 )
 from util import cochlea_components
 
@@ -141,7 +141,7 @@ def reference_statistics(out_dir, crops):
             neighbours = [j for j in tree.query(coords[i], k=min(7, len(gt)))[1] if j != i][:6]
             mean_axis = np.linalg.eigh(axes[neighbours].T @ axes[neighbours])[1][:, -1]
             rows.append({
-                "crop": crop["name"], "cochlea": crop["cochlea"], "animal": crop["animal"], "val": crop["val"],
+                "crop": crop["name"], "cochlea": crop["cochlea"], "animal": crop["animal"], "set": crop["set"],
                 "species": crop_info(crop)["species"],
                 "label_id": gt.at[i, "label_id"], "n_pixels": gt.at[i, "n_pixels"],
                 "n_rel": gt.at[i, "n_pixels"] / np.median(gt.loc[inner, "n_pixels"]), "eta": gt.at[i, "eta"],
@@ -198,23 +198,10 @@ def gt_row(crop):
 
 
 def s3_row_path(crop, shape, centers):
-    """The path of the S3 IHC row in a crop, in pixels in (z, y, x) order, or None.
-
-    The path is the longest run of path points within 20 um of the crop. It is None if the cochlea has no IHC
-    row, if the run is shorter than 50 um, or if the cell centers (pixels, (z, y, x) order) are more than 15 um
-    from it (median).
-    """
+    """The path of the S3 IHC row (ROWS) in a crop, in pixels in (z, y, x) order, or None (`common.path_cut`)."""
     if crop["cochlea"] not in ROWS:
         return None
-    path = cochlea_row_path(crop["cochlea"])[:, ::-1] / VOXEL_SIZE - crop_start(crop, shape)
-    margin = 20.0 / VOXEL_SIZE
-    inside = np.all((path >= -margin) & (path <= np.array(shape) + margin), axis=1)
-    runs = np.split(np.arange(len(path)), np.flatnonzero(np.diff(inside.astype(int))) + 1)
-    run = max((run for run in runs if inside[run[0]]), key=len, default=[])
-    # The row path is sampled at 1 um.
-    if len(run) < 50 or np.median(cKDTree(path[run]).query(centers)[0]) * VOXEL_SIZE > 15:
-        return None
-    return path[run]
+    return path_cut(cochlea_row_path(crop["cochlea"]), crop_start(crop, shape), shape, centers)
 
 
 def find_tips(method, gt, frame, reference, **params):
@@ -458,19 +445,19 @@ def crop_scores(partition):
     """
     partition = partition.assign(count_error=partition["n_out_5000"] - partition["n_gt"],
                                  exact=(partition["n_out_5000"] == partition["n_gt"]).astype(float))
-    keys = ["crop", "val", "animal", "species", "scenario", "path", "method"]
+    keys = ["crop", "set", "origin", "animal", "species", "scenario", "path", "method"]
     return partition.groupby(keys, as_index=False).mean(numeric_only=True)
 
 
 def count_table(per_crop, rng):
-    """The partition F1 and the count error per scenario, path, method, species and IHC_v11 split.
+    """The partition F1 and the count error per scenario, path, method, species and set (D, V).
 
     'count_error' is relative to the annotated cells (sums over the crops). 'count_mae' is the mean absolute
     count error per crop, 'count_exact' the fraction of crops with an exact count. The CIs of the mean F1 and of
     'count_error' come from resampling the animals.
     """
     keys = ["scenario", "path", "method", "species"]
-    splits = [("all", per_crop), ("train", per_crop[~per_crop["val"]]), ("val", per_crop[per_crop["val"]])]
+    splits = [("all", per_crop), ("D", per_crop[per_crop["set"] == "D"]), ("V", per_crop[per_crop["set"] == "V"])]
     rows = []
     for split, table in splits:
         for key, group in table.groupby(keys):
@@ -495,7 +482,8 @@ def summarize_tips(out_dir, baseline=None):
     """
     folder = os.path.join(out_dir, "tips")
     cells = pd.read_csv(os.path.join(folder, "gt_cells.tsv"), sep="\t")
-    columns = [c for c in cells.columns if c not in ("crop", "val", "animal", "species", "label_id")]
+    info = ("crop", "set", "origin", "model_version", "in_sample", "animal", "species", "label_id")
+    columns = [c for c in cells.columns if c not in info]
     print(f"{len(cells)} complete annotated IHCs in {cells['crop'].nunique()} crops of {cells['animal'].nunique()} "
           "animals")
     print(cells[columns].quantile([0.01, 0.05, 0.5, 0.95, 0.99]).T.round(2).to_string())
@@ -526,7 +514,7 @@ def summarize_tips(out_dir, baseline=None):
 
     summary = count_table(per_crop, rng)
     summary.to_csv(os.path.join(out_dir, "summary.tsv"), sep="\t", index=False)
-    print("F1 and count error out of fold, per IHC_v11 split (count rule: instances >= 5000 px):")
+    print("F1 and count error out of fold, per set (count rule: instances >= 5000 px):")
     print(summary.round(3).to_string(index=False))
 
     corrected = partition[partition["method"] == "path"]

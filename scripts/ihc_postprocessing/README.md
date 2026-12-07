@@ -6,6 +6,8 @@ IHCs by their morphology, and the merge and split of IHC row instances with it. 
 `ihc_row_correction` (2026-11-16) separates it from that branch and adds the count analysis on the training crops.
 `doc/ihc_postprocessing.md` is the summary. Section 12 validates the row quality from the tables
 (`flamingo_tools.postprocessing.ihc_quality`).
+Section 14 is step 0 of the IHC count post-processing (2026-12-07): the data freeze, the frozen endpoints and
+the baseline of the raw IHC rows.
 
 Run the scripts of this folder from this folder. Every number in this record comes from a file in `results/` or
 from the output folders in section 11. The only exception is the earlier runs that section 6 names for the
@@ -51,6 +53,11 @@ as in the tonotopic mapping. One path through the union of the components can mi
 M_AMD_N142_R, it passed 435 um from the cells of crop `0818-1353-0331`, and the correction failed there.
 
 ## 3. Data
+
+Since step 0 of the IHC count post-processing (2026-12-07, section 14), `common.gt_crops` reads the frozen split of
+the IHC_v12 training data (`results/crop_split.tsv`), and the scripts use the IHC row of the model version of each
+cochlea. Sections 5-8, 12 and 13 describe the runs on the data below. Their numbers come from the scripts at
+commit `7ba9b70`; a rerun with the current scripts uses the new crops.
 
 The reference is the refined annotations of the IHC_v11 training crops:
 `~/Documents/lightsheet-cochlea/IHC_v11_training_data_refined` (state of 2026-11-02).
@@ -242,7 +249,10 @@ outputs in `~/Documents/lightsheet-cochlea/ihc_quality/tips/point4` and `ihc_qua
 
 ## 7. Validation on the training crops: real IHC_v11 output
 
-`evaluate_crops.py` corrects the S3 IHC_v11 segmentation in the box of each annotated crop and scores it against
+Step 0 (section 14) replaced `evaluate_crops.py`. This section is the record of its version at commit `7ba9b70`
+(`results/evaluation_crops*.tsv`).
+
+`evaluate_crops.py` corrected the S3 IHC_v11 segmentation in the box of each annotated crop and scored it against
 the annotation, with the count rule and the F1 of section 6. The variants are those of the test planes
 (section 8). The row of a cochlea comes from its processing file in `reproducibility/processing`; for the files
 with `refine_row`, `refined_5000` is the archived row. The correction uses the module defaults.
@@ -349,16 +359,18 @@ training crops did not show. 55 of 56 comment cases of Martin pass (`2026-10_ihc
 ## 11. Rerun
 
 Environment: the `cochlea-net` micromamba env. Set `PYTHONPATH` to the checkout if the editable install points
-to another clone. The scripts read S3 (the tables and the IHC_v11 segmentations).
+to another clone. The scripts read S3 (the tables and the IHC segmentations).
 
 ```bash
 cd scripts/ihc_postprocessing
+# Step 0 (section 14): the frozen split, the test-plane overlap and set C (about 10 min), then the baseline of the
+# IHC rows on D and V (about 1 h) and the shape files (about 20 min).
+python freeze_data.py
+python evaluate_crops.py -o <output folder>
+python shape_files.py -o <shape folder>
 # Shape of the annotated IHCs and the out-of-fold validation (about 2 h, 3 worker processes of a few GB).
 # The steps: reference (3 min), tips (40 min), partition (about 1 h, needs tips/gt_cells.tsv), standard.
 python shape_analysis.py -o ~/Documents/lightsheet-cochlea/ihc_quality/count_analysis_2026-11
-# Real IHC_v11 output at the training crops (about 1 h, 35 min with the cache).
-python evaluate_crops.py -o ~/Documents/lightsheet-cochlea/ihc_postprocessing/count_analysis_2026-11 \
-    --cache ~/Documents/lightsheet-cochlea/ihc_postprocessing/cache_crops
 # Test planes (about 10 min with the cache).
 python evaluate_planes.py -o ~/Documents/lightsheet-cochlea/ihc_postprocessing/count_analysis_2026-11 \
     --cache ~/Documents/lightsheet-cochlea/ihc_postprocessing/cache
@@ -386,7 +398,9 @@ The run of 2026-11-16 reproduces `tips/grid.tsv`, `tips/gt_cells.tsv`, `tips/gt_
 | script | output | in `results/` |
 |---|---|---|
 | `shape_analysis.py` | `gt_objects.tsv`, `tips/{grid,gt_cells,gt_references,partition}.tsv`, `standard_ihc.tsv`, `summary.tsv` | `standard_ihc.tsv`, `summary.tsv` |
-| `evaluate_crops.py` | `evaluation_crops.tsv`, `evaluation_crops_summary.tsv`, cached S3 crops | both |
+| `freeze_data.py` | `results/crop_split.tsv`, `results/plane_overlap.tsv`, `results/set_c.tsv` | all three |
+| `evaluate_crops.py` | `baseline_{crops,cells,summary}.tsv`, `identity_{crops,summary}.tsv`, `unannotated_row_instances.tsv`, cached S3 boxes | `baseline_summary.tsv`, `identity_summary.tsv`, `unannotated_row_instances.tsv` (the files `evaluation_crops*.tsv` are the record of section 7) |
+| `shape_files.py` | `reference_cells.tsv`, `cochleae.tsv` | none |
 | `evaluate_planes.py` | `evaluation_planes.tsv`, `planes_IHC_v11/*+correct.tif` | `evaluation_planes.tsv` |
 | `row_quality.py` | `ellipsoid/*.tsv`, `validation_{crops,objects}.tsv`, `<cochlea>_{objects,windows}.tsv`, `candidates.tsv`; extract: the crops, `crops.tsv` and `issues.tsv` in `<crop_root>/<cochlea>` | `validation_crops.tsv` as `row_quality_crops.tsv` |
 | `annotation_feedback.py` | `<crop root>/feedback`: `flags_*.tsv`, `correction_*.tsv`, `proposal_items.tsv`, `borders_*.tsv`, `artifacts_*.tsv`, `log_*.tsv`, `artifacts_fixed.tsv`; `<crop>_annotations_clean.tif` | `flags_summary.tsv`, `correction_crops.tsv` as `feedback_*.tsv` |
@@ -610,3 +624,136 @@ The step `clean` writes `<crop>_annotations_clean.tif` with the export cleanup o
 pieces given to the touching cell or the background, and the labels 881 and 934 removed. In the cleaned copies, no
 label has a stray piece, and 3 islands of 1-2 voxels next to unchanged cells remain. The tool output stays as it
 is.
+
+## 14. Step 0 of the IHC count post-processing: data freeze, endpoints, baseline
+
+The IHC count post-processing (started 2026-12-07) makes a corrected IHC count and corrected synapses per IHC for
+whole cochleae. Step 0 freezes the data sets, the endpoints and the decision rules before any method work. It
+also measures the raw IHC rows (comparator B0) on the sets D and V. The later steps reuse `endpoints.py` and
+`common.production_row` without changes.
+
+### Data freeze
+
+`freeze_data.py` writes `results/crop_split.tsv`, one row per crop of the IHC_v12 training data (123 crops):
+
+| set | crops | animals | origin | gerbil crops | use |
+|---|---|---|---|---|---|
+| D | 94 | 13 | 66 IHC_v11 train, 28 PELCOfHC | 25 | tuning, one animal left out |
+| V | 18 | 8 | 12 IHC_v11 val, 6 PELCOfHC | 7 | one confirmation per frozen method |
+| T | 3 | 1 | crops of the test cochlea M_LR_000226_L | 0 | defect check and shape files only |
+| excluded | 8 | | 4 empty crops of G_EK_000233_L, 1 of M_LR_000226_L; 3 crops of M_LR_000171_R (no position) | | |
+
+- Positions: `flamingo_tools.annotation.crop_reference.locate_crop` finds all 115 crops in the S3 Vglut3. The name
+  gives the center in um (111 crops), the center in pixels in (z, y, x) order (3 M_LR_000226_L crops) or the end
+  of the export box (M_AMD_OTOF1_L 0580).
+- Model version per cochlea: the IHC_v11b entry of the processing file, else the last entry. 16 of the 17 D/V
+  cochleae use IHC_v11b. G_LR_000234_R uses IHC_v10 (no IHC_v11b on S3).
+- `in_sample`: the model weights saw the crop. IHC_v11b has the IHC_v11 weights, so the IHC_v11 train crops are
+  in sample. The IHC_v10 training set has no crop of G_LR_000234.
+- Row replays (`common.production_row`): the replay of the processing entry gives the S3 row for 16 of 17
+  cochleae. For G_LR_000234_R, 6 instances are only in the S3 row and 3 only in the replay, all at the
+  path-deviation limit (20 um). The scripts use the S3 row there (`common.ROW_REPLAY`).
+- Synapse detections: the unfiltered S3 `synapse_v3` tables come from runs without a detection mask, so they
+  cover the whole volume. The tables before 2026-01-07 store pixels; the scripts multiply them by 0.38. The
+  alignment check: the median distance from the row anchors to the nearest detection must be 15 um or less
+  (4.6-10.7 um for 13 cochleae). No usable table:
+  - G_LR_000234_L: 70.9 um; no unit and axis order fits the volume;
+  - G_LR_000234_R and M_AMD_OTOF2_L: no table;
+  - M_AMD_OTOF1_L: only the filtered pair table.
+- `results/plane_overlap.tsv`: crop 0516 holds 13 of the 35 points of the test plane 226L z485, and crop 2216
+  holds 3 of the 7 points of plane z2214. Step 5 reports T with and without these points.
+- `results/set_c.tsv`: set C, the 5 basal crops of M_AMD_000126_R (length fraction 0.81-0.91) with the viable
+  IHC_v11 ids that Martin listed. Use: find row instances that are not IHCs. The IHCs there are only partly
+  segmented, so they are no shape reference.
+
+### Endpoints and decision rules
+
+`endpoints.py` holds the frozen definitions (2026-12-07):
+- Count convention: project the reference centroids (cells with 5000 px or more) and the output anchors onto the
+  1 um row path. Count both in the same interval: the runs of the path inside the crop box, each shortened by
+  half the median spacing of the species at both ends (mouse 8.77 um, gerbil 10.50 um).
+- Cochlea count: signed relative error per animal, sum(output) / sum(reference) - 1.
+- Local count: absolute count error per crop, per 10 reference cells.
+- Instances: F1 at IoU 0.5 (0.75 secondary) after the size rule. A label covers a cell if it holds 30% or more
+  of the cell. A merge is a label that covers two or more complete cells. A split is a complete cell that two or
+  more labels cover. Both are given per 10 complete cells. The cause of a missed complete cell (best IoU 0.5 or
+  less) is model miss, row filter, merge, split or boundary.
+- Synapses: `map_and_filter_detections` (3 um) assigns the same detections to the reference cells and to the
+  row labels. Eligible cells E are complete cells whose 3 um shell is inside the crop. The output cells are the
+  row labels whose largest overlap is an E cell. Measures: the relative error of the mean synapses per IHC, and
+  the cells with more than 25 synapses.
+- Decision rules: the unit is the animal (mean per animal, 2000 animal bootstraps with seed 0, no CI below 3
+  animals, sign test). Primary endpoint: step 1 the local count, step 2 the F1 at IoU 0.5. Margin
+  (`endpoints.MARGIN`): no stratum may get worse by more than 0.25 cells per 10 reference cells (local count),
+  2 percentage points (absolute bias), 0.01 (F1) or 2% (absolute synapse error). V passes if its primary delta
+  has the sign of D and no stratum exceeds the margin. Never tune on V.
+
+### Baseline of the raw rows
+
+`evaluate_crops.py`, variant `row` (the production row, no correction); `results/baseline_summary.tsv`. Mean over
+the animals, 95% CI:
+
+| set | crops | animals | reference cells | bias | local count | F1 | F1 at 0.75 | merges | splits | synapse error |
+|---|---|---|---|---|---|---|---|---|---|---|
+| D | 94 | 13 | 1852 | +0.022 [-0.001, 0.043] | 0.74 [0.46, 1.04] | 0.879 [0.825, 0.930] | 0.735 | 0.48 | 0.55 | -0.020 [-0.045, 0.008] |
+| V | 18 | 8 | 350 | -0.022 [-0.073, 0.025] | 0.80 [0.51, 1.08] | 0.821 [0.730, 0.907] | 0.678 | 0.74 | 0.51 | +0.048 [-0.023, 0.133] |
+
+- Absolute bias: D 0.038, V 0.056. Absolute synapse error: D 0.093, V 0.108.
+- Strata (local count, F1):
+  - IHC_v11 origin: D 0.70, 0.884; V 0.69, 0.834.
+  - PELCOfHC: D 1.31, 0.838; V 1.05, 0.832. These crops were selected for 15-50% flagged instances; merges 0.95
+    and splits 1.07 per 10 complete cells on D (IHC_v11 train crops: 0.36 and 0.51).
+  - Gerbil (2 animals, no CI): D 0.55, 0.961; V 0.82, 0.835.
+  - IHC_v10 (G_LR_000234_R, 1 animal): bias +0.092 on D, +0.077 on V.
+  - In sample on D: 0.70, 0.887; out of sample on D: 1.19, 0.858.
+- The variant `objects` (all S3 instances; the count uses the anchors within 15 um of the row path) has a D bias
+  of +0.047, a local count of 0.85 and an F1 of 0.874. The row filter removes a part of this excess.
+- Missed complete cells: D 220 of 1628 (merge 185, split 28, boundary 7), V 45 of 311 (merge 43, split 1,
+  boundary 1). No cell is a model miss or a row filter miss. So, in the crops, a post-processing can reach all
+  missed cells, and merges are the main cause. The crops sit where the model found the row; on the test planes,
+  31 of 52 FN were model misses (section 8).
+- Synapses: the mean synapses per IHC agree (D 9.65 reference, 9.45 output; V 8.43, 8.37), but the output has
+  more cells with more than 25 synapses (D 32 against 6, V 6 against 1). Merged labels make this tail. The
+  synapse endpoint covers 68 D crops (10 animals) and 12 V crops (7 animals).
+- The worst crops: M_AMD_000088_R 0735 (F1 0.24; 0.27-0.29 with IHC_v11 in section 7), M_AMD_000088_R 0176
+  (0.43), M_AMD_N142_R 0875 (0.48, twisted row) and M_AMD_000112_L 0572 (V, 0.54). In-sample crops are not
+  free of errors.
+
+### Identity control and unannotated row instances
+
+- Count convention: the reference centroids as the output give a count error of 0 in all 112 D and V crops.
+- `correct_ihc_row` (module defaults) on the annotations, with the production row path cut to the crop:
+  - false corrections (complete cells with a best IoU below 0.9): D 66 of 1628 (4.1%) in 22 crops, V 20 of 311
+    (6.4%) in 4 crops;
+  - all V false corrections are in the PELCOfHC crops (13.7%); the IHC_v11 val crops have none; gerbil 2 of 156
+    on D;
+  - most false corrections: N142-R 0513 (9, D), N140-R 0652 (9, V), N142-R 0768 (7, V);
+  - mean absolute change of the interval count: D 0.16, V 0.17 cells per crop.
+- Unannotated row instances (`results/unannotated_row_instances.tsv`): row instances in the interval with 5000
+  voxels or more in the crop and less than 10% of them on annotated cells. There are 6, each in a different crop
+  (G_LR_000234_R 0918 and 1344, M_AMD_000088_R 1106, M_AMD_N89_L 0537, M_AMD_000112_L 0572, M_AMD_N140_L 0281).
+  - Martin checked the two G_LR_000234_R crops: their annotations are complete.
+  - Decision (Martin, 2026-12-07): after the check of the training data, the annotations are a credible
+    reference. So the 6 instances are row instances that are not IHCs, as are the row instances that overlap no
+    annotation. Steps 1 and 2 use them, with set C, as examples of row instances to remove.
+  - The crops N97-L 0632 and 0216, N142-R 0875, OTOF1L 0580 and M226L 0516 had known missing cells. They have
+    no unannotated row instance now: the corrections added these cells.
+- M226L 0516 (set T): every row instance with 5000 voxels or more lies on annotated cells. The plane z485 is the
+  second slice of the crop. There, the crop has 4 cells and the IHC_v11b row 5 labels, against 13 plane points
+  in the crop box. So the crop misses cells that the model also misses.
+
+### Set C
+
+`results/set_c.tsv`: Martin listed 18 viable IHC_v11 ids (13 IHCs, 1 probable IHC, 2 partial cells, the halves
+1704 and 1705 of one cell).
+- 5 of the 18 are not in the IHC_v11b row: 1377 and 1609 (IHCs), 1608 and 1610 (partial), 1704 (half).
+- 47 IHC_v11b row instances have 5000 voxels or more in a C crop. 13 match a listed id. 34 match no listed id
+  (30 hold mostly an unlisted IHC_v11 id, 4 mostly IHC_v11 background). They are the candidates for row
+  instances that are not IHCs. Crop `0633` (top4) has 10 of them and no listed id.
+
+### Shape files
+
+`shape_files.py` writes `reference_cells.tsv` (one row per annotated cell of the D, V and T crops, with the
+`border` flag, the ellipsoid, the tips and the position on the tonotopic path of the production row) and
+`cochleae.tsv` (one row per cochlea of these crops). State of 2026-12-07: 2428 cells (1950 complete) in 115
+crops. The output folder has a README with the columns and the limits.

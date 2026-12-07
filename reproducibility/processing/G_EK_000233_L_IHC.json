@@ -1,18 +1,48 @@
-{
-	"dataset_name": "G_EK_000233_L",
-	"segmentation_channel": "IHC_v11",
-	"cell_type": "ihc",
-	"component_list": [
-		2,
-		1,
-		6,
-		4,
-		3,
-		5
-	],
-	"label_components": {
-		"max_edge_distance": 40,
-		"min_component_length": 20
+[
+	{
+		"dataset_name": "G_EK_000233_L",
+		"segmentation_channel": "IHC_v11",
+		"cell_type": "ihc",
+		"component_list": [
+			2,
+			1,
+			6,
+			4,
+			3,
+			5
+		],
+		"label_components": {
+			"max_edge_distance": 40,
+			"min_component_length": 20
+		},
+		"tonotopic_mapping": {}
 	},
-	"tonotopic_mapping": {}
-}
+	{
+		"dataset_name": "G_EK_000233_L",
+		"segmentation_channel": "IHC_v11b",
+		"cell_type": "ihc",
+		"component_list": [
+			1,
+			2,
+			3,
+			4,
+			5,
+			6
+		],
+		"label_components": {
+			"min_size": 5000,
+			"min_component_length": 10,
+			"max_edge_distance": 50.0,
+			"component_list_path": [
+				2,
+				1,
+				5,
+				4,
+				3,
+				6
+			],
+			"max_path_deviation": 15.0,
+			"refine_row": true
+		}
+	}
+]

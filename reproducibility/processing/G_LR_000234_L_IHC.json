@@ -1,13 +1,33 @@
-{
-	"dataset_name": "G_LR_000234_L",
-	"segmentation_channel": "IHC_v10",
-	"cell_type": "ihc",
-	"component_list": [
-		2,
-		5,
-		6,
-		3
-	],
-	"label_components": {},
-	"tonotopic_mapping": {}
-}
+[
+	{
+		"dataset_name": "G_LR_000234_L",
+		"segmentation_channel": "IHC_v10",
+		"cell_type": "ihc",
+		"component_list": [
+			2,
+			5,
+			6,
+			3
+		],
+		"label_components": {},
+		"tonotopic_mapping": {}
+	},
+	{
+		"dataset_name": "G_LR_000234_L",
+		"segmentation_channel": "IHC_v11b",
+		"cell_type": "ihc",
+		"component_list": [
+			1
+		],
+		"label_components": {
+			"min_size": 5000,
+			"min_component_length": 50,
+			"max_edge_distance": 70.0,
+			"component_list_path": [
+				1
+			],
+			"max_path_deviation": 15.0,
+			"refine_row": true
+		}
+	}
+]
