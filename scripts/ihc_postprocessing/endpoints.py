@@ -304,31 +304,45 @@ def paired_delta(variant, comparator, column, seed=0):
             "positive": int((nonzero > 0).sum()), "negative": int((nonzero < 0).sum()), "sign_test_p": p}
 
 
-def stratum_deltas(variant, comparator, strata=("origin", "species", "model_version", "in_sample")):
-    """The paired deltas of the count endpoints per stratum, checked against MARGIN (added in step 1).
+def stratum_deltas(variant, comparator, strata=("origin", "species", "model_version", "in_sample"),
+                   endpoints=("local_count", "abs_bias")):
+    """The paired deltas of the endpoints per stratum, checked against MARGIN (step 1; F1 and synapses step 2).
 
     Args:
-        variant, comparator: The per-crop scores with 'crop', 'animal', 'n_ref', 'n_out_interval',
-            'local_count' and the strata columns.
+        variant, comparator: The per-crop scores with 'crop', 'animal', 'n_ref', 'n_out_interval', the strata
+            columns and the columns of the endpoints: 'local_count', 'f1', 'synapse_error'.
+        endpoints: The endpoints of MARGIN to check: 'local_count', 'abs_bias', 'f1', 'abs_synapse_error'.
 
     Returns:
-        One row per stratum value: the paired delta of 'local_count' (`paired_delta`, prefix 'local_count_'), the
-        mean change of the absolute bias per animal ('abs_bias_delta'), and 'exceeds' if a delta is worse than
-        the margin.
+        One row per stratum value: the paired delta of each endpoint (`paired_delta`, prefix '<endpoint>_'; the
+        change of the absolute bias per animal for 'abs_bias', as 'abs_bias_delta'), and 'exceeds' if a delta is
+        worse than the margin. F1 gets worse downwards, the other endpoints upwards.
     """
+    variant, comparator = variant.copy(), comparator.copy()
+    for table in (variant, comparator):
+        if "synapse_error" in table:
+            table["abs_synapse_error"] = table["synapse_error"].abs()
     groups = [("all", "all", variant)]
     for stratum in strata:
         groups += [(stratum, str(value), group) for value, group in variant.groupby(stratum)]
     rows = []
     for stratum, value, group in groups:
         other = comparator[comparator["crop"].isin(group["crop"])]
-        local = paired_delta(group, other, "local_count")
-        bias = (animal_bias(group).abs() - animal_bias(other).abs()).dropna()
-        abs_bias_delta = bias.mean() if len(bias) else np.nan
-        rows.append({"stratum": stratum, "value": value, "crops": group["crop"].nunique(),
-                     **{f"local_count_{key}": result for key, result in local.items()},
-                     "abs_bias_delta": abs_bias_delta,
-                     "exceeds": bool(local["delta"] > MARGIN["local_count"] or abs_bias_delta > MARGIN["abs_bias"])})
+        row = {"stratum": stratum, "value": value, "crops": group["crop"].nunique()}
+        exceeds = False
+        for endpoint in endpoints:
+            if endpoint == "abs_bias":
+                bias = (animal_bias(group).abs() - animal_bias(other).abs()).dropna()
+                delta = bias.mean() if len(bias) else np.nan
+                row["abs_bias_delta"] = delta
+            else:
+                result = paired_delta(group.dropna(subset=[endpoint]), other.dropna(subset=[endpoint]), endpoint)
+                row.update({f"{endpoint}_{key}": item for key, item in result.items()})
+                delta = result["delta"]
+            worse = delta < MARGIN[endpoint] if endpoint == "f1" else delta > MARGIN[endpoint]
+            exceeds |= bool(worse)
+        row["exceeds"] = exceeds
+        rows.append(row)
     return pd.DataFrame(rows)
 
 

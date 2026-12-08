@@ -8,6 +8,7 @@ IHCs by their morphology, and the merge and split of IHC row instances with it. 
 (`flamingo_tools.postprocessing.ihc_quality`).
 Section 14 is step 0 of the IHC count post-processing (2026-12-07): the data freeze, the frozen endpoints and
 the baseline of the raw IHC rows. Section 15 is step 1: a count from the segmentation table alone (not adopted).
+Section 16 is step 2: the 3D correction of a whole cochlea (`flamingo_tools.postprocessing.ihc_cochlea_correction`).
 
 Run the scripts of this folder from this folder. Every number in this record comes from a file in `results/` or
 from the output folders in section 11. The only exception is the earlier runs that section 6 names for the
@@ -406,6 +407,7 @@ The run of 2026-11-16 reproduces `tips/grid.tsv`, `tips/gt_cells.tsv`, `tips/gt_
 | `freeze_data.py` | `results/crop_split.tsv`, `results/plane_overlap.tsv`, `results/set_c.tsv` | all three |
 | `evaluate_crops.py` | `baseline_{crops,cells,summary}.tsv`, `identity_{crops,summary}.tsv`, `unannotated_row_instances.tsv`, cached S3 boxes | `baseline_summary.tsv`, `identity_summary.tsv`, `unannotated_row_instances.tsv` (the files `evaluation_crops*.tsv` are the record of section 7) |
 | `shape_files.py` | `reference_cells.tsv`, `cochleae.tsv` | none |
+| `correct_cochlea.py` | `settings.json`, `tip_grid.tsv`, `ellipsoid/*.tsv`, `corrections/*`, `whole/*`, `step2_*.tsv`, the earlier stitch versions in `before_stitch_fix/` and `stitch_v2/`; `row_cells_*.tsv` and `cochleae.tsv` in the shape folder | `step2_choice.json`, `step2_{settings,screen,screen_recall,summary,decision,strata,subset_check,efficiency,consistency_summary,row_quality,identity_summary,instance_cases,comment_cases}.tsv`, `step2_validation_{summary,decision,strata}.tsv`, `step2_validation_stitch2_{summary,decision}.tsv` |
 | `estimate_count.py` | `step1_{crops,synthetic_crops,cases,validation_crops,reference_rules_crops}.tsv` and the files of the next column | `step1_choice.json`, `step1_{reference_check,reference_check_animals,summary,decision,strata,synthetic,b4_bands}.tsv`, `step1_validation_{summary,strata}.tsv`, `step1_{reference_rules,reference_failed_crop,size_variance,collapse}.tsv` |
 | `evaluate_planes.py` | `evaluation_planes.tsv`, `planes_IHC_v11/*+correct.tif` | `evaluation_planes.tsv` |
 | `row_quality.py` | `ellipsoid/*.tsv`, `validation_{crops,objects}.tsv`, `<cochlea>_{objects,windows}.tsv`, `candidates.tsv`; extract: the crops, `crops.tsv` and `issues.tsv` in `<crop_root>/<cochlea>` | `validation_crops.tsv` as `row_quality_crops.tsv` |
@@ -891,3 +893,198 @@ fold) and `results/step1_reference_failed_crop.tsv` (crop 0572, a diagnosis, no 
   are the majority. It is a screen candidate for step 2, together with the flags of `ihc_row_quality`.
 - The gap cells (B2 rule) are the model misses of the count. Step 2 adds them to the corrected row cells. They
   are not part of a denominator of synapses per IHC.
+
+## 16. Step 2 of the IHC count post-processing: 3D correction of a whole cochlea
+
+Step 2 (2026-12-08) runs `correct_ihc_row` on whole rows through the production path. The package module
+`flamingo_tools.postprocessing.ihc_cochlea_correction` plans windows along the row path, corrects each window
+and stitches the windows into one label set. `correct_cochlea.py` derives the settings per fold, screens the rows,
+scores the variants on the GT crops cut from the whole-row output, and runs the whole rows. The algorithm of
+`correct_ihc_row` is not changed (Martin, 2026-12-08). Only its percentile settings and its tip settings come from
+the fold. Result: the full-row correction C1 passes on D and on V. The frozen rule picks the screened variant C2b
+by a small margin; Martin adopted C1 (2026-12-08). Step 3 is to write it as `IHC_v11b_pp1`.
+
+### Method
+
+- Windows: the position of a row instance is its anchor projected onto the 1 um production path. A window owns
+  the instances whose position is in its core, and it holds the instances of the core and of a halo of 30 um on
+  both sides (one cell length). The window box is the bounding box of these instances + 5 um; the path stretch is
+  the context +- 60 um. Only the voxels of the owned instances are written, so each voxel has one writer.
+  - C1 (full row): cores of 120 um.
+  - C2 (screened): a core of 15 um around each flagged instance. Cores with overlapping halos merge; a core above
+    120 um splits at its largest gap.
+  - C2b: C2 with cores of at least 120 um.
+- Stitch (`stitch_windows`): new labels get global ids above the base maximum. The component of an output label
+  is the component of the base label that gives most of its voxels. Each output label of a window stands for one
+  base label: for its own id if the window gives it most of the voxels of that base label, else for the base label
+  that gives most of its voxels. If the window does not own that base label, the voxels go to the output label
+  that holds most of the base label after its owner window. Chains resolve; two labels that go to each other
+  become one label with the smaller id. If a window gives the id of a base label that it does not own to a piece
+  of its own, that piece gets a new id.
+- Screen: the `ihc_row_quality` classes merged, fragment, shape and off_row (ellipsoids of the row instances, the
+  production path and its components, the size and axis ranges of the fold), or the collapse flag of section 15.
+- Gap cells: only between neighbours on the same path component and the same table component
+  (`linked_row_path(..., return_components=True)`, `ihc_row_quality(path_components=...)`). A link of
+  `linked_row_path` between seed components that `refine_ihc_row` merged is never a gap (Martin, 2026-12-08).
+  The step 1 gap counts did not separate them: G_EK_000233_L has 57 gap cells now (step 1: 158), M_AMD_N97_L 41
+  (96), M_AMD_N142_R 10 (89).
+- Settings per fold (one D animal left out; V and MWfLS use all D animals; `results/step2_settings.tsv`):
+  `shape_analysis.correction_settings` on the complete D cells of the other animals, and the tip detector setting
+  with the most "one tip per cell" in the tip grid of their crops. All 14 folds select the default tips
+  (prominence 1.0, spacing 4.5). All D: max_cell_size 1.39, max_cell_width 1.45, max_length_axis 1.18,
+  elongation 1.19-3.11, max_radius_factor 1.02, tip distance 0.31-1.0 (the upper limit is fixed).
+- Development on D: only the windows whose box meets a crop box (+ the synapse halo) run. The placement is that of
+  the whole row. Check: the crop scores of the whole-row runs equal those of these runs in all 94 D crops, for C1
+  and C2b (`results/step2_subset_check.tsv`, 188 of 188).
+- The frozen decision rules are in the to-do (2026-12-08, before the D run; `correct_cochlea.decide`): rule 1
+  against C0 (F1 delta CI above 0, no stratum beyond the margin on the local count, |bias|, F1, |synapse error|);
+  rule 2 "no accuracy loss" of the screened variant against C1 (no stratum beyond the margin).
+
+### Screen
+
+`results/step2_screen.tsv` (23 rows: 17 D/V cochleae, 6 MWfLS cochleae; all-D ranges): the screen flags 10-49%
+of the row instances (median 27%). Ellipsoids and screen take 28-60 s per row. On the IHC_v11-origin D crops
+(`results/step2_screen_recall.tsv`; 66 crops, 1188 row instances), 175 instances are wrong (best IoU 0.5 or less):
+the screen flags 96% of them (precision 53%), and a C2 window owns all of them. C2 windows own 60% of the
+instances in these crops, C2b windows 75%.
+
+### Result on D (out of fold)
+
+`results/step2_summary.tsv`, `results/step2_decision.tsv`, `results/step2_strata.tsv`. Mean over 13 animals,
+95% CI:
+
+| variant | bias | local count | F1 (IoU 0.5) | merges | splits | synapse error | F1 delta against C0 |
+|---|---|---|---|---|---|---|---|
+| C0 | +0.022 [-0.001, 0.043] | 0.74 [0.46, 1.04] | 0.879 [0.825, 0.930] | 0.48 | 0.55 | -0.020 | |
+| C1 | -0.010 [-0.021, -0.000] | 0.23 [0.14, 0.30] | 0.942 [0.919, 0.963] | 0.26 | 0.27 | -0.003 | +0.062 [0.026, 0.106] |
+| C2 | -0.011 [-0.022, -0.001] | 0.25 [0.16, 0.33] | 0.944 [0.923, 0.965] | 0.27 | 0.29 | -0.000 | +0.065 [0.026, 0.111] |
+| C2b | -0.011 [-0.022, -0.002] | 0.22 [0.13, 0.31] | 0.948 [0.925, 0.967] | 0.26 | 0.29 | -0.002 | +0.068 [0.030, 0.114] |
+
+- C0 equals the step 0 row scores in all 94 crops.
+- Rule 1: C1, C2 and C2b pass (no stratum beyond the margin). C1 improves the F1 in 52 crops and lowers it in 12
+  (false splits, for example M_AMD_N153_L 0478 and 1197; M_AMD_N97_L 1263: 1.0 to 0.67; M_AMD_OTOF2_L 1020: 1.0
+  to 0.95).
+- Rule 2: C2 fails against C1 in 2 strata, PELCOfHC (28 crops, 3 animals) and out of sample (38 crops, the same
+  3 animals). It exceeds the margin of the |synapse error|: +0.021 [0.006, 0.044]. C2b passes: +0.0199
+  [0.009, 0.038] against the margin 0.02. C2 and C2b are worse than C1 in all 3 PELCOfHC animals (mean |synapse
+  error| C1 / C2 / C2b: N75 0.001 / 0.046 / 0.039, N142 0.012 / 0.018 / 0.021, N140 0.029 / 0.041 / 0.042). All
+  other strata and endpoints are within the margin. The F1 of C2b against C1: +0.006 [-0.002, 0.017].
+- Choice of the rule (`results/step2_choice.json`, `rule_choice`): C2b.
+- Adopted (Martin, 2026-12-08; `choice`, `correct_cochlea.ADOPTED`): C1. C2b passes rule 2 by 0.00006, and the
+  stitch fixes changed the rule result by more than that (next section). C2b saves no time on the whole rows when
+  the screen is counted (section "Whole rows"). C1 is simpler and needs no screen.
+
+### Stitch: two decisions about one label
+
+Two windows can decide differently about one label: the owner of a label and the window that holds it in its
+halo. The stitch had three versions. The D decision ran again after each fix:
+
+| stitch | rule 2, PELCOfHC: |synapse error| against C1 | choice of the rule |
+|---|---|---|
+| 1: each window result is written as it comes | C2 +0.018 | C2 |
+| 2: the voxels that a window gives to a label that it does not own follow that label | C2 +0.022, C2b +0.021 | C1 |
+| 3 (final): the identity rule of the method, also for reused ids | C2 +0.021, C2b +0.0199 | C2b |
+
+- Version 1 left small remnants. G_EK_000233_L, C2: window 43 owns label 925 and merges it into 924; window 44
+  owns 924, splits it and gives 3 voxels to 925. The output kept a label 925 of 3 voxels, which broke the row
+  quality of the corrected row. M_AMD_N142_R, C2: window 21 splits the neighbour 938 (owned by window 22) into
+  new labels and gives 1 voxel of its owned label 951 to one of them. The D runs held 1-6 output labels below
+  5000 voxels per cochlea (mostly C2, which has more window borders).
+- Version 2 did not see a reused id: `correct_ihc_row` can give the id of a merged neighbour to a piece of another
+  cell (M_AMD_000127_L, C2, label 1497). The stitch then joined that piece with the cell of the same id in the
+  owner window. In 2 V crops, this merged two cells: M_AMD_000112_L 0572 label 118 (50,642 voxels; final stitch
+  27,574 + 23,068) and M_AMD_N142_L 1038 label 802 (93,604 voxels; 42,289 + 51,315).
+- `test_stitch_foreign_targets` covers five cases: a merge into a neighbour with a repartition, a split of a
+  neighbour, the reuse of a merged id for a piece of a neighbour, the reuse of a foreign id for a piece of the
+  window, and a mutual merge.
+- The stitch versions changed the rule 2 result by more than its distance to the margin. So the rule cannot
+  separate C2b and C1.
+- The outputs of versions 1 and 2 are in `before_stitch_fix/` and `stitch_v2/` of the step 2 output folder
+  (`correct_cochlea.DEFAULT_OUTPUT`).
+
+### Whole rows
+
+`results/step2_efficiency.tsv`, `results/step2_consistency_summary.tsv`, `results/step2_row_quality.tsv`
+(23 rows, final stitch, 3 worker processes, S3 reads; median and range over the rows):
+
+| | C1 | C2b |
+|---|---|---|
+| windows | 48 (38-88) | 80 (46-115) |
+| owned row instances | 100% | 83% (37-100%) |
+| wall time | 112 s (78-192) | 103 s (49-192) |
+| sum of read / correction time over the windows | 39 s / 290 s | 40 s / 262 s |
+| stored s0 chunks read, unique (fraction of the stored chunks) | 860 (68%) | 781 (57%) |
+| reads per unique chunk (halo) | 1.83 | 2.42 |
+| stitch | 0.5 s | 0.6 s |
+
+- Ellipsoids and screen add 40 s per row to C2b (median, 28-60 s). For the 23 rows: C1 45 min, C2b 42 min +
+  16 min screen. C2b with the screen is faster than C1 on 4 rows with few flags (G_LR_000234_L: 95 s against
+  131 s) and slower on 19 rows. So the screen saves no time at a flag fraction of 25-50%. The wall times vary
+  between runs: the C1 run of stitch version 2 took 42 min (median 103 s per row) with the same windows.
+- Changed voxels per row (C1): median 1.8 million (0.26-5.7 million).
+- Window consistency (`results/step2_consistency_summary.tsv`): a halo label has the same action and number of
+  outputs in its neighbour window as in its owner window for 87% of 7112 labels (C1) and 84% of 10,144 (C2b). The
+  owner decides; the halo result is not written.
+- Row quality of the corrected row (C1, sum of 23 rows): flagged instances 3901 to 1565; row instances 14,404 to
+  14,122 (-2.0%); gap cells 346 to 547; count (row + gap cells) 14,750 to 14,669 (-0.5%). Per row, the count
+  changes by a median +0.55% (-19% to +5.7%). The largest change is G_LR_000234_R (IHC_v10, 161 fragments): 839
+  to 663 row instances, 35 fragments. The gap cells increase because removed fragments and merged pieces open
+  gaps (G_EK_000233_L: 13 removed fragments, n_rel 0.17-0.48, 57 to 84 gap cells). C2b: 14,148 row instances,
+  1613 flagged, count 14,695.
+- The gap cells stay apart from the row cells: the synapse detection mask misses the gaps too, so a denominator of
+  synapses per IHC must not include them.
+- Shape files: `row_cells_<cochlea>_<version>.tsv` for the 23 rows (14,404 row instances; 55.7% typical: class
+  'normal' and one top and one bottom tip in C1). `cochleae.tsv` now has 24 cochleae and the column `row_cells`.
+
+### Identity control and cases
+
+- Identity control through the production path (`results/step2_identity_summary.tsv`): the annotated cells of a
+  D crop replace the row voxels in the crop box; the C1 windows that meet the crop run with the fold settings.
+  False corrections (complete cells with a best IoU below 0.9): 49 of 1628 (3.0%); step 0 (crop only, module
+  defaults): 66 (4.1%).
+- Unannotated row instances (`results/step2_instance_cases.tsv`, 5, all flagged as fragments): C1 removes 2
+  (n_rel 0.16 and 0.29) and merges 1 into a neighbour (0.20). It splits 1 between its two neighbours (M_AMD_N89_L
+  0537, label 326 to 325 and 328; C2b merges it) and repartitions 1 (0.50).
+- Set C (126_R): of the 34 row instances on no listed id, C1 keeps 4, merges 10 into a neighbour, removes 1,
+  repartitions 10 and splits 9. Of the 4 background instances, it merges 2 and repartitions 2. Of the 11 listed
+  IHCs, it keeps 5, repartitions 4 and splits 2. So the correction does not find the row instances that are not
+  IHCs. No clear cue, so no new variant (scope of Martin, 2026-12-08).
+- MWfLS comment cases (`results/step2_comment_cases.tsv`; copied from `scripts/training/2026-10_ihc_mwfls_crops.py`
+  at tag `ihc-segmentation-mwfls-record`, without the IHC_v9 cases): of 30 cases, 4 do not translate (their voxels
+  are not in the IHC_v11b row, so the base row already has no such instance). C1: 16 pass, 10 fail. The C1
+  failures are cell numbers off by one in merged clusters (126_L 407 and 126_R 1140: 3 for 2; 127_L 1377: 3
+  for 4), unbalanced parts (126_L 385/393, 1127/1128; 126_R 1750/1992/1993), the tips of the second 126_R 0448
+  case, the axis case 126_R 0751 and the kept case 126_R 1132 (94% of the voxels, limit 95%). C2b: 15 pass; it
+  also fails 126_R 0293 958/1280 (2 cells for 3). The final stitch changes no C1 case result.
+
+### V: C1 passes (scored twice)
+
+`results/step2_validation_*.tsv`, all-D settings, the C1 windows that meet the 18 V crops. V was scored with
+stitch version 2 and once more with the final stitch (Martin, 2026-12-08: a bug fix found on D and on the whole
+rows, not a tuning step; the method and the settings did not change). The scores of stitch version 2 are in
+`results/step2_validation_stitch2_*.tsv`.
+
+| variant | bias | local count | F1 | merges | splits | synapse error |
+|---|---|---|---|---|---|---|
+| C0 | -0.022 [-0.073, 0.025] | 0.80 [0.51, 1.08] | 0.821 [0.730, 0.907] | 0.74 | 0.51 | +0.049 |
+| C1, stitch version 2 | -0.065 [-0.109, -0.027] | 0.64 [0.27, 1.09] | 0.898 [0.829, 0.959] | 0.73 | 0.43 | +0.088 |
+| C1, final stitch | -0.057 [-0.096, -0.020] | 0.56 [0.20, 0.96] | 0.901 [0.834, 0.960] | 0.68 | 0.43 | +0.078 |
+
+- Final stitch: F1 delta +0.080 [0.029, 0.138] (stitch version 2: +0.077 [0.029, 0.131]). 6 of 8 animals
+  improve, none gets worse. No stratum exceeds the margin (all crops: |bias| +0.000, |synapse error| -0.030). So
+  V passes.
+- The final stitch changes 3 V crops. M_AMD_000112_L 0572: 23 to 24 row instances in the count interval
+  (reference 29), merges 8 to 7, F1 0.76 to 0.79. M_AMD_N142_L 1038: 23 to 24 (reference 24), synapse error
+  +0.062 to 0.000. M_AMD_N75_L 0444: the same voxels change, with another partition; 26 to 27 (reference 27),
+  the matches do not change.
+- M_AMD_000112_L 0572 (the failure crop of section 15): count +2 to -5 (reference 29), merges 5 to 7, F1 0.54 to
+  0.79. This crop gives most of the negative V bias. One of its four windows has a reference IHC of 53,600 voxels
+  and a length axis of 14 um (the other three: 35,000-39,000 voxels, 21-22 um; median annotated cell 36,000
+  voxels). That is a possible cause of the extra merges; it is not tested (V is not for tuning).
+
+### Consequences for step 3
+
+- Method: C1 with the all-D settings (`results/step2_settings.tsv`, fold `all_D`) and the windows of this section.
+  The screen is not part of the method; it stays a quality report.
+- `IHC_v11b_pp1` gets the patches of `correct_ihc_cochlea`: about 1.8 million changed voxels per row.
+- The count of a cochlea is the corrected row plus the gap cells, reported apart.

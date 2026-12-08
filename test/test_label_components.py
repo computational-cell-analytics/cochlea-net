@@ -75,6 +75,25 @@ class TestRefineIhcRow(unittest.TestCase):
         self.assertEqual(rows, [self.expected_row])
         self.assertEqual(n_dropped, 0)
 
+    def test_linked_row_path_components(self):
+        from flamingo_tools.postprocessing.label_components import linked_row_path
+        from scipy.spatial import cKDTree
+
+        path, components = linked_row_path(self.table, [1, 2], return_components=True)
+        np.testing.assert_array_equal(path, linked_row_path(self.table, [1, 2]))
+        self.assertEqual(len(components), len(path))
+        # The cells of each component project onto their own stretch; the 99 um link between cell 39 and
+        # cell 50 has component 0.
+        labels = self.table["component_labels"].values
+        index = cKDTree(path).query(self.table[["anchor_x", "anchor_y", "anchor_z"]].values)[1]
+        for component in (1, 2):
+            in_row = (labels == component) & (self.table["label_id"] != 101).values
+            self.assertTrue((components[index[in_row]] == component).all())
+        link = components == 0
+        self.assertGreater(link.sum(), 80)
+        self.assertLess(link.sum(), 110)
+        self.assertEqual(np.flatnonzero(np.diff(components) != 0).size, 2)
+
     def test_refine_ihc_row_missing_component(self):
         from flamingo_tools.postprocessing.label_components import refine_ihc_row
 

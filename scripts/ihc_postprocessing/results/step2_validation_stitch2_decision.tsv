@@ -1,0 +1,2 @@
+variant	f1_delta	f1_low	f1_high	animals	positive	negative	sign_test_p	strata_exceeding	passes
+C1	0.07698888825600166	0.02933909024576808	0.13144513540769165	8	6	0	0.03125	0	True

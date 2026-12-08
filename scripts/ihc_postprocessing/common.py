@@ -152,18 +152,7 @@ ROW_REPLAY = {}
 
 
 @lru_cache(maxsize=None)
-def production_row(cochlea, segmentation=None):
-    """The IHC row of a cochlea: the S3 row, checked by a replay of its processing file.
-
-    The replay uses `label_components_table`. If the S3 table has no 'component_labels', the replayed row is the
-    row. If the replay differs from the S3 row, the S3 row is the row, because the published tables use it;
-    ROW_REPLAY records the difference. (G_LR_000234_R: `filter_ihc_by_path_deviation` changed since the S3 row.)
-
-    Returns:
-        The table with the component labels of the row, the label ids of the row (int64) and the row path in um,
-        in (x, y, z) order, sampled at 1 um. The path is `linked_row_path` of the path components: of the seed
-        components for a refined row (as `refine_ihc_row`), else of the row components.
-    """
+def _production_row(cochlea, segmentation):
     segmentation = segmentation or model_version(cochlea)
     entries = [e for e in processing_entries(cochlea) if e["segmentation_channel"] == segmentation]
     if len(entries) != 1:
@@ -184,10 +173,35 @@ def production_row(cochlea, segmentation=None):
     if not np.array_equal(replay_ids, s3_ids):
         print(f"{cochlea} {segmentation}: the replay ({len(replay_ids)} instances) differs from the S3 row "
               f"({len(s3_ids)} instances). The S3 row is used.")
-        return table, s3_ids, linked_row_path(table, components)
+        return (table, s3_ids, *linked_row_path(table, components, return_components=True))
     if entry.get("refine_row"):
-        return replayed, replay_ids, linked_row_path(labeling.seed, entry.get("component_list_path") or components)
-    return replayed, replay_ids, linked_row_path(replayed, components)
+        path_components = entry.get("component_list_path") or components
+        return (replayed, replay_ids, *linked_row_path(labeling.seed, path_components, return_components=True))
+    return (replayed, replay_ids, *linked_row_path(replayed, components, return_components=True))
+
+
+def production_row(cochlea, segmentation=None):
+    """The IHC row of a cochlea: the S3 row, checked by a replay of its processing file.
+
+    The replay uses `label_components_table`. If the S3 table has no 'component_labels', the replayed row is the
+    row. If the replay differs from the S3 row, the S3 row is the row, because the published tables use it;
+    ROW_REPLAY records the difference. (G_LR_000234_R: `filter_ihc_by_path_deviation` changed since the S3 row.)
+
+    Returns:
+        The table with the component labels of the row, the label ids of the row (int64) and the row path in um,
+        in (x, y, z) order, sampled at 1 um. The path is `linked_row_path` of the path components: of the seed
+        components for a refined row (as `refine_ihc_row`), else of the row components.
+    """
+    return _production_row(cochlea, segmentation)[:3]
+
+
+def production_path_components(cochlea, segmentation=None):
+    """The component of each point of the `production_row` path, 0 on the links between components.
+
+    For a refined row, these are the seed components, also if `refine_ihc_row` merged them into one row
+    component. A gap between two components is a break of the row, not a gap of missed cells.
+    """
+    return _production_row(cochlea, segmentation)[3]
 
 
 def path_interval(path, start, shape, species):

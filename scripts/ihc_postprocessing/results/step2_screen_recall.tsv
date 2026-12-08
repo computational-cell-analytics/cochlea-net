@@ -1,0 +1,3 @@
+variant	set	crops	instances	wrong	flagged	flag_recall	flag_precision	window_recall	screened_fraction
+C2	D	66	1188	175	316	0.96	0.5316455696202531	1.0	0.5951178451178452
+C2b	D	66	1188	175	316	0.96	0.5316455696202531	1.0	0.7457912457912458

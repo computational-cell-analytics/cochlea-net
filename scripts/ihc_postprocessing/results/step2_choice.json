@@ -1,0 +1,10 @@
+{
+  "rule_choice": "C2b",
+  "choice": "C1",
+  "c0_regression_mismatch": [],
+  "window_settings": {
+    "block": 120.0,
+    "halo": 30.0,
+    "pad": 15.0
+  }
+}

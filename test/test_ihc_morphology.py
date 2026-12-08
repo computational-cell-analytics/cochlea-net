@@ -59,6 +59,24 @@ class TestCorrectIhcRow(unittest.TestCase):
                 # The small blob 12 can have a tip of its own in the height maps.
                 self.assertEqual(tips.loc[tips["label_id"] != 12, "cell"].nunique(), 11)
 
+    def test_tip_settings(self):
+        from flamingo_tools.postprocessing.ihc_morphology import TIP_DISTANCE, correct_ihc_row, ihc_row_reference
+
+        seg = self.segmentation
+        reference = ihc_row_reference([seg], self.path, voxel_size=1.0)
+        defaults = {"min_prominence": 1.0, "min_spacing": 4.5, "tip_distance": TIP_DISTANCE}
+        self.assertEqual(ihc_row_reference([seg], self.path, voxel_size=1.0, tip_settings=defaults)["n_pixels"],
+                         reference["n_pixels"])
+        labels, _, tips = correct_ihc_row(seg, self.path, reference, voxel_size=1.0)
+        explicit, _, explicit_tips = correct_ihc_row(seg, self.path, reference, voxel_size=1.0, tip_settings=defaults)
+        np.testing.assert_array_equal(labels, explicit)
+        self.assertEqual(len(tips), len(explicit_tips))
+        # A tip distance range that no tip reaches finds no tips.
+        _, _, none = correct_ihc_row(seg, self.path, reference, voxel_size=1.0, tip_settings={"tip_distance": (5, 6)})
+        self.assertEqual(len(none), 0)
+        with self.assertRaises(ValueError):
+            correct_ihc_row(seg, self.path, reference, voxel_size=1.0, tip_settings={"prominence": 1.0})
+
     def test_part_of_removed_artifact(self):
         from flamingo_tools.postprocessing.ihc_morphology import correct_ihc_row, ihc_row_reference
 
