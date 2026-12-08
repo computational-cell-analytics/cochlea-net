@@ -7,7 +7,7 @@ IHCs by their morphology, and the merge and split of IHC row instances with it. 
 `doc/ihc_postprocessing.md` is the summary. Section 12 validates the row quality from the tables
 (`flamingo_tools.postprocessing.ihc_quality`).
 Section 14 is step 0 of the IHC count post-processing (2026-12-07): the data freeze, the frozen endpoints and
-the baseline of the raw IHC rows.
+the baseline of the raw IHC rows. Section 15 is step 1: a count from the segmentation table alone (not adopted).
 
 Run the scripts of this folder from this folder. Every number in this record comes from a file in `results/` or
 from the output folders in section 11. The only exception is the earlier runs that section 6 names for the
@@ -368,6 +368,11 @@ cd scripts/ihc_postprocessing
 python freeze_data.py
 python evaluate_crops.py -o <output folder>
 python shape_files.py -o <shape folder>
+# Step 1 (section 15): the candidates on D (about 15 min), the one-time V check, and the reference rules after the
+# V failure (about 5 min). develop reads baseline_crops.tsv of step 0 and the shape files.
+python estimate_count.py develop -o <output folder>
+python estimate_count.py validate -o <output folder>
+python estimate_count.py reference -o <output folder>
 # Shape of the annotated IHCs and the out-of-fold validation (about 2 h, 3 worker processes of a few GB).
 # The steps: reference (3 min), tips (40 min), partition (about 1 h, needs tips/gt_cells.tsv), standard.
 python shape_analysis.py -o ~/Documents/lightsheet-cochlea/ihc_quality/count_analysis_2026-11
@@ -401,6 +406,7 @@ The run of 2026-11-16 reproduces `tips/grid.tsv`, `tips/gt_cells.tsv`, `tips/gt_
 | `freeze_data.py` | `results/crop_split.tsv`, `results/plane_overlap.tsv`, `results/set_c.tsv` | all three |
 | `evaluate_crops.py` | `baseline_{crops,cells,summary}.tsv`, `identity_{crops,summary}.tsv`, `unannotated_row_instances.tsv`, cached S3 boxes | `baseline_summary.tsv`, `identity_summary.tsv`, `unannotated_row_instances.tsv` (the files `evaluation_crops*.tsv` are the record of section 7) |
 | `shape_files.py` | `reference_cells.tsv`, `cochleae.tsv` | none |
+| `estimate_count.py` | `step1_{crops,synthetic_crops,cases,validation_crops,reference_rules_crops}.tsv` and the files of the next column | `step1_choice.json`, `step1_{reference_check,reference_check_animals,summary,decision,strata,synthetic,b4_bands}.tsv`, `step1_validation_{summary,strata}.tsv`, `step1_{reference_rules,reference_failed_crop,size_variance,collapse}.tsv` |
 | `evaluate_planes.py` | `evaluation_planes.tsv`, `planes_IHC_v11/*+correct.tif` | `evaluation_planes.tsv` |
 | `row_quality.py` | `ellipsoid/*.tsv`, `validation_{crops,objects}.tsv`, `<cochlea>_{objects,windows}.tsv`, `candidates.tsv`; extract: the crops, `crops.tsv` and `issues.tsv` in `<crop_root>/<cochlea>` | `validation_crops.tsv` as `row_quality_crops.tsv` |
 | `annotation_feedback.py` | `<crop root>/feedback`: `flags_*.tsv`, `correction_*.tsv`, `proposal_items.tsv`, `borders_*.tsv`, `artifacts_*.tsv`, `log_*.tsv`, `artifacts_fixed.tsv`; `<crop>_annotations_clean.tif` | `flags_summary.tsv`, `correction_crops.tsv` as `feedback_*.tsv` |
@@ -699,6 +705,8 @@ the animals, 95% CI:
 | V | 18 | 8 | 350 | -0.022 [-0.073, 0.025] | 0.80 [0.51, 1.08] | 0.821 [0.730, 0.907] | 0.678 | 0.74 | 0.51 | +0.048 [-0.023, 0.133] |
 
 - Absolute bias: D 0.038, V 0.056. Absolute synapse error: D 0.093, V 0.108.
+- Re-run of 2026-12-08 with the new reference of the V crop M_AMD_000112_L 0572 (section 15): only this crop
+  changed. Its interval count (29), F1, merges and splits stay; the V synapse error moves from +0.048 to +0.049.
 - Strata (local count, F1):
   - IHC_v11 origin: D 0.70, 0.884; V 0.69, 0.834.
   - PELCOfHC: D 1.31, 0.838; V 1.05, 0.832. These crops were selected for 15-50% flagged instances; merges 0.95
@@ -730,11 +738,13 @@ the animals, 95% CI:
   - most false corrections: N142-R 0513 (9, D), N140-R 0652 (9, V), N142-R 0768 (7, V);
   - mean absolute change of the interval count: D 0.16, V 0.17 cells per crop.
 - Unannotated row instances (`results/unannotated_row_instances.tsv`): row instances in the interval with 5000
-  voxels or more in the crop and less than 10% of them on annotated cells. There are 6, each in a different crop
-  (G_LR_000234_R 0918 and 1344, M_AMD_000088_R 1106, M_AMD_N89_L 0537, M_AMD_000112_L 0572, M_AMD_N140_L 0281).
+  voxels or more in the crop and less than 10% of them on annotated cells. There are 5, each in a different crop
+  (G_LR_000234_R 0918 and 1344, M_AMD_000088_R 1106, M_AMD_N89_L 0537, M_AMD_N140_L 0281). Before 2026-12-08,
+  instance 199 of M_AMD_000112_L 0572 was the sixth; the new reference of this crop (section 15) puts 86% of it
+  on a cell, so it is a piece of an IHC.
   - Martin checked the two G_LR_000234_R crops: their annotations are complete.
   - Decision (Martin, 2026-12-07): after the check of the training data, the annotations are a credible
-    reference. So the 6 instances are row instances that are not IHCs, as are the row instances that overlap no
+    reference. So the 5 instances are row instances that are not IHCs, as are the row instances that overlap no
     annotation. Steps 1 and 2 use them, with set C, as examples of row instances to remove.
   - The crops N97-L 0632 and 0216, N142-R 0875, OTOF1L 0580 and M226L 0516 had known missing cells. They have
     no unannotated row instance now: the corrections added these cells.
@@ -757,3 +767,127 @@ the animals, 95% CI:
 `border` flag, the ellipsoid, the tips and the position on the tonotopic path of the production row) and
 `cochleae.tsv` (one row per cochlea of these crops). State of 2026-12-07: 2428 cells (1950 complete) in 115
 crops. The output folder has a README with the columns and the limits.
+
+## 15. Step 1 of the IHC count post-processing: table-only count (not adopted)
+
+Step 1 (2026-12-07 to 2026-12-08) asked if a count from `default.tsv` alone beats the raw row count B0 by the
+frozen rules of section 14. It does on D, but not on V. Martin closed step 1 with B0 (2026-12-08): the table
+alone is not sufficient, and step 2 uses the segmentation. `estimate_count.py` is the record. The package has no
+table-only count. `ihc_row_quality` has a new optional argument `path`, for the production path of a refined row.
+
+### Method
+
+- First pass: `ihc_row_quality` with the production path (`common.production_row`), without ellipsoids.
+- Reference size of a row instance: the median size of the first-pass 'normal' instances within 150 um along the
+  path (fewer than 5: the plain rolling median). The classes are recomputed with it.
+- Local spacing: the median gap between neighbouring normal instances within 150 um.
+- `size_range`: the 1st-99th percentile of the size of the complete D cells of the other animals, relative to
+  the median cell of their crop (all D: 0.649-1.424).
+- Validation: one animal left out on D (13 animals). The band w of B4 comes from the other animals (0.1 in 11
+  of 13 folds).
+
+| candidate | rule |
+|---|---|
+| B0 | 1 per row instance (step 0) |
+| B1 | the summed n_rel of the row instances and of the 'extra' objects within 15 um, rounded per stretch |
+| B3 | the path length divided by the local spacing, from the first to the last row instance, rounded per stretch |
+| B2 | normal 1, merged round(n_rel), a run of fragments closer than one spacing round(summed n_rel) (can be 0), off_row 0; plus gap cells between the counted units: max(0, round(gap / spacing - (n_left + n_right) / 2)) |
+| B4 | B2, but a flagged unit whose summed n_rel is within w of a half integer is dropped, so the gap rule counts its cells |
+
+Checks before the selection:
+- B0 equals the step 0 count in all 94 D crops and all 18 V crops.
+- Gate: the median complete annotated cell is 0.904-1.077 of the reference at the crop, per animal
+  (`results/step1_reference_check_animals.tsv`).
+
+### Result on D (out of fold)
+
+`results/step1_summary.tsv` and `results/step1_decision.tsv`. Mean over 13 animals, 95% CI:
+
+| candidate | bias | local count | paired delta against B0 | strata beyond the margin | passes |
+|---|---|---|---|---|---|
+| B0 | +0.022 [-0.001, 0.043] | 0.74 [0.46, 1.04] | | | |
+| B1 | -0.003 [-0.018, 0.019] | 0.46 [0.28, 0.67] | -0.28 [-0.51, -0.06] | 0 | yes |
+| B3 | -0.028 [-0.051, -0.010] | 0.63 [0.49, 0.77] | -0.11 [-0.42, 0.23] | 1 | no |
+| B2 | +0.019 [0.005, 0.035] | 0.43 [0.31, 0.57] | -0.31 [-0.53, -0.10] | 0 | yes |
+| B4 | +0.005 [-0.011, 0.020] | 0.37 [0.26, 0.46] | -0.37 [-0.64, -0.12] | 0 | yes |
+
+- B2 and B4 against B1: -0.03 [-0.17, 0.11] and -0.09 [-0.25, 0.05]. So the rule "the simplest passing
+  candidate" selects B1.
+- Synthetic scenarios (`results/step1_synthetic.tsv`, local count; bias in brackets):
+
+| scenario | B0 | B1 | B3 | B2 | B4 |
+|---|---|---|---|---|---|
+| identity (annotation spliced into the S3 row) | 0.03 (+0.4%) | 0.36 (-1.2%) | 0.66 (-2.1%) | 0.35 (+2.4%) | 0.37 (+1.5%) |
+| simulated merges and splits, seeds 0-2 | 0.88 (-5.7%) | 0.69 (+1.3%) | 0.87 (-1.3%) | 0.81 (+4.7%) | 0.81 (+3.4%) |
+| deletion of 1-3 row instances, seeds 0-2 | 1.43 (-8.4%) | 1.35 (-10.5%) | 0.81 (-2.7%) | 0.59 (+2.1%) | 0.54 (+0.7%) |
+
+- The gap term: the D crops have no model miss, so D can only charge false gap cells (B2: 53 in the intervals,
+  for 1852 reference cells). Annotated mouse neighbours are 1.5 spacings or more apart in 1.0-1.5% of the gaps.
+  The deletion scenario shows that B2 and B4 recover removed cells, and B1 does not. In whole rows, the B2 gap
+  term adds 5-158 cells per D/V cochlea (G_EK_000233_L 158, N97_L 96, N142_R 89).
+- Martin (2026-12-07): if B1 is adopted, report the gap cells apart from it. The synapse detection mask also
+  misses the gaps, so a denominator of synapses per IHC must not include gap cells.
+- Cases (`step1_cases.tsv`): the 3 unannotated D row instances are fragments (n_rel 0.20-0.42); B2 counts them
+  as 0. Of the 34 set C row instances on no listed id, 23 are 'normal' or 'merged' in the table. So the table
+  does not find row instances that are not IHCs, except small fragments.
+
+### V (once): B1 fails
+
+`results/step1_validation_*.tsv`: local count B0 0.80, B1 0.95; paired delta +0.15 [-0.62, +1.36] (D: -0.28).
+5 of 8 animals improve, 1 gets worse, 2 do not change. 5 stratum rows exceed the margin (all, IHC_v11 val,
+mouse, IHC_v11b, out of sample). The cause is one crop, M_AMD_000112_L 0572, the only V crop of its animal:
+B0 31, B1 43, reference 29.
+
+New reference of this crop (Martin, 2026-12-08): the old annotation held many partial cells. The edited
+annotation (`common.REFERENCE_OVERRIDES`; the IHC_v12 training data are not changed) has 30 cells (28 complete),
+median 36,000 voxels (old: 29,500). No new cell has an IoU of 0.9 with an old cell. The reference count in the
+interval stays 29, so V fails again (re-run). Step 0 and the shape files were re-run with it. Only this crop
+changed. In the V baseline, only the synapse error moves (+0.048 to +0.049).
+
+Diagnosis against the new reference: 14 of the 30 cells are split over two or more IHC_v11b instances. The row
+instances hold 97% of the cell voxels; the pieces outside the row (126, 192, 234; below the row minimum size)
+hold about 1%. Many 'normal' instances are half cells (42-67% of a cell), and single complete cells are 'merged'
+(115: n_rel 1.95, IoU 0.99). The local reference is 0.57 of the reference within 500 um. So over this stretch,
+half cells set the median, and every relative size is too large.
+
+### Reference rules after the failure
+
+`estimate_count.py reference`, B1 with other reference sizes; `results/step1_reference_rules.tsv` (D, out of
+fold) and `results/step1_reference_failed_crop.tsv` (crop 0572, a diagnosis, no selection):
+
+| reference | local count on D | paired delta against B0 | strata beyond the margin | crop 0572 (reference 29) |
+|---|---|---|---|---|
+| local, 150 um (B1) | 0.46 [0.28, 0.67] | -0.28 [-0.51, -0.06] | 0 | 43 |
+| plain rolling median | 0.56 | -0.18 [-0.38, -0.00] | 0 | 40 |
+| normal instances within 500 um | 0.81 | +0.08 [-0.19, 0.39] | 3 | 28 |
+| cochlea median | 1.83 | +1.09 [0.73, 1.41] | 8 | 24 |
+| species median of the annotated cells | 2.43 | +1.70 [1.34, 2.08] | 9 | 31 |
+| tonotopic model (quadratic in the length fraction) | 2.36 | +1.62 [1.14, 2.14] | 9 | 28 |
+| cochlea median times the tonotopic profile | 1.55 | +0.81 [0.44, 1.20] | 9 | 22 |
+| guard: max(local, 0.8 x the 500 um reference) | 0.45 [0.30, 0.62] | -0.29 [-0.52, -0.07] | 0 | 33 |
+| guard with 0.9 | 0.48 | -0.26 [-0.47, -0.06] | 0 | 30 |
+| oracle: median annotated cell of the crop | 0.59 [0.45, 0.78] | -0.15 [-0.50, 0.18] | 2 | 28 |
+
+- The oracle is worse than the local reference on D (gerbil 1.18 against 0.53). B1 sums segmentation voxels, so
+  its reference must be the size of a whole cell in the segmentation, which differs from the annotated size per
+  cochlea.
+- A general or tonotopic size fails, because the IHC size varies too much (`results/step1_size_variance.tsv`,
+  complete annotated cells of D and V). Mouse: animal medians 25,700-39,600 voxels; SD of the log size 0.16
+  between animals, 0.33 between the crops of one animal, 0.15 between the cells of one crop; along the row 26,100
+  (length fraction 0-0.2), 41,000 (0.4-0.6) and 25,000 (0.8-1.0). Gerbil: animal medians 37,400 and 46,300.
+- The one-sided guard is neutral on D (D has no collapse: the local reference is 0.73-2.96 of the 500 um
+  reference at the crops; crop 0572: 0.57). A two-sided guard is worse (2 strata beyond the margin). The guard
+  came from the V failure, so V cannot confirm it, and the test planes cannot test a table-only count.
+- Collapse check of 72 rows (`results/step1_collapse.tsv`; LaVision-M03 has no processing entry): the local
+  reference is below 0.8 of the 500 um reference for a median 3.8% of the row instances in the IHC_v11b rows
+  (up to 21.8%, M_LR_000226_L), and 10.6% in the IHC_v4b rows (up to 27.8%, M_AMD_N162_R). The guard changes
+  the B1 count of a whole row by up to -6% (IHC_v11b) and -16% (IHC_v4b).
+
+### Consequences for step 2
+
+- Size alone cannot tell a stretch of half cells from a stretch of small cells. The 3D correction must decide
+  merges and splits from the segmentation (tips, contacts), as the to-do plans.
+- The collapse flag (local reference below 0.8 of the 500 um reference) marks the stretches where partial cells
+  are the majority. It is a screen candidate for step 2, together with the flags of `ihc_row_quality`.
+- The gap cells (B2 rule) are the model misses of the count. Step 2 adds them to the corrected row cells. They
+  are not part of a denominator of synapses per IHC.

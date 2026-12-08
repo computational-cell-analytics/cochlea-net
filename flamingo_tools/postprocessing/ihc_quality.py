@@ -50,6 +50,7 @@ def ihc_row_quality(
     max_axis_angle: float = 30.0,
     max_path_distance: float = 15.0,
     min_size: int = 1000,
+    path: Optional[np.ndarray] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Estimate the segmentation errors of an IHC row from the segmentation table.
 
@@ -80,6 +81,8 @@ def ihc_row_quality(
             3 row neighbours on each side.
         max_path_distance: Maximal distance in micrometers between the center of a row instance and the path.
         min_size: Minimal number of pixels of an extra instance.
+        path: The central path of the row in micrometers, in (x, y, z) order, sampled at 1 micrometer.
+            By default, `linked_row_path` of the table and the component list.
 
     Returns:
         One row per row instance and per extra instance, with 'label_id', 'n_pixels', 'anchor_x', 'anchor_y',
@@ -97,7 +100,8 @@ def ihc_row_quality(
             normal.
     """
     in_row = table["component_labels"].isin(component_list).values
-    path = linked_row_path(table, component_list)
+    if path is None:
+        path = linked_row_path(table, component_list)
     arc = arc_length(path)
     distances, index = cKDTree(path).query(table[ANCHORS].values)
     keep = ["label_id", "n_pixels"] + ANCHORS + (["length_fraction"] if "length_fraction" in table else [])

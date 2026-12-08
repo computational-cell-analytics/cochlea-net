@@ -53,8 +53,14 @@ class TestIhcRowQuality(unittest.TestCase):
         self.assertEqual(windows["n_row"].sum(), 56)
 
         # Without the ellipsoids, the shape errors are not found.
-        _, windows = ihc_row_quality(self.table, [1])
+        objects, windows = ihc_row_quality(self.table, [1])
         self.assertEqual(windows["shape"].sum(), 0)
+
+        # The default path is the linked row path.
+        from flamingo_tools.postprocessing.label_components import linked_row_path
+
+        explicit, _ = ihc_row_quality(self.table, [1], path=linked_row_path(self.table, [1]))
+        pd.testing.assert_frame_equal(explicit, objects)
 
     def test_find_crop_centers_quality(self):
         from flamingo_tools.analysis.training_data_utils import check_overlapping_crops

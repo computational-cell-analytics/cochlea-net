@@ -50,6 +50,14 @@ MAX_PATH_DEVIATION = 15.0
 # The cochleae of the IHC test data in scripts/validation/IHCs/run_evaluation.py.
 TEST_COCHLEAE = {cochlea for components in COMPONENT_DICT.values() for cochlea in components}
 N_BOOTSTRAP = 2000
+# Annotations that replace the IHC_v12 training-data file of a crop in this analysis. The training data stay
+# unchanged. M_AMD_000112_L 0572 (V): Martin re-annotated the crop on 2026-12-08, because the old annotation held
+# many partial cells (README section 15).
+REFERENCE_OVERRIDES = {
+    "M-AMD-000112-L_crop_0572-0367-0357_Vglut3": os.path.expanduser(
+        "~/Documents/lightsheet-cochlea/ihc_annotations/M_AMD_000112_L/"
+        "M-AMD-000112-L_crop_0572-0367-0357_Vglut3_annotations_edit.tif"),
+}
 # The median spacing of neighbouring annotated IHCs in um (results/standard_ihc.tsv). The count interval of a
 # crop ends half a spacing inside the crop.
 SPACING = {"gerbil": 10.50, "mouse": 8.77}
@@ -76,7 +84,7 @@ def gt_crops(sets=("D", "V")):
     """The annotated crops of the given sets of the frozen split (SPLIT_FILE, written by freeze_data.py).
 
     'start' is the verified crop start in pixels, in (z, y, x) order; 'center' is the crop center in um, in
-    (x, y, z) order.
+    (x, y, z) order. A crop of REFERENCE_OVERRIDES takes its annotation from there.
     """
     split = pd.read_csv(SPLIT_FILE, sep="\t")
     crops = []
@@ -85,7 +93,8 @@ def gt_crops(sets=("D", "V")):
         start = np.array([row.start_z, row.start_y, row.start_x], dtype=int)
         shape = np.array([row.shape_z, row.shape_y, row.shape_x], dtype=int)
         crops.append({
-            "name": row.crop, "path": os.path.join(folder, f"{row.crop}_annotations.tif"),
+            "name": row.crop,
+            "path": REFERENCE_OVERRIDES.get(row.crop, os.path.join(folder, f"{row.crop}_annotations.tif")),
             "image_path": os.path.join(folder, f"{row.crop}.tif"), "cochlea": row.cochlea, "animal": row.animal,
             "species": row.species, "set": row.set, "origin": row.origin, "model_version": row.model_version,
             "in_sample": bool(row.in_sample), "start": start, "shape": shape,

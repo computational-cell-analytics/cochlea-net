@@ -304,6 +304,34 @@ def paired_delta(variant, comparator, column, seed=0):
             "positive": int((nonzero > 0).sum()), "negative": int((nonzero < 0).sum()), "sign_test_p": p}
 
 
+def stratum_deltas(variant, comparator, strata=("origin", "species", "model_version", "in_sample")):
+    """The paired deltas of the count endpoints per stratum, checked against MARGIN (added in step 1).
+
+    Args:
+        variant, comparator: The per-crop scores with 'crop', 'animal', 'n_ref', 'n_out_interval',
+            'local_count' and the strata columns.
+
+    Returns:
+        One row per stratum value: the paired delta of 'local_count' (`paired_delta`, prefix 'local_count_'), the
+        mean change of the absolute bias per animal ('abs_bias_delta'), and 'exceeds' if a delta is worse than
+        the margin.
+    """
+    groups = [("all", "all", variant)]
+    for stratum in strata:
+        groups += [(stratum, str(value), group) for value, group in variant.groupby(stratum)]
+    rows = []
+    for stratum, value, group in groups:
+        other = comparator[comparator["crop"].isin(group["crop"])]
+        local = paired_delta(group, other, "local_count")
+        bias = (animal_bias(group).abs() - animal_bias(other).abs()).dropna()
+        abs_bias_delta = bias.mean() if len(bias) else np.nan
+        rows.append({"stratum": stratum, "value": value, "crops": group["crop"].nunique(),
+                     **{f"local_count_{key}": result for key, result in local.items()},
+                     "abs_bias_delta": abs_bias_delta,
+                     "exceeds": bool(local["delta"] > MARGIN["local_count"] or abs_bias_delta > MARGIN["abs_bias"])})
+    return pd.DataFrame(rows)
+
+
 def best_ious(labels, gt, cells):
     """The largest IoU of each annotated cell with an output label."""
     overlaps = overlap_table(labels, gt)
