@@ -328,7 +328,7 @@ def typical_limits(cells):
     rows = []
     parts = []
     for cochlea in cells["cochlea"].unique():
-        shape = read_tsv(os.path.join(SHAPE_FILES, f"row_cells_{cochlea}_{model_version(cochlea)}.tsv"))
+        shape = read_tsv(shape_file(cochlea))
         typical = shape.loc[shape["typical"], "label_id"].astype("int64")
         base = cells[(cells["cochlea"] == cochlea) & (cells["variant"] == "C0")]
         parts.append(base[base["label_id"].isin(typical)])
@@ -346,12 +346,18 @@ def typical_limits(cells):
     return pd.DataFrame(rows)
 
 
-def analyse(output, cochlea_list):
+def shape_file(cochlea):
+    return os.path.join(SHAPE_FILES, f"row_cells_{cochlea}_{model_version(cochlea)}.tsv")
+
+
+def analyse(output, cochlea_list, prefix="step4"):
+    """The tables <prefix>_{cells,summary,bins,transitions,typical}.tsv. 'typical' needs the shape files of all
+    cochleae (`shape_file`); step 5 (the test cochleae) has none."""
     cells = pd.concat([row_cells(output, cochlea, variant) for cochlea in cochlea_list for variant in ("C0", "pp1")],
                       ignore_index=True)
     cells["syn_local"] = cells.groupby(["cochlea", "variant"], group_keys=False)[["syn", "length_fraction"]].apply(
         local_ratio)
-    cells.to_csv(os.path.join(output, "step4_cells.tsv"), sep="\t", index=False)
+    cells.to_csv(os.path.join(output, f"{prefix}_cells.tsv"), sep="\t", index=False)
 
     rows = []
     for (cochlea, variant), part in cells.groupby(["cochlea", "variant"], sort=False):
@@ -375,17 +381,19 @@ def analyse(output, cochlea_list):
     moves = pd.concat([transitions(output, cochlea, cells) for cochlea in cochlea_list], ignore_index=True)
     moves = moves.pivot_table(index="transition", columns="cochlea", values="detections", fill_value=0)
     moves["all"] = moves.sum(axis=1)
-    typical = typical_limits(cells)
+    tables = {"summary": summary, "bins": wide, "transitions": moves.reset_index()}
+    if all(os.path.exists(shape_file(cochlea)) for cochlea in cochlea_list):
+        tables["typical"] = typical_limits(cells)
 
-    for name, table in (("summary", summary), ("bins", wide), ("transitions", moves.reset_index()),
-                        ("typical", typical)):
-        table.to_csv(os.path.join(RESULTS, f"step4_{name}.tsv"), sep="\t", index=False)
-        table.to_csv(os.path.join(output, f"step4_{name}.tsv"), sep="\t", index=False)
+    for name, table in tables.items():
+        table.to_csv(os.path.join(RESULTS, f"{prefix}_{name}.tsv"), sep="\t", index=False)
+        table.to_csv(os.path.join(output, f"{prefix}_{name}.tsv"), sep="\t", index=False)
     with pd.option_context("display.width", 250, "display.max_columns", 40):
         print(summary.round(3).to_string(index=False))
         print(wide.round(2).to_string(index=False))
         print(moves.to_string())
-        print(typical.round(2).to_string(index=False))
+        if "typical" in tables:
+            print(tables["typical"].round(2).to_string(index=False))
 
 
 # Step upload.

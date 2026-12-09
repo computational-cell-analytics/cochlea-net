@@ -1427,3 +1427,62 @@ python synapse_version.py record -o <output folder> --cochleae <cochlea>
 - Pilot M_AMD_000126_R on S3 (2026-12-09, with Martin's OK): the table folder (2 files) and the spot source in the
   `dataset.json`; no other entry changed. The readers on the uploaded sources give the local counts: 672 cells,
   8,864 synapses, 13.19 synapses per IHC, no synapse without a CTBP2 signal.
+
+## 20. Step 5 of the IHC count post-processing, part T: the frozen test of C1 on IHC_v11b
+
+Martin's decisions (2026-12-09):
+- This round covers the test set T only. The application of steps 3 and 4 to the other IHC_v11b cochleae follows
+  after Martin has seen the T result. No upload in this round.
+- T gets a pass/fail rule. The rule is committed with the code before the one T run.
+- The comparison of the table-only count with the 3D correction per 100 um stretch is dropped: step 1 was not
+  adopted.
+
+### Data
+
+- Planes (primary): the 12 consensus planes of `run_evaluation.py` (M_LR_000226_L/R, M_LR_000227_L/R; 2 animals,
+  320 points, matching tolerance 5 px).
+  - C0: the IHC_v11b production row (`common.production_row`). It must give the key `v11b` of
+    `reproducibility/model_accuracy/IHC_3D.json` in each plane (gate 1).
+  - C1: the whole-row correction with the settings of all D animals, the method of `IHC_v11b_pp1`. The C1 planes
+    from the patches must equal the planes of the local version, masked to component 1 (gate 2).
+- Crops (description only): the 3 crops of set T (M226L 0516, 2021, 2216). They are IHC_v11 train crops, so they
+  are in sample for the weights. They hold 11 complete cells. `synapse_v3` covers them.
+- Whole rows (consistency, no ground truth): C1 on the 4 test rows, local versions `IHC_v11b_pp1` (the 15 checks of
+  step 3), the re-match of the S3 tables `synapse_v12_ihc_v11b` (the 7 checks of step 4), and synapses per IHC
+  before and after.
+
+### Rule (frozen 2026-12-09, before the run)
+
+- Unit: the plane. T has 2 animals, so there is no animal CI.
+- Primary: the pooled F1 at the plane points (summed TP, FP and FN, the measure of IHC_3D.json), C1 - C0.
+- Model misses: points without a C0 row object within 5 px. C1 adds no foreground, so it cannot reach them.
+- Adjusted count bias of a variant: sum(n_objects - (n_points - misses_C0)) / sum(n_points - misses_C0).
+- T passes if:
+  1. the pooled F1 delta is above 0;
+  2. |adjusted bias C1| <= |adjusted bias C0| + 0.02 (the margin of step 0);
+  3. no cochlea (pooled over its planes) loses more than 0.01 F1.
+- Description, not part of the rule: a 95% CI of the pooled F1 delta from 2000 plane bootstraps (seed 0), a sign
+  test over the planes, the unadjusted bias, the causes of the missed points (model miss, merge), the points in the
+  doubtful windows of step 3, and a sensitivity check without the 16 points in the T crop boxes
+  (`results/plane_overlap.tsv`). This check removes these points and the plane objects whose centroid lies in a
+  crop box.
+- If T fails, step 5 stops, and Martin decides.
+
+### Method
+
+`frozen_test.py`:
+
+```
+python frozen_test.py whole      # C1, local versions and synapse tables of the 4 test rows, checks of steps 3/4
+python frozen_test.py planes     # C0 and C1 in the 12 planes, gates 1 and 2
+python frozen_test.py crops      # the crop endpoints of steps 0-2 in the 3 T crops
+python frozen_test.py synapses   # synapses per IHC of the 4 test rows (synapse_version.analyse)
+python frozen_test.py decide     # the rule
+python frozen_test.py key        # the key v11b_pp1 of IHC_3D.json
+```
+
+- `whole` uses the functions of `version_source.py` and `synapse_version.py` per cochlea, with the output folder of
+  step 3. Its tables are `results/step5_T_*.tsv`. The step 3 and step 4 tables do not change.
+- The C1 planes are in `<output folder>/planes_IHC_v11b_pp1/` (with the C0 planes), for a review in napari.
+- `key` writes the C1 scores in the format of `run_evaluation.py`. The version of the test cochleae is local, so
+  `run_evaluation.py` can read it only after an upload.
