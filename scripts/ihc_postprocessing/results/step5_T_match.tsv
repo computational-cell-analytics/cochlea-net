@@ -1,0 +1,5 @@
+cochlea	base_source	source	ihc_source	date	base_rows	rows	dropped	id_changed	distance_changed	intensity_rows	seconds_base	seconds_version
+M_LR_000226_L	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	9647	9647	0	1685	1	9647	14.542205095291138	13.825575351715088
+M_LR_000226_R	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	9953	9953	0	259	0	9953	21.309553623199463	19.0411479473114
+M_LR_000227_L	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	9009	9009	0	565	0	9009	22.483614206314087	23.02218723297119
+M_LR_000227_R	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	9101	9101	0	215	1	9101	23.016919136047363	22.236419916152954

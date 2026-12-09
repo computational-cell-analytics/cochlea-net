@@ -1486,3 +1486,49 @@ python frozen_test.py key        # the key v11b_pp1 of IHC_3D.json
 - The C1 planes are in `<output folder>/planes_IHC_v11b_pp1/` (with the C0 planes), for a review in napari.
 - `key` writes the C1 scores in the format of `run_evaluation.py`. The version of the test cochleae is local, so
   `run_evaluation.py` can read it only after an upload.
+- The synapse tables of `synapses` have the prefix `step5_T_synapse`. The first run used `step5_T`, and its summary
+  replaced the plane summary of `decide`. The re-run of `synapses` and `decide` gives the same decision.
+
+### Result: T fails rule 3 (2026-12-09)
+
+Code commit 9a0f650 (frozen before the run). `results/step5_T_*.tsv` and `results/step5_T_choice.json`; the planes
+(C0 and C1) in `<output folder>/planes_IHC_v11b_pp1/`.
+
+- Gates: C0 gives the key `v11b` of IHC_3D.json in all 12 planes. The C1 planes from the patches equal the planes
+  of the local versions in all 12 planes.
+- Pooled over the 12 planes (320 points):
+
+  | variant | TP | FP | FN | precision | recall | F1 | FN model miss / merge | bias | adjusted bias |
+  |---|---|---|---|---|---|---|---|---|---|
+  | C0 (= `v11b`) | 267 | 17 | 53 | 0.940 | 0.834 | 0.884 | 29 / 24 | -11.2% | -2.4% |
+  | C1 | 271 | 17 | 49 | 0.941 | 0.847 | 0.891 | 29 / 20 | -10.0% | -1.0% |
+
+- Rule:
+  1. pooled F1 delta +0.0073: pass;
+  2. |adjusted bias| 2.4% -> 1.0%: pass;
+  3. F1 per cochlea: 226_L 0.734 -> 0.754, 226_R 0.936 -> 0.951, 227_L 0.910 -> 0.916, 227_R 0.945 -> 0.932
+     (-0.0128): **fail**.
+  So T fails. Step 5 stops, and Martin decides. The key `v11b_pp1` of IHC_3D.json is not written.
+- Description: plane bootstrap CI of the F1 delta [-0.004, +0.020]; 4 planes better, 1 worse, 7 equal (sign test
+  p = 0.375). Without the 16 points in the T crop boxes (304 points): F1 0.902 -> 0.909 (+0.0075 [-0.004, +0.021]),
+  and the same rule result. No plane point lies in a doubtful window.
+- The 227_R loss: plane z1178, 2 new FP objects of 4 and 12 pixels (median plane object about 760 pixels), TP
+  unchanged (33). They are the smaller parts of 2 splits (window 12, class 'uncertain'). The base labels 137 and
+  139 have 2.2 and 2.1 times the median row size, so they are probably merges. C1 splits them into 1.43 + 0.74 and
+  1.59 + 0.55 times the median, and the small parts touch the plane with their ends. The plane cannot show if the
+  splits are right. Over all planes, C0 and C1 both have 17 FP, 4 of them below 50 pixels.
+- Crops (3, in sample for the weights): C1 equals C0 in the count, the F1 (1.0, 1.0, 0.8) and the merges; the mean
+  synapses per IHC of crop 2021 change from 13.00 to 13.25 (4 cells).
+- Whole rows (no ground truth; the 15 + 7 checks pass in all 4 rows):
+
+  | cochlea | count (row + gap) | flagged | doubtful | synapses | mean | SD | no synapse | > 2x local | > 25 | rho with n_rel |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | M_LR_000226_L | 630 -> 601 | 253 -> 50 | 2 windows, 5.0% | 8667 | 13.91 -> 15.21 | 10.1 -> 4.6 | 100 -> 5 | 37 -> 5 | 56 -> 18 | 0.55 -> 0.46 |
+  | M_LR_000226_R | 643 -> 644 | 46 -> 23 | 0 | 8247 | 13.03 -> 13.07 | 4.9 -> 4.4 | 17 -> 10 | 8 -> 5 | 7 -> 0 | 0.24 -> 0.19 |
+  | M_LR_000227_L | 620 -> 645 | 63 -> 10 | 0 | 8861 | 14.29 -> 13.85 | 5.7 -> 3.6 | 14 -> 0 | 2 -> 1 | 33 -> 1 | 0.31 -> 0.24 |
+  | M_LR_000227_R | 637 -> 637 | 35 -> 5 | 0 | 8910 | 14.01 -> 14.01 | 4.9 -> 4.1 | 15 -> 5 | 6 -> 5 | 13 -> 2 | 0.28 -> 0.21 |
+
+  - The row synapses do not change. 36 detections leave the row, 53 come in, and 2,724 go to another row cell.
+  - 226_L: the base row has many fragments (253 flagged instances, 100 cells without a synapse). C1 removes 53 row
+    instances (623 -> 570), so the mean goes up by 9.3%. In the planes of 226_L, the adjusted bias goes from +6.8%
+    to +5.1%. So the base over-counts where the model found cells, and C1 moves toward the points.

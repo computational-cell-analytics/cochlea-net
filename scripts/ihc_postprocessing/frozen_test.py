@@ -328,7 +328,7 @@ def main():
     elif args.step == "crops":
         crops(args.output)
     elif args.step == "synapses":
-        sv.analyse(vs.DEFAULT_OUTPUT, COCHLEAE, prefix=PREFIX)
+        sv.analyse(vs.DEFAULT_OUTPUT, COCHLEAE, prefix=f"{PREFIX}_synapse")
     elif args.step == "decide":
         decide(args.output)
     elif args.step == "key":

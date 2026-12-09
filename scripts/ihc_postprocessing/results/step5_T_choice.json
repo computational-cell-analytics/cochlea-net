@@ -1,0 +1,46 @@
+{
+  "passed": false,
+  "rules": [
+    {
+      "rule": "1 pooled F1 delta > 0",
+      "pass": true,
+      "value": 0.0073414081561520295
+    },
+    {
+      "rule": "2 |adjusted bias C1| <= |adjusted bias C0| + 0.02",
+      "pass": true,
+      "value": -0.013745704467353953
+    },
+    {
+      "rule": "3 no cochlea loses more than 0.01 F1",
+      "pass": false,
+      "value": -0.012773047019622341
+    }
+  ],
+  "description": {
+    "f1_delta": 0.0073414081561520295,
+    "f1_delta_low": -0.0036924198648096485,
+    "f1_delta_high": 0.020186288189799693,
+    "planes_better": 4,
+    "planes_worse": 1,
+    "sign_test_p": 0.375
+  },
+  "description_no_overlap": {
+    "f1_delta": 0.0075084219662532314,
+    "f1_delta_low": -0.003711494237891133,
+    "f1_delta_high": 0.020689090863441357,
+    "planes_better": 4,
+    "planes_worse": 1,
+    "sign_test_p": 0.375
+  },
+  "bias_adjusted": {
+    "C0": -0.024054982817869417,
+    "C1": -0.010309278350515464
+  },
+  "cochlea_f1_delta": {
+    "M_LR_000226_L": 0.019810238765509358,
+    "M_LR_000226_R": 0.014878738282993575,
+    "M_LR_000227_L": 0.006088757767873987,
+    "M_LR_000227_R": -0.012773047019622341
+  }
+}
