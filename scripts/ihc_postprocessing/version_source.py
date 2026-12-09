@@ -523,17 +523,34 @@ def upload(output, cochlea_list, confirm):
         run_command(repair + ["-o", preview], confirm)
         if not confirm:
             continue
-        with open(preview) as f:
-            entry = json.load(f)["sources"][name]
-        print(json.dumps(entry, indent=1))
-        if "segmentation" not in entry or "tableData" not in entry["segmentation"]:
-            raise RuntimeError(f"The repaired entry of {name} is no segmentation with a table.")
+        check_repair(f"{remote}/dataset.json", preview, name)
         run_command(repair, confirm)
-        store, fs = get_s3_path(f"{cochlea}/images/ome-zarr/{name}.ome.zarr")
-        remote_files = {os.path.relpath(key, store.path.rstrip("/")) for key in fs.find(store.path.rstrip("/"))}
-        local_files = set(chunk_files(version_folder(output, cochlea)))
-        print(f"{cochlea}: {len(local_files)} local files, {len(remote_files)} in the bucket, "
-              f"equal: {local_files == remote_files}")
+        for relative, local in ((f"images/ome-zarr/{name}.ome.zarr", version_folder(output, cochlea)),
+                                (f"tables/{name}", table_folder(output, cochlea))):
+            store, fs = get_s3_path(f"{cochlea}/{relative}")
+            root = store.path.rstrip("/")
+            remote_files = {os.path.relpath(key, root) for key in fs.find(root)}
+            local_files = set(chunk_files(local))
+            print(f"{cochlea} {relative}: {len(local_files)} local files, {len(remote_files)} in the bucket, "
+                  f"equal: {local_files == remote_files}")
+
+
+def check_repair(remote_file, preview, name):
+    """The repaired dataset.json adds only the version, as a segmentation with a table, and changes no entry."""
+    before = json.loads(subprocess.run(["rclone", "cat", remote_file], capture_output=True, text=True,
+                                       check=True).stdout)
+    with open(preview) as f:
+        after = json.load(f)
+    entry = after["sources"].get(name, {})
+    print(json.dumps(entry, indent=1))
+    added = set(after["sources"]) - set(before["sources"])
+    kept = all(after["sources"].get(key) == value for key, value in before["sources"].items())
+    kept = kept and all(after["views"].get(key) == value for key, value in before["views"].items())
+    image = entry.get("segmentation", {}).get("imageData", {})
+    if added != {name} or not kept or "tableData" not in entry.get("segmentation", {}) or \
+            not {"ome.zarr", "ome.zarr.s3"} <= set(image):
+        raise RuntimeError(f"The repair adds {sorted(added)} or changes an entry; {name} must be the only new "
+                           "source, a segmentation with a table. Nothing was registered.")
 
 
 # Step record.
