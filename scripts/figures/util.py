@@ -851,7 +851,10 @@ COCHLEA_DICT = {
     "M_AMD_000126_R": {
         "alias": "M_03R", "color": "#1C1FE8",
         "SGN": {"SGN_v2": {"component": [1]}, "SGN_v3": {"component": [1]}},
-        "IHC": {"IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}, "IHC_v11b": {"component": [1]}},
+        "IHC": {
+            "IHC_v9": {"component": [1]}, "IHC_v11": {"component": [1]}, "IHC_v11b": {"component": [1]},
+            "IHC_v11b_pp1": {"component": [1]},
+        },
     },
     "M_AMD_000127_L": {
         "alias": "M_04L", "color": "#1C60E9",

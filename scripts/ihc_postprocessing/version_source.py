@@ -339,10 +339,19 @@ def build_cochlea(output, cochlea, overwrite=False):
     return summary
 
 
+def update_results(name, table):
+    """Write the rows of the cochleae of `table` into results/<name>; the rows of the other cochleae stay."""
+    path = os.path.join(RESULTS, name)
+    if os.path.exists(path):
+        saved = pd.read_csv(path, sep="\t")
+        table = pd.concat([saved[~saved["cochlea"].isin(table["cochlea"])], table], ignore_index=True)
+    table.to_csv(path, sep="\t", index=False)
+    return table
+
+
 def build(output, cochlea_list, overwrite):
     rows = [build_cochlea(output, cochlea, overwrite) for cochlea in cochlea_list]
-    table = pd.DataFrame(rows).drop(columns="removed")
-    table.to_csv(os.path.join(RESULTS, "step3_build.tsv"), sep="\t", index=False)
+    update_results("step3_build.tsv", pd.DataFrame(rows).drop(columns="removed"))
 
 
 # Step check.
@@ -493,7 +502,7 @@ def check_cochlea(output, cochlea):
 def check(output, cochlea_list):
     rows = sum((check_cochlea(output, cochlea) for cochlea in cochlea_list), [])
     table = pd.DataFrame(rows)
-    table.to_csv(os.path.join(RESULTS, "step3_check.tsv"), sep="\t", index=False)
+    update_results("step3_check.tsv", table)
     print(table[["cochlea", "check", "pass"]].to_string(index=False))
     if not table["pass"].all():
         raise RuntimeError("A check failed.")
@@ -535,8 +544,12 @@ def upload(output, cochlea_list, confirm):
                   f"equal: {local_files == remote_files}")
 
 
-def check_repair(remote_file, preview, name):
-    """The repaired dataset.json adds only the version, as a segmentation with a table, and changes no entry."""
+def check_repair(remote_file, preview, name, source_type="segmentation"):
+    """The repaired dataset.json adds only `name` and changes no entry.
+
+    A segmentation needs its image data (local and S3) and a table; a spot source needs its table, its unit and its
+    bounding box.
+    """
     before = json.loads(subprocess.run(["rclone", "cat", remote_file], capture_output=True, text=True,
                                        check=True).stdout)
     with open(preview) as f:
@@ -546,11 +559,16 @@ def check_repair(remote_file, preview, name):
     added = set(after["sources"]) - set(before["sources"])
     kept = all(after["sources"].get(key) == value for key, value in before["sources"].items())
     kept = kept and all(after["views"].get(key) == value for key, value in before["views"].items())
-    image = entry.get("segmentation", {}).get("imageData", {})
-    if added != {name} or not kept or "tableData" not in entry.get("segmentation", {}) or \
-            not {"ome.zarr", "ome.zarr.s3"} <= set(image):
+    data = entry.get(source_type, {})
+    if source_type == "segmentation":
+        complete = "tableData" in data and {"ome.zarr", "ome.zarr.s3"} <= set(data.get("imageData", {}))
+    elif source_type == "spots":
+        complete = {"tableData", "unit", "boundingBoxMin", "boundingBoxMax"} <= set(data)
+    else:
+        raise ValueError(f"Unknown source type {source_type}.")
+    if added != {name} or not kept or not complete:
         raise RuntimeError(f"The repair adds {sorted(added)} or changes an entry; {name} must be the only new "
-                           "source, a segmentation with a table. Nothing was registered.")
+                           f"source, a complete {source_type} entry. Nothing was registered.")
 
 
 # Step record.
