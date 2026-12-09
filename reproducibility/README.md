@@ -11,6 +11,7 @@ through the console scripts of the package; see Usage below.
 | `training_crops` | Crop centers for the creation of training data, written by `scripts/training/` |
 | `export_lower_resolution` | Positions and channels for the export of overview images, read by `scripts/export_data/export_by_position.py` |
 | `model_accuracy` | Segmentation and detection accuracy per model, read by the figure scripts |
+| `postprocessing` | One record per post-processed segmentation version, for example `<cochlea>_IHC_v11b_pp1.json`: base segmentation, method, settings, code commit and counts. Written by `scripts/ihc_postprocessing/version_source.py` |
 
 The Slurm jobs for segmentation, detection, and the transfer of data into MoBIE and to S3 come
 from the repository [slurm-workflows](https://github.com/computational-cell-analytics/slurm-workflows).

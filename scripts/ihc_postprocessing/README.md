@@ -9,6 +9,8 @@ IHCs by their morphology, and the merge and split of IHC row instances with it. 
 Section 14 is step 0 of the IHC count post-processing (2026-12-07): the data freeze, the frozen endpoints and
 the baseline of the raw IHC rows. Section 15 is step 1: a count from the segmentation table alone (not adopted).
 Section 16 is step 2: the 3D correction of a whole cochlea (`flamingo_tools.postprocessing.ihc_cochlea_correction`).
+Section 17 is the review of steps 0-2. Section 18 is step 3: the corrected segmentation as a versioned source, with
+the registry of the post-processed versions.
 
 Run the scripts of this folder from this folder. Every number in this record comes from a file in `results/` or
 from the output folders in section 11. The only exception is the earlier runs that section 6 names for the
@@ -1194,7 +1196,7 @@ annotated cell of the crop:
 fold settings):
 
 - Replaced references: 249 of 1144 windows (22%) with 2768 owned instances; 174 for a support below 5 and 75 for a
-  ratio. Unreliable: 28 windows in 8 rows with 299 instances. In M_AMD_000126_R, windows 0-9 (the basal stretch
+  ratio. Unreliable: 28 windows in 7 rows with 299 instances. In M_AMD_000126_R, windows 0-9 (the basal stretch
   of set C, 113 instances) have no supported window within 240-1080 um.
 - Count (row + gap cells): C1 14,669, C1r 14,671; per row -2.4% to +2.2% (median +0.2%). Labels below 5000 voxels:
   C1 10, C1r 0.
@@ -1219,3 +1221,112 @@ fold settings):
   This needs no extra pass and does not change the correction. The unreliable windows, and the replaced windows
   with a larger own reference, mark row stretches with a doubtful count (for example the basal stretch of
   M_AMD_000126_R).
+
+## 18. Step 3 of the IHC count post-processing: the versioned segmentation IHC_v11b_pp1
+
+Martin's decisions (2026-12-09):
+- The check of the window references is a report only.
+- A row label that C1 removes keeps its voxels and its id, with component 0.
+- The record of a version is a separate file, `reproducibility/postprocessing/<cochlea>_<version>.json`. The
+  processing parameter files do not change.
+- The doubtful flag is only in the report tables. `default.tsv` keeps the columns of the base table.
+
+### Method
+
+`version_source.py`, steps `correct`, `pyramid_rule`, `build`, `check`, `upload` and `record`:
+
+```
+python version_source.py correct -o <output folder>
+python version_source.py pyramid_rule -o <output folder> --cochleae <cochlea> [<cochlea> ...]
+python version_source.py build -o <output folder> --cochleae <cochlea>
+python version_source.py check -o <output folder> --cochleae <cochlea>
+python version_source.py record -o <output folder> --cochleae <cochlea>
+python version_source.py upload -o <output folder> --cochleae <cochlea> [--confirm]
+```
+
+- Correction: C1 (`correct_ihc_cochlea`, full row, section 16) with the settings of all D animals, on the 23 rows.
+- Reference report: `check_references` on the references that the C1 windows used. It needs no extra pass, and the
+  correction does not change. A window is `doubtful` if one of these applies:
+  - it is unreliable: support below 5, and no supported window within 300 um;
+  - its own n_pixels is above 1.25 times the median of its 4 neighbours.
+
+  A smaller own reference is not doubtful, because it is mostly a real local change of the cell size (section 17).
+- Version patches (`version_patches`): the patches that set the voxels of a removed label to 0 are dropped. All
+  other patches stay, also the voxels that a removed label gives to a neighbour.
+- Chunks: `write_label_patches` writes only the s0 chunks whose content changes. `update_pyramid` recomputes the
+  chunks of s1-s6 that sample a changed chunk of the previous level, and writes them only if they change. A chunk
+  with only zeros is deleted, as in the base.
+- Pyramid rule (`downscale_indices`): `mobie.add_segmentation` builds each level from the previous level with
+  `ResizedSource(order=0)` of bioimage-py, chunk by chunk. A coarse index i samples the fine coordinate
+  i * n_in / n_out. The frame of a chunk starts one index before its first coordinate. In this frame, the coordinate
+  is accumulated index by index and then rounded half up. A direct rounding of i * n_in / n_out differs from the
+  stored levels near k + 0.5 (M_AMD_000126_R s1: 339 voxels). `downscale_indices` reproduces all stored chunks of
+  s1-s6 of M_AMD_000126_R, M_AMD_000117_L and M_AMD_000127_L (`results/step3_pyramid_rule.tsv`).
+- Table (`version_table`): a label without a changed voxel keeps its base row. The other labels are measured in
+  the version with the rules of the MoBIE table (`measure_label`):
+  - the bounding box with the inclusive maximum;
+  - the anchor is the centroid, or the deepest voxel of the label (the maximum of its distance transform) if the
+    centroid falls outside the label. This applies to 233 of the 2341 unchanged labels of M_AMD_000126_R.
+
+  The component is that of the correction, 0 for a removed label, and that of the base for the other labels.
+- Table folder `tables/<version>/`:
+  - `default.tsv`: the MoBIE table, with the 12 columns of the base table;
+  - `changes.tsv`: one row per row label of the base, with window, class, action and output ids;
+  - `windows.tsv`: one row per window, with core, reference report (`doubtful`), owned instances and length
+    fractions.
+- Checks (`check`, `results/step3_check.tsv`):
+  - every chunk file that the build did not write is byte-identical to the base, at all levels;
+  - every chunk with a patch is the base chunk with the version patches;
+  - all levels of the version follow the pyramid rule;
+  - the name and `maxId` in the metadata;
+  - the table against a scan of all s0 chunks: the labels, sizes and boxes, and the anchors with the MoBIE rule;
+  - the row (the components of the processing entry) equals the C1 row;
+  - the removed labels have component 0.
+- Record (`record`): `reproducibility/postprocessing/<cochlea>_<version>.json` with the base, the method, the
+  settings, the code commit and the counts. The step refuses a build from uncommitted code, or one without a passed
+  check.
+
+### Pilot M_AMD_000126_R
+
+`results/step3_build.tsv`, `results/step3_check.tsv`:
+
+- Row labels: keep 409, split 119, repartition 82, merge 81, remove 8. Row 699 -> 672, gap cells 30 -> 66, count
+  (row + gap cells) 729 -> 738.
+- Labels: 2703 in the version, 2722 in the base. 93 base ids are gone (80 merged, 13 split). 74 ids are new
+  (2723-2800; 4 ids of the stitch counter have no voxels). `maxId` is 2800.
+- Voxels: 5,179,702 relabeled and 17,054 set to background (trimmed). The 60,430 voxels of the 8 removed labels keep
+  their id. No patch writes into the base background, so the new foreground is a subset of the base foreground.
+  Step 4 needs this.
+- Written chunks: s0 586 of 2983, s1 229 of 1069, s2 111 of 405, s3 48 of 160, s4 22 of 42, s5 9 of 12, s6 2 of 2.
+  The build takes 30 s, the check 100 s.
+- All 15 checks pass.
+- Doubtful: 10 of 56 windows, all unreliable, with 113 of the 699 row instances. They form one stretch at length
+  fraction 0.84-1.00, the basal stretch of set C.
+
+### Whole rows
+
+`results/step3_row_quality.tsv`, `results/step3_references.tsv`, `results/step3_doubtful.tsv`,
+`results/step3_regression.tsv`; C1 with the all-D settings on the 23 rows:
+
+- Regression: the 6 MWfLS rows (all-D settings in step 2r too) have the same patches and the same window references
+  as the C1 runs of step 2r.
+- Count (row + gap cells): 14,751 -> 14,678 (row 14,404 -> 14,123, gap cells 347 -> 555); per row -19.2% to +5.7%,
+  median +0.5%. G_LR_000234_R (IHC_v10) gives the -19.2% (section 16); it has no IHC_v11b base and gets no
+  version. 17 rows have the step 2 count. The other 6 are D/V rows that step 2 ran with the fold settings (F6);
+  they differ by 1-4 cells, 14,678 against 14,669 in all.
+- Removed row labels: 146, of which 90 in G_LR_000234_R. Labels below 5000 voxels: 10.
+- Run time: 2913 s for the 23 rows (3 workers), 127 s per row.
+- Doubtful windows: 56 of 1144, in 18 rows, with 635 of the 14,404 row instances (4.4%) and 508 output cells:
+  - 28 unreliable windows in 7 rows, with 299 instances. These are the unreliable windows of step 2r.
+  - 28 windows with an own reference above 1.25 times the neighbour median (median 1.38, range 1.25-3.78), with
+    336 instances.
+- Doubtful row fraction: 16.2% in M_AMD_000126_R, 13.6% in M_AMD_N89_L (length fraction 0.90-1.00 and two mid
+  stretches), 9.3% in G_LR_000234_R; at most 7.5% in the other rows, and none in 5 rows.
+
+### Registry of the post-processed versions
+
+A name is never reused. A new method or new settings get a new suffix.
+
+| version | base | method | record | cochleae | date |
+|---|---|---|---|---|---|
+| `IHC_v11b_pp1` | `IHC_v11b` | C1 with the all-D settings (sections 16 and 18), reference report only | `reproducibility/postprocessing/<cochlea>_IHC_v11b_pp1.json` | M_AMD_000126_R (pilot) | 2026-12-09 |
