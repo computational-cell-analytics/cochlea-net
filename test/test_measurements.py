@@ -104,6 +104,21 @@ class TestMeasurements(unittest.TestCase):
         for col in expected_columns:
             self.assertIn(col, table.columns)
 
+    def test_background_mask_cache(self):
+        """A background mask read from the cache equals the computed mask, and needs its scale factor."""
+        from flamingo_tools.postprocessing.measurements import compute_sgn_background_mask, UpsampledMask
+
+        cache_path = os.path.join(self.folder, "bg_mask.zarr")
+        computed = compute_sgn_background_mask(self.image_path, self.seg_path, scale_factor=(2, 4, 4),
+                                               cache_path=cache_path)
+        cached = compute_sgn_background_mask(self.image_path, self.seg_path, scale_factor=(2, 4, 4),
+                                             cache_path=cache_path)
+        self.assertIsInstance(cached, UpsampledMask)
+        np.testing.assert_array_equal(cached[:], computed[:])
+        with self.assertRaises(ValueError):
+            compute_sgn_background_mask(self.image_path, self.seg_path, scale_factor=(4, 4, 4),
+                                        cache_path=cache_path)
+
     def test_object_measures_single_needs_output(self):
         from flamingo_tools.postprocessing.measurements import object_measures_single
 
@@ -252,6 +267,29 @@ class TestObjectFeatures(unittest.TestCase):
         self.assertEqual(len(errors), 2)
         np.testing.assert_array_equal(cached[box], data[box])
         self.assertEqual(volume.reads[(0, 0, 0)], 2)
+
+    def test_upsampled_mask(self):
+        """The low-resolution voxel i covers the voxels i * f to (i + 1) * f - 1."""
+        from flamingo_tools.postprocessing.measurements import UpsampledMask
+
+        rng = np.random.default_rng(0)
+        shape, scale_factor = (10, 17, 13), (2, 4, 4)
+        low = rng.random((5, 5, 4)) > 0.5
+        expected = low.repeat(2, axis=0).repeat(4, axis=1).repeat(4, axis=2)[:10, :17, :13]
+        mask = UpsampledMask(low, shape, scale_factor)
+        self.assertEqual((mask.shape, mask.dtype), (shape, np.dtype(bool)))
+
+        boxes = [np.s_[:], np.s_[9:10, 16:17, 12:13], np.s_[3:3, :, :], np.s_[4, 1:9, :], np.s_[..., 12]]
+        for _ in range(30):
+            start = rng.integers(0, shape)
+            stop = np.minimum(start + rng.integers(1, 12, size=3), shape)
+            boxes.append(tuple(slice(int(a), int(b)) for a, b in zip(start, stop)))
+        for box in boxes:
+            with self.subTest(box=box):
+                np.testing.assert_array_equal(mask[box], expected[box])
+
+        with self.assertRaises(ValueError):
+            UpsampledMask(low, (10, 17, 17), scale_factor)
 
     def test_spatial_order(self):
         """The objects are ordered along a Z-order curve of their anchors, with cells of 128 voxels."""

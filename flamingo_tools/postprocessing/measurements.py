@@ -607,6 +607,44 @@ class ChunkCachedVolume(WrapperBase):
         return squeeze_singletons(out, to_squeeze)
 
 
+class UpsampledMask(WrapperBase):
+    """Read a low-resolution mask at full resolution.
+
+    The low-resolution voxel i covers the full-resolution voxels from i * scale_factor to
+    (i + 1) * scale_factor - 1, as in `ResizedVolumeLocalMean`.
+
+    Args:
+        mask: The low-resolution mask, with the shape ceil(shape / scale_factor).
+        shape: The full-resolution shape.
+        scale_factor: The integer scale factor for each axis.
+    """
+    def __init__(self, mask: np.ndarray, shape: Tuple[int, ...], scale_factor: Tuple[int, ...]):
+        expected_shape = tuple(int(np.ceil(sh / sf)) for sh, sf in zip(shape, scale_factor))
+        if mask.shape != expected_shape:
+            raise ValueError(
+                f"A mask for the shape {tuple(shape)} with the scale factor {tuple(scale_factor)} must have "
+                f"the shape {expected_shape}, got {mask.shape}."
+            )
+        super().__init__(mask, shape=tuple(shape))
+        self._scale_factor = tuple(scale_factor)
+
+    @property
+    def scale_factor(self):
+        return self._scale_factor
+
+    def __getitem__(self, key):
+        index, to_squeeze = normalize_index(key, self.shape)
+        if any(s.stop <= s.start for s in index):
+            out = np.zeros(tuple(max(s.stop - s.start, 0) for s in index), dtype=self.dtype)
+            return squeeze_singletons(out, to_squeeze)
+
+        cells = [np.arange(s.start, s.stop) // f for s, f in zip(index, self._scale_factor)]
+        out = self.volume[tuple(slice(c[0], c[-1] + 1) for c in cells)]
+        for axis, c in enumerate(cells):
+            out = np.repeat(out, np.bincount(c - c[0]), axis=axis)
+        return squeeze_singletons(out, to_squeeze)
+
+
 # Refactor to elf?
 class ResizedVolumeLocalMean(WrapperBase):
     def __init__(self, volume, factors):
@@ -668,9 +706,7 @@ def compute_sgn_background_mask(
         print(f"Using background mask {cache_path} from cache.")
         with open_file(cache_path, "r") as f:
             if "mask" in f:
-                low_res_mask = f["mask"][:]
-                mask = ResizedVolume(low_res_mask, shape=image.shape, order=0)
-                return mask
+                return UpsampledMask(f["mask"][:], image.shape, scale_factor)
 
     original_shape = image.shape
     downsampled_shape = tuple(int(np.ceil(sh / sf)) for sh, sf in zip(original_shape, scale_factor))
@@ -713,8 +749,7 @@ def compute_sgn_background_mask(
         with open_file(cache_path, "a") as f:
             f.create_dataset("mask", data=low_res_mask, chunks=(64, 64, 64))
 
-    mask = ResizedVolume(low_res_mask, shape=original_shape, order=0)
-    return mask
+    return UpsampledMask(low_res_mask, original_shape, scale_factor)
 
 
 def object_measures_single(
