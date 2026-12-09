@@ -1,10 +1,13 @@
 """Functionality for measuring morphology and fluorescence intensities of segmented cells.
 """
 
+import itertools
 import os
+import threading
 import warnings
+from collections import OrderedDict
 from concurrent import futures
-from functools import partial
+from functools import lru_cache, partial
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -85,6 +88,9 @@ def _get_bounding_box_and_center(
     return bb, center
 
 
+# Most objects of a volume share the shape of the background box, so the mask is computed once. The
+# mask is read-only, because every caller gets the same array.
+@lru_cache(maxsize=2)
 def _spherical_mask(
     shape,
     radius: float,
@@ -98,7 +104,9 @@ def _spherical_mask(
     # Build a 1-D open grid for every axis
     grids = np.ogrid[tuple(slice(0, s) for s in shape)]
     dist2 = sum((g - c) ** 2 for g, c in zip(grids, center))
-    return (dist2 <= radius ** 2).astype(bool)
+    mask = dist2 <= radius ** 2
+    mask.flags.writeable = False
+    return mask
 
 
 # Measures that are normalized against the local background level. "stdev" is left out, because a
@@ -352,6 +360,13 @@ def compute_object_measures_impl(
 
     if feature_set not in FEATURE_FUNCTIONS:
         raise ValueError
+
+    # Neighbouring objects read mostly the same chunks of the image, above all for the background
+    # sphere of 75 micrometer. With the cache and the spatial order below, each chunk is read and
+    # decompressed about once.
+    if not isinstance(image, np.ndarray) and getattr(image, "chunks", None) is not None:
+        image = ChunkCachedVolume(image)
+
     measure_function = partial(
         FEATURE_FUNCTIONS[feature_set],
         table=table,
@@ -372,10 +387,12 @@ def compute_object_measures_impl(
     # measure_function(seg_ids[0])
     # breakpoint()
 
+    order = _spatial_order(table, voxel_size)
     with futures.ThreadPoolExecutor(n_threads) as pool:
         measures = list(tqdm(
-            pool.map(measure_function, seg_ids), total=len(seg_ids), desc="Compute intensity measures"
+            pool.map(measure_function, seg_ids[order]), total=len(seg_ids), desc="Compute intensity measures"
         ))
+    measures = [measures[i] for i in np.argsort(order)]
 
     # Create the result table and save it.
     keys = measures[0].keys()
@@ -458,6 +475,104 @@ def compute_object_measures(
         median_only=median_only, dilation=dilation, background_mask=background_mask,
     )
     measures.to_csv(output_table_path, sep="\t", index=False)
+
+
+def _spatial_order(
+    table: pd.DataFrame,
+    voxel_size: Tuple[float, float, float],
+    cell_size: int = 128,
+) -> np.ndarray:
+    """Return the order of the table rows along a Z-order curve of their anchors.
+
+    Args:
+        table: The segmentation table, with the columns anchor_x, anchor_y and anchor_z in micrometer.
+        voxel_size: The voxel size in (x, y, z) order.
+        cell_size: The edge length in voxels of the cells of the curve. Objects in one cell keep the
+            order of the table.
+
+    Returns:
+        The row indices in the order of the curve.
+    """
+    cells = np.stack([
+        np.clip(table[f"anchor_{axis}"].values / voxel_size[i] // cell_size, 0, None).astype("int64")
+        for i, axis in ((2, "z"), (1, "y"), (0, "x"))
+    ], axis=1)
+    keys = np.zeros(len(table), dtype="int64")
+    for bit in range(16):
+        for dim in range(3):
+            keys |= ((cells[:, dim] >> bit) & 1) << (3 * bit + 2 - dim)
+    return np.argsort(keys, kind="stable")
+
+
+class ChunkCachedVolume(WrapperBase):
+    """Read a chunked volume through a cache of decompressed chunks.
+
+    The cache keeps the chunks which were used last. A request reads its missing chunks in parallel,
+    so the cache does not slow down the reads from S3.
+
+    Args:
+        volume: The chunked volume, e.g. a zarr array.
+        max_bytes: The size of the cache in bytes. It must hold the chunks of all parallel requests.
+        n_workers: The number of threads which read the missing chunks of one request.
+    """
+    def __init__(self, volume: np.typing.ArrayLike, max_bytes: int = 2**30, n_workers: int = 16):
+        super().__init__(volume)
+        chunk_bytes = int(np.prod(self.chunks)) * np.dtype(self.dtype).itemsize
+        self._max_chunks = max(1, max_bytes // chunk_bytes)
+        self._n_workers = n_workers
+        self._cache = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _chunk_box(self, chunk_id):
+        return tuple(
+            slice(c * ch, min((c + 1) * ch, sh)) for c, ch, sh in zip(chunk_id, self.chunks, self.shape)
+        )
+
+    def _read_chunk(self, chunk_id):
+        return self.volume[self._chunk_box(chunk_id)]
+
+    def __getitem__(self, key):
+        index, to_squeeze = normalize_index(key, self.shape)
+        index = tuple(slice(s.start or 0, max(s.stop, s.start or 0)) for s in index)
+        out = np.empty(tuple(s.stop - s.start for s in index), dtype=self.dtype)
+        if out.size == 0:
+            return squeeze_singletons(out, to_squeeze)
+
+        chunk_ids = list(itertools.product(*(
+            range(s.start // ch, (s.stop - 1) // ch + 1) for s, ch in zip(index, self.chunks)
+        )))
+
+        # The chunks of this request stay in a local dictionary, so a parallel request cannot evict them.
+        chunks = {}
+        with self._lock:
+            for chunk_id in chunk_ids:
+                if chunk_id in self._cache:
+                    self._cache.move_to_end(chunk_id)
+                    chunks[chunk_id] = self._cache[chunk_id]
+
+        missing = [chunk_id for chunk_id in chunk_ids if chunk_id not in chunks]
+        if len(missing) == 1:
+            loaded = [self._read_chunk(missing[0])]
+        elif missing:
+            with futures.ThreadPoolExecutor(min(self._n_workers, len(missing))) as pool:
+                loaded = list(pool.map(self._read_chunk, missing))
+        if missing:
+            with self._lock:
+                for chunk_id, data in zip(missing, loaded):
+                    chunks[chunk_id] = data
+                    self._cache[chunk_id] = data
+                    self._cache.move_to_end(chunk_id)
+                while len(self._cache) > self._max_chunks:
+                    self._cache.popitem(last=False)
+
+        for chunk_id, data in chunks.items():
+            box = self._chunk_box(chunk_id)
+            source = tuple(slice(max(s.start, b.start) - b.start, min(s.stop, b.stop) - b.start)
+                           for s, b in zip(index, box))
+            target = tuple(slice(max(s.start, b.start) - s.start, min(s.stop, b.stop) - s.start)
+                           for s, b in zip(index, box))
+            out[target] = data[source]
+        return squeeze_singletons(out, to_squeeze)
 
 
 # Refactor to elf?

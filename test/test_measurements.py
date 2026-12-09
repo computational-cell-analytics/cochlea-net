@@ -151,6 +151,73 @@ class TestObjectFeatures(unittest.TestCase):
         )
         self.assertAlmostEqual(measures["median"], 40 - background, places=6)
 
+    def test_chunk_cached_volume(self):
+        """A read through the chunk cache equals a direct read, also if the cache holds fewer chunks than a box."""
+        import zarr
+        from flamingo_tools.postprocessing.measurements import ChunkCachedVolume
+
+        rng = np.random.default_rng(0)
+        data = rng.integers(0, 1000, size=(37, 41, 29)).astype("uint16")
+        with TemporaryDirectory() as tmp_dir:
+            array = zarr.open_array(os.path.join(tmp_dir, "data.zarr"), mode="w", shape=data.shape,
+                                    chunks=(8, 8, 8), dtype=data.dtype)
+            array[:] = data
+            cached = ChunkCachedVolume(array, max_bytes=4 * 8 ** 3 * data.itemsize, n_workers=4)
+            self.assertEqual((cached.shape, cached.dtype, cached.chunks), (data.shape, data.dtype, (8, 8, 8)))
+
+            boxes = [np.s_[:], np.s_[30:37, 35:41, 20:29], np.s_[5:5, 0:3, 0:3], np.s_[3, 2:9, :], np.s_[..., 7]]
+            for _ in range(30):
+                start = rng.integers(0, data.shape)
+                stop = start + rng.integers(1, 20, size=3)
+                boxes.append(tuple(slice(int(a), int(b)) for a, b in zip(start, stop)))
+            for box in boxes:
+                with self.subTest(box=box):
+                    np.testing.assert_array_equal(cached[box], data[box])
+
+    def test_spatial_order(self):
+        """The objects are ordered along a Z-order curve of their anchors, with cells of 128 voxels."""
+        from flamingo_tools.postprocessing.measurements import _spatial_order
+
+        table = pd.DataFrame({
+            "anchor_x": [300.0, 10.0, 10.0, 300.0, 20.0],
+            "anchor_y": [10.0, 10.0, 300.0, 300.0, 20.0],
+            "anchor_z": [10.0, 10.0, 10.0, 10.0, 10.0],
+        })
+        # The rows 1 and 4 share a cell, so they keep the order of the table.
+        self.assertEqual(list(_spatial_order(table, (1.0, 1.0, 1.0))), [1, 4, 0, 2, 3])
+
+    def test_chunked_image_gives_the_same_measures(self):
+        """A chunked image goes through the cache in spatial order, and the table keeps the order of its rows."""
+        import zarr
+        from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
+        from flamingo_tools.postprocessing.measurements import compute_object_measures_impl, _spatial_order
+
+        voxel_size = (0.38, 0.38, 0.38)
+        shape = (32, 300, 300)
+        rng = np.random.default_rng(1)
+        image = rng.integers(0, 1000, size=shape).astype("uint16")
+        segmentation = np.zeros(shape, dtype="uint32")
+        # The label order differs from the spatial order.
+        for label_id, (y, x) in enumerate([(250, 250), (20, 20), (250, 20), (20, 250), (140, 140)], start=1):
+            segmentation[12:20, y - 4:y + 4, x - 4:x + 4] = label_id
+        table = compute_table_on_the_fly(segmentation, voxel_size=voxel_size)
+        self.assertNotEqual(list(_spatial_order(table, voxel_size)), list(range(len(table))))
+        background_mask = rng.random(shape) > 0.5
+
+        kwargs = dict(
+            n_threads=2, voxel_size=voxel_size, table=table, feature_set="default_background_subtract",
+            background_mask=background_mask, dilation=1,
+        )
+        expected = compute_object_measures_impl(image, segmentation, **kwargs)
+        with TemporaryDirectory() as tmp_dir:
+            chunked = zarr.open_array(os.path.join(tmp_dir, "image.zarr"), mode="w", shape=shape,
+                                      chunks=(16, 64, 64), dtype=image.dtype)
+            chunked[:] = image
+            measures = compute_object_measures_impl(chunked, segmentation, **kwargs)
+
+        pd.testing.assert_frame_equal(measures, expected)
+        self.assertEqual(list(measures.label_id), list(table.label_id))
+
     def test_ellipsoid_features(self):
         """The moment ellipsoid of a rotated solid ellipsoid has its semi-axes and its main axis."""
         from flamingo_tools.postprocessing.measurements import _ellipsoid_features

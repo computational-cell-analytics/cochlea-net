@@ -247,6 +247,9 @@ flamingo_tools.object_measures -o M-AMD-N162-L_PV_SGN-v2_object-measures.tsv \
     --s3
 ```
 
+Without `--json_info`, the command measures the instances of component 1, or of the components of `-c`.
+`--all_instances` measures every instance of the table. Select the components later with the column `component_labels` of the table.
+
 `--bg_mask` calculates the object measures with a background mask.
 A parameter file can also enable the background mask with `"use_bg_mask": "yes"` in its `object_measures` section.
 The command calculates the background mask on the fly and does not save it, unless `--bg_cache_paths` gives a location:
@@ -254,6 +257,9 @@ The command calculates the background mask on the fly and does not save it, unle
 - Explicit paths need one path for each image channel. Without `--json_info`, give one path for each image path.
 
 The next run then uses the saved masks again.
+
+The command reads the image through a cache of up to 1 GiB of decompressed chunks, so a job needs about 1 to 2 GiB more memory.
+The cache makes the background normalization faster, because neighbouring objects read mostly the same chunks.
 
 The parameter file gives the paths of the images, the segmentation, and the table.
 Use `-i`, `--seg_path` and `--seg_table` only to override these paths. Then give one image path for each channel.

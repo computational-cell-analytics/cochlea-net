@@ -356,7 +356,12 @@ def object_measures():
     # options for object measures
     parser.add_argument("--json_info", type=str, default=None,
                         help="JSON file with parameters for object_measures.")
-    parser.add_argument("-c", "--components", type=int, nargs="+", default=[1], help="List of components.")
+    components = parser.add_mutually_exclusive_group()
+    components.add_argument("-c", "--components", type=int, nargs="+", default=[1], help="List of components.")
+    components.add_argument("--all_instances", action="store_true",
+                            help="Measure every instance of the table, also outside the components, e.g. "
+                            "component 0. Select the components later with the column 'component_labels'. "
+                            "Not with '--json_info', whose entries give the components.")
     parser.add_argument("-v", "--voxel_size", type=float, nargs="+", default=[0.38, 0.38, 0.38],
                         help="Voxel size of input in micrometer. Default: 0.38 0.38 0.38")
     parser.add_argument("--bg_mask", action="store_true", help="Use background mask for calculating object measures.")
@@ -374,6 +379,8 @@ def object_measures():
                         help="S3 service endpoint. Optional if SERVICE_ENDPOINT was exported.")
 
     args = parser.parse_args()
+    if args.all_instances and args.json_info is not None:
+        parser.error("--all_instances does not work with --json_info, whose entries give the components.")
 
     object_measures_json_wrapper(
         out_paths=args.output,
@@ -383,7 +390,7 @@ def object_measures():
         force_overwrite=args.force,
         mobie_dir=args.mobie_dir,
         json_file=args.json_info,
-        component_list=args.components,
+        component_list=[] if args.all_instances else args.components,
         voxel_size=args.voxel_size,
         use_bg_mask=args.bg_mask,
         bg_cache_paths=args.bg_cache_paths,
