@@ -11,12 +11,18 @@ patches) and the size and centroid of each changed or new label. `apply_patches`
 a box of the volume.
 
 Each window estimates its own reference IHC. Where most instances of a window are halves or merges, the
-reference can be a half or a merged cell. `check_references` replaces such a reference with the median of the
-nearest supported windows (`correct_ihc_cochlea(..., reference_check=True)`).
+reference can be a half or a merged cell. `check_references` compares each reference with the median of the
+nearest supported windows. By default this is a report: its 'doubtful' windows mark row stretches with a doubtful
+count. `correct_ihc_cochlea(..., reference_check=True)` also uses the median in place of a failed reference.
+
+A corrected segmentation can be written as a new version of the base: `version_patches` gives its changed voxels,
+`write_label_patches` and `update_pyramid` write them into a copy of the base OME-Zarr pyramid, and
+`version_table` gives its segmentation table.
 """
+import itertools
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 import pandas as pd
@@ -87,7 +93,8 @@ class CochleaCorrection:
       'anchor_y', 'anchor_z'), 'component_labels' and 'base_ids'.
     - reports: the report rows of all labels of all windows, also of the labels that a window does not own.
     - tips: the tips of the owned labels, in pixels of the volume.
-    - references: with the reference check, one row per window (`check_references`); else empty.
+    - references: the check of the window references, one row per window (`check_references`). The
+      correction uses the checked references only with `reference_check`.
     """
     changes: pd.DataFrame
     patches: pd.DataFrame
@@ -261,7 +268,10 @@ def check_references(
         The reference of each window after the check.
         A table with one row per window: 'window', 'core_low', 'core_high', 'support', the own values, the
         neighbour medians ('median_n_pixels', ...), 'replaced', 'distance' (to the nearest other supported
-        window, um) and 'unreliable'. Without a supported window, no reference is replaced.
+        window, um), 'unreliable' and 'doubtful'. Without a supported window, no reference is replaced.
+        'doubtful' marks a window with a doubtful count: it is unreliable, or its own 'n_pixels' is above the
+        upper ratio times the median. On the annotated crops (review of 2026-12-09), a larger own reference
+        was mostly a merged pair, and a smaller one was mostly a real local change of the cell size.
     """
     centers = np.array([np.mean(window.core) for window in windows])
     values = np.array([[reference[key] for key in REFERENCE_KEYS] for reference in references], dtype=float)
@@ -277,12 +287,14 @@ def check_references(
             ratio = values[i] / median
             replace = bool(support[i] < min_support or np.any((ratio < ratio_range[0]) | (ratio > ratio_range[1])))
             distance = float(distances.min())
+        unreliable = bool(support[i] < min_support and distance > unreliable_distance)
+        size = REFERENCE_KEYS.index("n_pixels")
+        larger = bool(values[i][size] > ratio_range[1] * median[size])
         rows.append({
             "window": window.index, "core_low": window.core[0], "core_high": window.core[1],
             "support": int(support[i]), **dict(zip(REFERENCE_KEYS, values[i])),
             **{f"median_{key}": value for key, value in zip(REFERENCE_KEYS, median)},
-            "replaced": replace, "distance": distance,
-            "unreliable": bool(support[i] < min_support and distance > unreliable_distance),
+            "replaced": replace, "distance": distance, "unreliable": unreliable, "doubtful": unreliable or larger,
         })
         checked.append({**reference, **dict(zip(REFERENCE_KEYS, median.tolist()))} if replace else reference)
     return checked, pd.DataFrame(rows)
@@ -617,8 +629,10 @@ def correct_ihc_cochlea(
 ) -> Tuple[CochleaCorrection, List[Window]]:
     """Correct the IHC row of a whole cochlea: `plan_windows`, `correct_window` per window, `stitch_windows`.
 
-    With `reference_check`, a first pass estimates the reference of each window (`window_reference`), and
-    `check_references` checks them before the correction. The segmentation is then read twice.
+    `check_references` checks the reference of each window; its table is `correction.references`. By default
+    this is a report, and each window uses its own reference. With `reference_check`, a first pass estimates the
+    reference of each window (`window_reference`), and the correction uses the checked references. The
+    segmentation is then read twice.
 
     Args:
         segmentation: The IHC segmentation of the volume in (z, y, x) order, for example a zarr array.
@@ -636,12 +650,14 @@ def correct_ihc_cochlea(
         The correction and the windows.
     """
     windows = plan_windows(table, row_ids, path, segmentation.shape, voxel_size, screen, **(window_settings or {}))
-    references, checked = [None] * len(windows), pd.DataFrame()
+    references = [None] * len(windows)
     if reference_check:
         own = [window_reference(segmentation, window, path, voxel_size, tip_settings) for window in windows]
         references, checked = check_references(windows, own)
     results = [correct_window(segmentation, window, path, voxel_size, tip_settings, reference, **settings)
                for window, reference in zip(windows, references)]
+    if not reference_check:
+        _, checked = check_references(windows, [result.reference for result in results])
     correction = stitch_windows(results, table, voxel_size)
     correction.references = checked
     return correction, windows
@@ -677,3 +693,221 @@ def corrected_row(table: pd.DataFrame, row_ids: Sequence[int], correction: Cochl
     base = table[table["label_id"].astype("int64").isin(row_ids)]
     base = base[~base["label_id"].astype("int64").isin(affected)][columns]
     return pd.concat([base, correction.labels[columns]], ignore_index=True)
+
+
+# A versioned segmentation: a copy of the base OME-Zarr pyramid with the corrected labels.
+
+TABLE_COLUMNS = ["label_id", "anchor_x", "anchor_y", "anchor_z", "bb_min_x", "bb_min_y", "bb_min_z", "bb_max_x",
+                 "bb_max_y", "bb_max_z", "n_pixels", "component_labels"]
+ChunkIndex = Tuple[int, ...]
+
+
+def removed_labels(correction: CochleaCorrection) -> np.ndarray:
+    """The owned base labels that the correction removes: action 'remove', and no output label keeps the id."""
+    changes = correction.changes
+    removed = changes.loc[changes["action"] == "remove", "label_id"].astype("int64").values
+    return np.setdiff1d(removed, correction.labels["label_id"].astype("int64").values)
+
+
+def version_patches(correction: CochleaCorrection) -> pd.DataFrame:
+    """The changed voxels of a versioned segmentation, in which a removed label keeps its voxels and its id.
+
+    The correction sets the voxels of a removed label to 0. A version keeps such a label as an object outside the
+    row: `version_table` gives it component 0. The voxels that a removed label gives to another label, and the
+    voxels that the correction trims from a kept label (to 0), stay in the patches.
+
+    Returns:
+        The patches of the version, see `stitch_windows`.
+    """
+    removed = removed_labels(correction)
+    patches = correction.patches
+    if np.isin(patches["new"].values, removed).any():
+        raise ValueError("A patch gives voxels to a removed label.")
+    kept = (patches["new"].values == 0) & np.isin(patches["old"].values, removed)
+    return patches[~kept].reset_index(drop=True)
+
+
+def downscale_indices(n_in: int, n_out: int, block: int) -> np.ndarray:
+    """The index of the finer level that each index of the coarser level samples, along one axis.
+
+    This reproduces the order 0 label pyramids of `mobie.add_segmentation` (`ResizedSource` of bioimage-py,
+    checked against it on 93 axis lengths and on all levels of M_AMD_000126_R). The coarse index i samples the
+    fine coordinate i * n_in / n_out. Each block of `block` coarse indices (a chunk of the level) has a frame
+    that starts one index before its first coordinate. In this frame, the coordinate is accumulated index by index
+    and then rounded half up. The floating point error of this sum decides the coordinates near k + 0.5, so a
+    direct rounding of i * n_in / n_out differs from the stored levels (M_AMD_000126_R s1: 339 voxels).
+
+    Args:
+        n_in: The length of the axis in the finer level.
+        n_out: The length of the axis in the coarser level.
+        block: The chunk length of the axis in the coarser level.
+    """
+    scale = n_in / float(n_out)
+    indices = []
+    for start in range(0, n_out, block):
+        in_start = max(0, int(np.floor(scale * start)) - 1)
+        steps = np.full(min(block, n_out - start), scale)
+        steps[0] = scale * start - in_start
+        indices.append(in_start + np.floor(np.cumsum(steps) + 0.5).astype("int64"))
+    return np.minimum(np.concatenate(indices), n_in - 1)
+
+
+def _chunk_slice(index: Sequence[int], chunks: Sequence[int], shape: Sequence[int]) -> Tuple[slice, ...]:
+    return tuple(slice(i * c, min((i + 1) * c, n)) for i, c, n in zip(index, chunks, shape))
+
+
+def write_label_patches(array: Any, patches: pd.DataFrame) -> Set[ChunkIndex]:
+    """Write the patches into a label array, chunk by chunk.
+
+    Only the chunks whose content changes are written, so every other chunk keeps its bytes. A chunk that becomes
+    empty is not stored if the array does not write empty chunks (the zarr default).
+
+    Args:
+        array: The finest level of the segmentation, a writable zarr array in (z, y, x) order.
+        patches: The changed voxels, with 'z', 'y', 'x' and 'new' (see `stitch_windows`).
+
+    Returns:
+        The indices of the written chunks.
+    """
+    chunks = np.asarray(array.chunks)
+    coords = patches[["z", "y", "x"]].values.astype("int64")
+    keys = coords // chunks
+    order = np.lexsort(keys.T[::-1])
+    keys, coords, new = keys[order], coords[order], patches["new"].values[order]
+    starts = np.flatnonzero(np.r_[True, np.any(keys[1:] != keys[:-1], axis=1)])
+    written = set()
+    for start, stop in zip(starts, np.r_[starts[1:], len(keys)]):
+        index = tuple(int(i) for i in keys[start])
+        box = _chunk_slice(index, chunks, array.shape)
+        data = np.asarray(array[box])
+        local = coords[start:stop] - [b.start for b in box]
+        corrected = data.copy()
+        corrected[tuple(local.T)] = new[start:stop].astype(data.dtype)
+        if not np.array_equal(corrected, data):
+            array[box] = corrected
+            written.add(index)
+    return written
+
+
+def update_pyramid(group: Any, written: Set[ChunkIndex], scales: Sequence[str]) -> Dict[str, Set[ChunkIndex]]:
+    """Recompute the coarser levels of a label pyramid where the finest level changed.
+
+    Each level samples the previous level with `downscale_indices`. A chunk of a level is recomputed if it samples
+    a changed chunk of the previous level, and written only if its content changes.
+
+    Args:
+        group: The OME-Zarr group, writable.
+        written: The changed chunks of the finest level, from `write_label_patches`.
+        scales: The names of the levels, finest first, for example ['s0', 's1', ..., 's6'].
+
+    Returns:
+        The written chunks of each level.
+    """
+    changed = {scales[0]: set(written)}
+    for fine_name, coarse_name in zip(scales[:-1], scales[1:]):
+        fine, coarse = group[fine_name], group[coarse_name]
+        changed[coarse_name] = set()
+        for index in sorted(coarse_chunks(fine, coarse, changed[fine_name])):
+            resampled = downscale_chunk(fine, coarse, index)
+            box = _chunk_slice(index, coarse.chunks, coarse.shape)
+            if not np.array_equal(resampled, np.asarray(coarse[box])):
+                coarse[box] = resampled
+                changed[coarse_name].add(index)
+    return changed
+
+
+def coarse_chunks(fine: Any, coarse: Any, chunks: Set[ChunkIndex]) -> Set[ChunkIndex]:
+    """The chunks of the coarser level that sample one of the given chunks of the finer level."""
+    indices = [downscale_indices(n_in, n_out, block)
+               for n_in, n_out, block in zip(fine.shape, coarse.shape, coarse.chunks)]
+    # The coarse chunk indices along each axis that sample each fine chunk index.
+    samples = [pd.DataFrame({"fine": index // c_fine, "coarse": np.arange(len(index)) // c_coarse})
+               .drop_duplicates().groupby("fine")["coarse"].apply(list).to_dict()
+               for index, c_fine, c_coarse in zip(indices, fine.chunks, coarse.chunks)]
+    touched = set()
+    for index in chunks:
+        touched.update(itertools.product(*[axis_samples.get(i, []) for axis_samples, i in zip(samples, index)]))
+    return touched
+
+
+def downscale_chunk(fine: Any, coarse: Any, index: ChunkIndex) -> np.ndarray:
+    """One chunk of the coarser level, sampled from the finer level with `downscale_indices`."""
+    box = _chunk_slice(index, coarse.chunks, coarse.shape)
+    source = [downscale_indices(n_in, n_out, block)[b]
+              for n_in, n_out, block, b in zip(fine.shape, coarse.shape, coarse.chunks, box)]
+    low = [int(s.min()) for s in source]
+    data = np.asarray(fine[tuple(slice(lo, int(s.max()) + 1) for lo, s in zip(low, source))])
+    return data[np.ix_(*[s - lo for s, lo in zip(source, low)])]
+
+
+def _measure_label(segmentation: Any, label_id: int, start: np.ndarray, stop: np.ndarray, voxel_size: float):
+    """The table row of one label in a box that holds all its voxels (MoBIE: centroid, inclusive maximum)."""
+    box = np.asarray(segmentation[tuple(slice(a, b) for a, b in zip(start, stop))])
+    coords = np.argwhere(box == label_id)
+    if len(coords) == 0:
+        return None
+    low, high = coords.min(axis=0), coords.max(axis=0)
+    inner = ((low > 0) | (start == 0)) & ((high < np.asarray(box.shape) - 1) | (stop == np.asarray(segmentation.shape)))
+    if not inner.all():
+        raise RuntimeError(f"Label {label_id} reaches the border of its box {start} - {stop}.")
+    centroid, low, high = (coords.mean(axis=0) + start) * voxel_size, (low + start) * voxel_size, \
+        (high + start) * voxel_size
+    return {"label_id": int(label_id), "anchor_x": centroid[2], "anchor_y": centroid[1], "anchor_z": centroid[0],
+            "bb_min_x": low[2], "bb_min_y": low[1], "bb_min_z": low[0], "bb_max_x": high[2], "bb_max_y": high[1],
+            "bb_max_z": high[0], "n_pixels": len(coords)}
+
+
+def version_table(
+    table: pd.DataFrame,
+    correction: CochleaCorrection,
+    patches: pd.DataFrame,
+    segmentation: Any,
+    voxel_size: float = 0.38,
+) -> pd.DataFrame:
+    """The segmentation table of a versioned segmentation.
+
+    The labels without a changed voxel keep the row of the base table. The other labels and the removed labels
+    are measured in the versioned segmentation, in the union of the bounding boxes of the base labels that give
+    them voxels. Their component is that of `correction.labels`; a removed label gets component 0.
+
+    Args:
+        table: The table of the base segmentation, with the columns TABLE_COLUMNS; the bounding boxes in
+            micrometers with the inclusive maximum (MoBIE).
+        correction: The correction, from `correct_ihc_cochlea`.
+        patches: The patches of the version, from `version_patches`.
+        segmentation: The versioned segmentation, any array that gives a numpy array for a box, in (z, y, x) order.
+        voxel_size: Isotropic voxel size in micrometer.
+
+    Returns:
+        The table, with the columns TABLE_COLUMNS, sorted by 'label_id'.
+    """
+    base = table.set_index(table["label_id"].astype("int64"))
+    new = patches["new"].values
+    # A removed label may keep all its voxels, but its component changes.
+    removed = removed_labels(correction)
+    affected = np.union1d(np.union1d(patches["old"].values, new[new > 0]), removed).astype("int64")
+    labels = correction.labels.set_index(correction.labels["label_id"].astype("int64"))
+    removed = set(removed.tolist())
+    shape = np.asarray(segmentation.shape)
+    rows = []
+    for label_id in affected:
+        sources = [int(i) for i in str(labels.loc[label_id, "base_ids"]).split(",")] \
+            if label_id in labels.index and label_id not in removed else [int(label_id)]
+        boxes = base.loc[[i for i in sources if i in base.index]]
+        start = np.round(boxes[["bb_min_z", "bb_min_y", "bb_min_x"]].values.min(axis=0) / voxel_size).astype(int)
+        stop = np.round(boxes[["bb_max_z", "bb_max_y", "bb_max_x"]].values.max(axis=0) / voxel_size).astype(int) + 1
+        row = _measure_label(segmentation, label_id, np.maximum(start - 1, 0), np.minimum(stop + 1, shape),
+                             voxel_size)
+        if row is None:
+            continue
+        if label_id in removed:
+            row["component_labels"] = 0
+        elif label_id in labels.index:
+            row["component_labels"] = labels.loc[label_id, "component_labels"]
+        else:
+            row["component_labels"] = base.loc[label_id, "component_labels"]
+        rows.append(row)
+    unchanged = base.loc[~base.index.isin(affected), TABLE_COLUMNS]
+    result = pd.concat([unchanged, pd.DataFrame(rows, columns=TABLE_COLUMNS)], ignore_index=True)
+    result = result.astype({"label_id": "int64", "n_pixels": "int64", "component_labels": "int64"})
+    return result.sort_values("label_id").reset_index(drop=True)

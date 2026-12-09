@@ -1,6 +1,9 @@
+import os
+import tempfile
 import unittest
 
 import numpy as np
+import pandas as pd
 
 
 def _row(n_cells=40):
@@ -215,14 +218,17 @@ class TestIhcCochleaCorrection(unittest.TestCase):
         # Windows 0-6 along the path; window 3 has the reference of a merged pair, window 5 has 2 single cells.
         # Windows 7 and 8 are far away and not supported.
         lows = [0, 120, 240, 360, 480, 600, 720, 2000, 2120]
-        sizes = [100, 104, 96, 200, 100, 140, 98, 50, 50]
+        sizes = [100, 104, 96, 200, 100, 140, 70, 50, 50]
         support = [10, 10, 10, 10, 10, 2, 10, 1, 0]
         references = [{"n_pixels": float(n), "length_axis": 20.0, "length_path": 9.0, "axis": np.eye(3)[i % 3],
                        "support": s} for i, (n, s) in enumerate(zip(sizes, support))]
         windows = [window(i, float(low)) for i, low in enumerate(lows)]
         checked, table = check_references(windows, references)
-        np.testing.assert_array_equal(table["replaced"], [False, False, False, True, False, True, False, True, True])
+        np.testing.assert_array_equal(table["replaced"], [False, False, False, True, False, True, True, True, True])
         np.testing.assert_array_equal(table["unreliable"], [False] * 7 + [True, True])
+        # A larger own reference (windows 3 and 5) and an unreliable window give a doubtful count, a smaller one
+        # (window 6) does not.
+        np.testing.assert_array_equal(table["doubtful"], [False, False, False, True, False, True, False, True, True])
         # Window 3 takes the median of the 4 nearest supported windows 2, 4, 1 and 0 (window 5 is not supported;
         # of the equal distances of windows 0 and 6, the first window counts) and keeps its axis.
         self.assertEqual(checked[3]["n_pixels"], np.median([96, 100, 104, 100]))
@@ -244,6 +250,8 @@ class TestIhcCochleaCorrection(unittest.TestCase):
         # The last window holds 4 single cells: it takes the median of the other windows, which is the same here.
         self.assertEqual(len(checked.references), len(windows))
         np.testing.assert_array_equal(checked.references["replaced"], [False, False, False, True])
+        # Without the check, the same table is a report of the references that the windows used.
+        pd.testing.assert_frame_equal(correction.references, checked.references)
         np.testing.assert_array_equal(apply_patches(self.segmentation, (0, 0, 0), correction.patches),
                                       apply_patches(self.segmentation, (0, 0, 0), checked.patches))
 
@@ -268,3 +276,170 @@ class TestIhcCochleaCorrection(unittest.TestCase):
                                             voxel_size=1.0)
         self.assertLess(len(correction.patches), 0.01 * (self.cells > 0).sum())
         self.assertTrue((correction.changes["action"] == "keep").all())
+
+
+def _mobie_table(segmentation, components):
+    """The MoBIE table of a segmentation with voxel size 1: centroid and inclusive bounding box."""
+    rows = []
+    for label_id in np.unique(segmentation[segmentation > 0]):
+        coords = np.argwhere(segmentation == label_id)
+        low, high, centroid = coords.min(axis=0), coords.max(axis=0), coords.mean(axis=0)
+        rows.append({"label_id": int(label_id), "anchor_x": centroid[2], "anchor_y": centroid[1],
+                     "anchor_z": centroid[0], "bb_min_x": low[2], "bb_min_y": low[1], "bb_min_z": low[0],
+                     "bb_max_x": high[2], "bb_max_y": high[1], "bb_max_z": high[0], "n_pixels": len(coords),
+                     "component_labels": components.get(int(label_id), 0)})
+    return pd.DataFrame(rows)
+
+
+def _pyramid(data, n_levels, chunk=16):
+    from flamingo_tools.postprocessing.ihc_cochlea_correction import downscale_indices
+
+    levels = [data]
+    for _ in range(n_levels - 1):
+        shape = [n // 2 for n in levels[-1].shape]
+        levels.append(levels[-1][np.ix_(*[downscale_indices(a, b, min(chunk, b))
+                                          for a, b in zip(levels[-1].shape, shape)])])
+    return levels
+
+
+def _chunk_files(folder):
+    """The bytes of each chunk file of a zarr v2 group folder."""
+    files = {}
+    for root, _, names in os.walk(folder):
+        for name in names:
+            if not name.startswith("."):
+                path = os.path.join(root, name)
+                with open(path, "rb") as f:
+                    files[os.path.relpath(path, folder)] = f.read()
+    return files
+
+
+class TestVersionedSegmentation(unittest.TestCase):
+
+    def test_downscale_indices(self):
+        from flamingo_tools.postprocessing.ihc_cochlea_correction import downscale_indices
+
+        np.testing.assert_array_equal(downscale_indices(20, 10, 4), 2 * np.arange(10))
+        # 313 -> 156 with chunks of 64: index 78 maps to 156.5. The accumulated coordinate of its chunk frame is
+        # just below the tie, so it samples 156; a direct rounding (half up or to even) gives 157 or 156.
+        self.assertEqual(downscale_indices(313, 156, 64)[78], 156)
+        try:
+            from bioimage_py import as_source
+            from bioimage_py.wrapper.resize import ResizedSource
+        except ImportError:
+            return
+        # The rule of the label pyramids of mobie, along each axis, chunk by chunk, with ties at 21 -> 10,
+        # 313 -> 156 and 957 -> 478.
+        for n_in, n_out, chunk in ((21, 10, 4), (313, 156, 64), (957, 478, 64)):
+            for axis in range(3):
+                shape_in, shape_out, chunks = [3, 3, 3], [2, 2, 2], [2, 2, 2]
+                shape_in[axis], shape_out[axis], chunks[axis] = n_in, n_out, chunk
+                data = np.arange(np.prod(shape_in), dtype="uint64").reshape(shape_in)
+                resized = ResizedSource(as_source(data), tuple(shape_out), order=0)
+                indices = [downscale_indices(a, b, c) for a, b, c in zip(shape_in, shape_out, chunks)]
+                for index in np.ndindex(*[int(np.ceil(n / c)) for n, c in zip(shape_out, chunks)]):
+                    box = tuple(slice(i * c, min((i + 1) * c, n)) for i, c, n in zip(index, chunks, shape_out))
+                    expected = data[np.ix_(*[i[b] for i, b in zip(indices, box)])]
+                    np.testing.assert_array_equal(np.asarray(resized[box]), expected)
+
+    def setUp(self):
+        import zarr
+
+        cells, self.path = _row()
+        segmentation = cells.astype("uint64")
+        segmentation[segmentation == 11] = 12
+        segmentation[5:10, 50:55, 2:7] = 200
+        self.segmentation = segmentation
+        self.row_ids = np.setdiff1d(np.unique(segmentation), [0, 200])
+        self.table = _mobie_table(segmentation, {int(i): 1 for i in self.row_ids})
+        self.scales = ["s0", "s1", "s2"]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = os.path.join(self.tmp.name, "version.ome.zarr")
+        group = zarr.open_group(self.folder, mode="w", zarr_format=2)
+        for name, level in zip(self.scales, _pyramid(segmentation, 3)):
+            array = group.create_array(name, shape=level.shape, chunks=(16, 16, 16), dtype="uint64", fill_value=0,
+                                       chunk_key_encoding={"name": "v2", "separator": "/"})
+            array[:] = level
+        self.group = group
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_write_label_patches(self):
+        from flamingo_tools.postprocessing.ihc_cochlea_correction import (
+            apply_patches, update_pyramid, write_label_patches,
+        )
+
+        before = _chunk_files(self.folder)
+        # Label 200 is the only object of its chunk: removing it leaves the chunk empty. Label 5 gets a new id.
+        # Two voxels of label 7 are written with their own id: no change.
+        coords = np.concatenate([np.argwhere(self.segmentation == 200), np.argwhere(self.segmentation == 5),
+                                 np.argwhere(self.segmentation == 7)[:2]])
+        new = np.concatenate([np.zeros(np.sum(self.segmentation == 200)), np.full(np.sum(self.segmentation == 5), 300),
+                              [7, 7]]).astype("int64")
+        patches = pd.DataFrame(coords, columns=["z", "y", "x"]).assign(old=self.segmentation[tuple(coords.T)], new=new)
+        written = write_label_patches(self.group["s0"], patches)
+        expected = apply_patches(self.segmentation, (0, 0, 0), patches)
+        np.testing.assert_array_equal(self.group["s0"][:], expected)
+        changed = update_pyramid(self.group, written, self.scales)
+        for name, level in zip(self.scales, _pyramid(expected, 3)):
+            np.testing.assert_array_equal(self.group[name][:], level)
+
+        after = _chunk_files(self.folder)
+        keys = {name: {f"{name}/" + "/".join(str(i) for i in index) for index in changed[name]}
+                for name in self.scales}
+        rewritten = set().union(*keys.values())
+        self.assertIn("s0/0/3/0", rewritten)
+        self.assertNotIn("s0/0/3/0", after)
+        self.assertIn("s0/0/3/0", before)
+        # Every other chunk keeps its bytes; only the changed chunks are rewritten.
+        for key, data in before.items():
+            if key not in rewritten:
+                self.assertEqual(after[key], data, key)
+        label_7 = {f"s0/{z // 16}/{y // 16}/{x // 16}" for z, y, x in np.argwhere(self.segmentation == 7)}
+        label_5 = {f"s0/{z // 16}/{y // 16}/{x // 16}" for z, y, x in np.argwhere(self.segmentation == 5)}
+        self.assertEqual(keys["s0"], label_5 | {"s0/0/3/0"})
+        self.assertTrue(label_7 - label_5 - keys["s0"])
+
+    def test_version(self):
+        from flamingo_tools.postprocessing.ihc_cochlea_correction import (
+            apply_patches, correct_ihc_cochlea, corrected_row, removed_labels, update_pyramid, version_patches,
+            version_table, write_label_patches,
+        )
+
+        correction, _ = correct_ihc_cochlea(self.segmentation, self.table, self.row_ids, self.path, voxel_size=1.0)
+        # Make the correction remove label 5 and trim 10 voxels of label 6, both untouched so far.
+        self.assertFalse(np.isin([5, 6], correction.patches["old"]).any())
+        changes = correction.changes.set_index("label_id")
+        changes.loc[5, "action"] = "remove"
+        correction.changes = changes.reset_index()
+        coords = np.concatenate([np.argwhere(self.segmentation == 5), np.argwhere(self.segmentation == 6)[:10]])
+        extra = pd.DataFrame(coords, columns=["z", "y", "x"]).assign(old=self.segmentation[tuple(coords.T)], new=0)
+        correction.patches = pd.concat([correction.patches, extra], ignore_index=True)
+        trimmed = np.argwhere(self.segmentation == 6)[10:]
+        anchors = dict(zip(["anchor_z", "anchor_y", "anchor_x"], trimmed.mean(axis=0)))
+        trimmed_row = {"label_id": 6, "n_pixels": len(trimmed), **anchors, "component_labels": 1, "base_ids": "6"}
+        correction.labels = pd.concat([correction.labels, pd.DataFrame([trimmed_row])], ignore_index=True)
+        np.testing.assert_array_equal(removed_labels(correction), [5])
+
+        patches = version_patches(correction)
+        self.assertEqual(len(patches), len(correction.patches) - np.sum(self.segmentation == 5))
+        written = write_label_patches(self.group["s0"], patches)
+        update_pyramid(self.group, written, self.scales)
+        versioned = self.group["s0"][:]
+        corrected = apply_patches(self.segmentation, (0, 0, 0), correction.patches)
+        # Label 5 keeps its voxels and its id; everything else is the corrected segmentation.
+        np.testing.assert_array_equal(versioned[self.segmentation == 5], 5)
+        np.testing.assert_array_equal(versioned[self.segmentation != 5], corrected[self.segmentation != 5])
+
+        table = version_table(self.table, correction, patches, self.group["s0"], voxel_size=1.0)
+        components = dict(zip(table["label_id"], table["component_labels"]))
+        expected = _mobie_table(versioned, components)
+        pd.testing.assert_frame_equal(table, expected, check_dtype=False)
+        self.assertEqual(components[5], 0)
+        self.assertEqual(components[200], 0)
+        row = corrected_row(self.table, self.row_ids, correction)
+        self.assertEqual(set(table.loc[table["component_labels"] > 0, "label_id"]), set(row["label_id"]))
+        sizes = table.set_index("label_id")["n_pixels"]
+        for item in row.itertuples():
+            self.assertEqual(sizes[item.label_id], item.n_pixels)

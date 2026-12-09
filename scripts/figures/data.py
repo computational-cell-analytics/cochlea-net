@@ -231,7 +231,7 @@ def get_tonotopic_data(
     if cached is not None:
         return cached
 
-    ihc_version = source_name.split("_")[1]
+    ihc_version = source_name.split("_", 1)[1]
 
     s3 = create_s3_target()
     tonotopic_data = {}

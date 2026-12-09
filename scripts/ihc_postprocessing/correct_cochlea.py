@@ -301,6 +301,9 @@ def run_cochlea(output, cochlea, variant, fold, crops=None, cache=None, n_worker
     `reference_check`, the references of all windows of the row are checked (`check_references`) also if only
     some windows run.
 
+    Without `reference_check`, a run of all windows reports the check of the references that the windows used
+    (`check_references`); the correction does not change.
+
     Returns:
         A dict with 'correction' (None for C0), 'windows' (all planned windows), 'run' (the windows that ran),
         'results' (of `correct_window`), 'screen', 'seconds', 'references' (the table of `check_references`, or
@@ -326,6 +329,8 @@ def run_cochlea(output, cochlea, variant, fold, crops=None, cache=None, n_worker
     with ProcessPoolExecutor(n_workers) as executor:
         results = list(executor.map(_correct, [segmentation] * len(selected), selected, [path] * len(selected),
                                     [settings] * len(selected), references))
+    if not reference_check and crops is None and len(results):
+        _, run["references"] = check_references(windows, [result.reference for result in results])
     stitch_start = time.time()
     correction = stitch_windows(results, table, VOXEL_SIZE)
     correction.references = run["references"]
@@ -489,7 +494,8 @@ def save_correction(output, name, run):
     } for w in run["windows"]])
     timing = pd.DataFrame([{"window": r.window, **r.timing, "reference_n_pixels": r.reference["n_pixels"],
                             "reference_length_axis": r.reference["length_axis"],
-                            "reference_length_path": r.reference["length_path"]} for r in run["results"]])
+                            "reference_length_path": r.reference["length_path"],
+                            "reference_support": r.reference.get("support")} for r in run["results"]])
     if len(timing):
         windows = windows.merge(timing, on="window", how="left")
     windows.to_csv(os.path.join(folder, f"{name}_windows.tsv"), sep="\t", index=False)
