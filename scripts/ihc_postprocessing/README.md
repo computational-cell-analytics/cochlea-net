@@ -1302,6 +1302,8 @@ python version_source.py upload -o <output folder> --cochleae <cochlea> [--confi
 - All 15 checks pass.
 - Doubtful: 10 of 56 windows, all unreliable, with 113 of the 699 row instances. They form one stretch at length
   fraction 0.84-1.00, the basal stretch of set C.
+- Upload (2026-12-09, with Martin's OK): the source and its table folder are in the bucket (`rclone check`: 4683 and
+  3 matching files). The `dataset.json` of the bucket has the new source and its view; no other entry changed.
 
 ### Whole rows
 
@@ -1329,4 +1331,4 @@ A name is never reused. A new method or new settings get a new suffix.
 
 | version | base | method | record | cochleae | date |
 |---|---|---|---|---|---|
-| `IHC_v11b_pp1` | `IHC_v11b` | C1 with the all-D settings (sections 16 and 18), reference report only | `reproducibility/postprocessing/<cochlea>_IHC_v11b_pp1.json` | M_AMD_000126_R (pilot) | 2026-12-09 |
+| `IHC_v11b_pp1` | `IHC_v11b` | C1 with the all-D settings (sections 16 and 18), reference report only | `reproducibility/postprocessing/<cochlea>_IHC_v11b_pp1.json` | M_AMD_000126_R (pilot, on S3) | 2026-12-09 |
