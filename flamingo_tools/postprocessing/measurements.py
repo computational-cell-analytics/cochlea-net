@@ -363,9 +363,15 @@ def compute_object_measures_impl(
 
     # Neighbouring objects read mostly the same chunks of the image, above all for the background
     # sphere of 75 micrometer. With the cache and the spatial order below, each chunk is read and
-    # decompressed about once.
-    if not isinstance(image, np.ndarray) and getattr(image, "chunks", None) is not None:
+    # decompressed about once. The object boxes in the segmentation are small, so a smaller cache is
+    # sufficient for it.
+    image_volume = image
+    if _is_chunked(image):
         image = ChunkCachedVolume(image)
+    if segmentation is image_volume:
+        segmentation = image
+    elif _is_chunked(segmentation):
+        segmentation = ChunkCachedVolume(segmentation, max_bytes=2**29)
 
     measure_function = partial(
         FEATURE_FUNCTIONS[feature_set],
@@ -380,12 +386,7 @@ def compute_object_measures_impl(
 
     seg_ids = table.label_id.values
     assert len(seg_ids) > 0, "The segmentation table is empty."
-    measure_function(seg_ids[0])
     n_threads = available_cpus() if n_threads is None else n_threads
-
-    # For debugging.
-    # measure_function(seg_ids[0])
-    # breakpoint()
 
     order = _spatial_order(table, voxel_size)
     with futures.ThreadPoolExecutor(n_threads) as pool:
@@ -504,16 +505,23 @@ def _spatial_order(
     return np.argsort(keys, kind="stable")
 
 
+def _is_chunked(volume: np.typing.ArrayLike) -> bool:
+    return not isinstance(volume, np.ndarray) and getattr(volume, "chunks", None) is not None
+
+
 class ChunkCachedVolume(WrapperBase):
     """Read a chunked volume through a cache of decompressed chunks.
 
     The cache keeps the chunks which were used last. A request reads its missing chunks in parallel,
-    so the cache does not slow down the reads from S3.
+    so the cache does not slow down the reads from S3. If parallel requests need the same missing chunk,
+    only one of them reads it.
 
     Args:
         volume: The chunked volume, e.g. a zarr array.
-        max_bytes: The size of the cache in bytes. It must hold the chunks of all parallel requests.
-        n_workers: The number of threads which read the missing chunks of one request.
+        max_bytes: The size of the cache in bytes. The chunks of a running request stay in memory
+            also when the cache evicts them, so the memory can exceed this size.
+        n_workers: The number of threads which read the missing chunks of one request. This number can be
+            larger than the CPU allocation, because a read from S3 waits mostly for the network.
     """
     def __init__(self, volume: np.typing.ArrayLike, max_bytes: int = 2**30, n_workers: int = 16):
         super().__init__(volume)
@@ -521,6 +529,7 @@ class ChunkCachedVolume(WrapperBase):
         self._max_chunks = max(1, max_bytes // chunk_bytes)
         self._n_workers = n_workers
         self._cache = OrderedDict()
+        self._pending = {}
         self._lock = threading.Lock()
 
     def _chunk_box(self, chunk_id):
@@ -530,6 +539,12 @@ class ChunkCachedVolume(WrapperBase):
 
     def _read_chunk(self, chunk_id):
         return self.volume[self._chunk_box(chunk_id)]
+
+    def _read_chunks(self, chunk_ids):
+        if len(chunk_ids) == 1:
+            return [self._read_chunk(chunk_ids[0])]
+        with futures.ThreadPoolExecutor(min(self._n_workers, len(chunk_ids))) as pool:
+            return list(pool.map(self._read_chunk, chunk_ids))
 
     def __getitem__(self, key):
         index, to_squeeze = normalize_index(key, self.shape)
@@ -543,27 +558,44 @@ class ChunkCachedVolume(WrapperBase):
         )))
 
         # The chunks of this request stay in a local dictionary, so a parallel request cannot evict them.
-        chunks = {}
+        # A missing chunk is either read by this request or by the parallel request that claimed it first.
+        chunks, claimed, waits = {}, {}, {}
         with self._lock:
             for chunk_id in chunk_ids:
                 if chunk_id in self._cache:
                     self._cache.move_to_end(chunk_id)
                     chunks[chunk_id] = self._cache[chunk_id]
+                elif chunk_id in self._pending:
+                    waits[chunk_id] = self._pending[chunk_id]
+                else:
+                    claimed[chunk_id] = self._pending[chunk_id] = futures.Future()
 
-        missing = [chunk_id for chunk_id in chunk_ids if chunk_id not in chunks]
-        if len(missing) == 1:
-            loaded = [self._read_chunk(missing[0])]
-        elif missing:
-            with futures.ThreadPoolExecutor(min(self._n_workers, len(missing))) as pool:
-                loaded = list(pool.map(self._read_chunk, missing))
-        if missing:
+        # A request waits for other requests only after it has resolved its own claims, so two requests
+        # cannot wait for each other.
+        if claimed:
+            claimed_ids = list(claimed)
+            try:
+                loaded = self._read_chunks(claimed_ids)
+            except BaseException as error:
+                with self._lock:
+                    for chunk_id in claimed_ids:
+                        del self._pending[chunk_id]
+                for future in claimed.values():
+                    future.set_exception(error)
+                raise
             with self._lock:
-                for chunk_id, data in zip(missing, loaded):
+                for chunk_id, data in zip(claimed_ids, loaded):
                     chunks[chunk_id] = data
                     self._cache[chunk_id] = data
                     self._cache.move_to_end(chunk_id)
+                    del self._pending[chunk_id]
                 while len(self._cache) > self._max_chunks:
                     self._cache.popitem(last=False)
+            for chunk_id, data in zip(claimed_ids, loaded):
+                claimed[chunk_id].set_result(data)
+
+        for chunk_id, future in waits.items():
+            chunks[chunk_id] = future.result()
 
         for chunk_id, data in chunks.items():
             box = self._chunk_box(chunk_id)

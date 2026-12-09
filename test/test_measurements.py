@@ -8,6 +8,35 @@ import numpy as np
 from skimage.measure import regionprops_table
 
 
+class _CountingVolume:
+    """A chunked in-memory volume that counts the reads of each chunk."""
+
+    def __init__(self, data, chunks, delay=0.0, fail_once=False):
+        import threading
+        from collections import Counter
+
+        self.data, self.chunks, self.shape, self.dtype, self.ndim = data, chunks, data.shape, data.dtype, data.ndim
+        self.delay, self.fail_once = delay, fail_once
+        self.reads = Counter()
+        # A failing read waits for 'release' after it sets 'started'.
+        self.started, self.release = threading.Event(), threading.Event()
+        self._lock = threading.Lock()
+
+    def __getitem__(self, box):
+        import time
+
+        chunk_id = tuple(s.start // ch for s, ch in zip(box, self.chunks))
+        with self._lock:
+            self.reads[chunk_id] += 1
+            fail, self.fail_once = self.fail_once, False
+        if fail:
+            self.started.set()
+            self.release.wait(5)
+            raise RuntimeError("The read failed.")
+        time.sleep(self.delay)
+        return self.data[box].copy()
+
+
 class TestMeasurements(unittest.TestCase):
     def setUp(self):
         from flamingo_tools.test_data import get_test_volume_and_segmentation
@@ -174,6 +203,56 @@ class TestObjectFeatures(unittest.TestCase):
                 with self.subTest(box=box):
                     np.testing.assert_array_equal(cached[box], data[box])
 
+    def test_chunk_cache_reads_each_chunk_once(self):
+        """Parallel requests that miss the same chunk read it only once."""
+        from concurrent import futures
+        from flamingo_tools.postprocessing.measurements import ChunkCachedVolume
+
+        data = np.random.default_rng(0).integers(0, 1000, size=(40, 40, 40)).astype("uint16")
+        volume = _CountingVolume(data, chunks=(8, 8, 8), delay=0.01)
+        cached = ChunkCachedVolume(volume, n_workers=4)
+        boxes = [tuple(slice(start, start + 20) for start in (z, y, x))
+                 for z, y, x in np.random.default_rng(1).integers(0, 20, size=(40, 3))]
+        with futures.ThreadPoolExecutor(8) as pool:
+            results = list(pool.map(cached.__getitem__, boxes))
+
+        for box, result in zip(boxes, results):
+            np.testing.assert_array_equal(result, data[box])
+        self.assertEqual(max(volume.reads.values()), 1)
+
+    def test_chunk_cache_failed_read(self):
+        """A failed read raises in every request that waits for the chunk, and a later request reads it again."""
+        import threading
+        import time
+        from flamingo_tools.postprocessing.measurements import ChunkCachedVolume
+
+        data = np.arange(16 ** 3, dtype="uint16").reshape((16,) * 3)
+        volume = _CountingVolume(data, chunks=(8, 8, 8), fail_once=True)
+        cached = ChunkCachedVolume(volume, n_workers=1)
+        box = np.s_[0:8, 0:8, 0:8]
+        errors = []
+
+        def read():
+            try:
+                cached[box]
+            except RuntimeError as error:
+                errors.append(error)
+
+        first = threading.Thread(target=read)
+        first.start()
+        self.assertTrue(volume.started.wait(5))
+        # The second request finds the chunk claimed by the first one and waits for it.
+        second = threading.Thread(target=read)
+        second.start()
+        time.sleep(0.2)
+        volume.release.set()
+        first.join(5)
+        second.join(5)
+
+        self.assertEqual(len(errors), 2)
+        np.testing.assert_array_equal(cached[box], data[box])
+        self.assertEqual(volume.reads[(0, 0, 0)], 2)
+
     def test_spatial_order(self):
         """The objects are ordered along a Z-order curve of their anchors, with cells of 128 voxels."""
         from flamingo_tools.postprocessing.measurements import _spatial_order
@@ -186,8 +265,8 @@ class TestObjectFeatures(unittest.TestCase):
         # The rows 1 and 4 share a cell, so they keep the order of the table.
         self.assertEqual(list(_spatial_order(table, (1.0, 1.0, 1.0))), [1, 4, 0, 2, 3])
 
-    def test_chunked_image_gives_the_same_measures(self):
-        """A chunked image goes through the cache in spatial order, and the table keeps the order of its rows."""
+    def test_chunked_data_gives_the_same_measures(self):
+        """Chunked data goes through the caches in spatial order, and the table keeps the order of its rows."""
         import zarr
         from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
         from flamingo_tools.postprocessing.measurements import compute_object_measures_impl, _spatial_order
@@ -209,14 +288,22 @@ class TestObjectFeatures(unittest.TestCase):
             background_mask=background_mask, dilation=1,
         )
         expected = compute_object_measures_impl(image, segmentation, **kwargs)
+        ellipsoid_kwargs = dict(n_threads=2, voxel_size=voxel_size, table=table, feature_set="ellipsoid")
+        expected_ellipsoids = compute_object_measures_impl(segmentation, segmentation, **ellipsoid_kwargs)
         with TemporaryDirectory() as tmp_dir:
             chunked = zarr.open_array(os.path.join(tmp_dir, "image.zarr"), mode="w", shape=shape,
                                       chunks=(16, 64, 64), dtype=image.dtype)
             chunked[:] = image
-            measures = compute_object_measures_impl(chunked, segmentation, **kwargs)
+            chunked_seg = zarr.open_array(os.path.join(tmp_dir, "seg.zarr"), mode="w", shape=shape,
+                                          chunks=(16, 64, 64), dtype=segmentation.dtype)
+            chunked_seg[:] = segmentation
+            measures = compute_object_measures_impl(chunked, chunked_seg, **kwargs)
+            # The segmentation is also the image here, so both share one cache.
+            ellipsoids = compute_object_measures_impl(chunked_seg, chunked_seg, **ellipsoid_kwargs)
 
         pd.testing.assert_frame_equal(measures, expected)
         self.assertEqual(list(measures.label_id), list(table.label_id))
+        pd.testing.assert_frame_equal(ellipsoids, expected_ellipsoids)
 
     def test_ellipsoid_features(self):
         """The moment ellipsoid of a rotated solid ellipsoid has its semi-axes and its main axis."""

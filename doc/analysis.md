@@ -258,8 +258,9 @@ The command calculates the background mask on the fly and does not save it, unle
 
 The next run then uses the saved masks again.
 
-The command reads the image through a cache of up to 1 GiB of decompressed chunks, so a job needs about 1 to 2 GiB more memory.
-The cache makes the background normalization faster, because neighbouring objects read mostly the same chunks.
+The command reads the image through a cache of up to 1 GiB of decompressed chunks, and the segmentation through a cache of up to 0.5 GiB.
+Each thread also holds about 0.5 GiB for the background sphere of its object, so a job needs about 1.5 to 2.5 GiB more memory.
+The caches make the measures faster, because neighbouring objects read mostly the same chunks.
 
 The parameter file gives the paths of the images, the segmentation, and the table.
 Use `-i`, `--seg_path` and `--seg_table` only to override these paths. Then give one image path for each channel.
