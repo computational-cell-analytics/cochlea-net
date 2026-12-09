@@ -1,0 +1,7 @@
+cochlea	base_source	source	ihc_source	date	base_rows	rows	dropped	id_changed	distance_changed	intensity_rows	seconds_base	seconds_version
+M_AMD_000126_L	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	8057	8057	0	781	1	8057	22.9137704372406	21.339300870895386
+M_AMD_000127_L	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	9853	9853	0	818	0	9853	19.762423992156982	19.63790774345398
+M_AMD_000127_R	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	5319	5319	0	810	2	5319	13.251948595046995	13.573243856430054
+M_AMD_000137_L	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	3841	3841	0	366	6	3841	15.576175689697266	14.858715534210203
+M_AMD_000137_R	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	9309	9308	1	1316	17	9308	18.741673469543457	18.19650626182556
+M_AMD_000126_R	synapse_v12_ihc_v11b	synapse_v12_ihc_v11b_pp1	IHC_v11b_pp1	2026-12-09	9869	9869	0	1424	3	9869	24.210547924041748	27.27944827079773
