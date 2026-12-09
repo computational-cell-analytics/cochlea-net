@@ -267,6 +267,8 @@ def summarize(per_crop, strata=("origin", "species", "model_version", "in_sample
             bias = animal_bias(scores)
             row.update(dict(zip(["bias", "bias_low", "bias_high"], mean_ci(bias.values))))
             row["abs_bias"] = bias.abs().mean()
+            # Over all reference cells of the set: an animal with few cells has less weight than in 'bias'.
+            row["bias_pooled"] = row["n_out_interval"] / row["n_ref"] - 1 if row["n_ref"] else np.nan
             per_complete = 10 / scores["n_complete"].replace(0, np.nan)
             measures = {"local_count": scores["local_count"], "f1": scores["f1"], "f1_75": scores["f1_75"],
                         "merges": scores["merges"] * per_complete, "splits": scores["splits"] * per_complete}
@@ -316,7 +318,9 @@ def stratum_deltas(variant, comparator, strata=("origin", "species", "model_vers
     Returns:
         One row per stratum value: the paired delta of each endpoint (`paired_delta`, prefix '<endpoint>_'; the
         change of the absolute bias per animal for 'abs_bias', as 'abs_bias_delta'), and 'exceeds' if a delta is
-        worse than the margin. F1 gets worse downwards, the other endpoints upwards.
+        worse than the margin. F1 gets worse downwards, the other endpoints upwards. Only for the report, not
+        for 'exceeds': the signed changes 'bias_delta' (mean over the animals) and 'synapse_error_delta'. A shift
+        of one sign can leave the absolute errors unchanged.
     """
     variant, comparator = variant.copy(), comparator.copy()
     for table in (variant, comparator):
@@ -341,6 +345,11 @@ def stratum_deltas(variant, comparator, strata=("origin", "species", "model_vers
                 delta = result["delta"]
             worse = delta < MARGIN[endpoint] if endpoint == "f1" else delta > MARGIN[endpoint]
             exceeds |= bool(worse)
+        bias = (animal_bias(group) - animal_bias(other)).dropna()
+        row["bias_delta"] = bias.mean() if len(bias) else np.nan
+        if "synapse_error" in group:
+            row["synapse_error_delta"] = paired_delta(group.dropna(subset=["synapse_error"]),
+                                                      other.dropna(subset=["synapse_error"]), "synapse_error")["delta"]
         row["exceeds"] = exceeds
         rows.append(row)
     return pd.DataFrame(rows)

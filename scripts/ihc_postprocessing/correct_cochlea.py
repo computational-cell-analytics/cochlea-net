@@ -10,7 +10,9 @@ Steps:
 - screen: the ellipsoid tables of the rows and the screen (`ihc_row_quality` flags and the collapse flag).
 - develop: the variants C0 (no correction), C1 (full row) and C2 (screened) on D, and the decision of the rule.
   The adopted variant is ADOPTED (Martin's decision).
-- whole, cases, identity, validate: see their functions.
+- whole, cases, identity, validate, summaries: see their functions.
+- reference_develop, reference_whole, reference_cases: the variant C1r (C1 with `check_references`, review of
+  2026-12-08) on D against C0 and C1, on the whole rows and on the cases. Its tables have the prefix step2r.
 """
 import argparse
 import json
@@ -27,7 +29,8 @@ from scipy.spatial import cKDTree
 
 from flamingo_tools.annotation.crop_reference import open_source, read_padded
 from flamingo_tools.postprocessing.ihc_cochlea_correction import (
-    CochleaCorrection, apply_patches, correct_window, corrected_row, plan_windows, stitch_windows,
+    REFERENCE_KEYS, CochleaCorrection, apply_patches, check_references, correct_window, corrected_row, plan_windows,
+    stitch_windows, window_reference,
 )
 from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
 from flamingo_tools.postprocessing.ihc_morphology import TIP_DISTANCE, row_frame
@@ -164,6 +167,9 @@ WINDOW_SETTINGS = {"block": 120.0, "halo": 30.0, "pad": 15.0}
 # A window is run for a crop if its box meets the crop box grown by this margin in um (the synapse window).
 CROP_MARGIN = SYNAPSE_HALO + 5.0
 VARIANTS = ["C0", "C1", "C2"]
+# C1 with the check of the window references (`check_references`). Not adopted before Martin's decision.
+REFERENCE_VARIANT = "C1r"
+REFERENCE_PREFIX = "step2r"
 
 
 class Segmentation:
@@ -287,40 +293,83 @@ def plan_variant(output, cochlea, variant, fold, window_settings=None):
     return windows, screen
 
 
-def run_cochlea(output, cochlea, variant, fold, crops=None, cache=None, n_workers=N_WORKERS, window_settings=None):
+def run_cochlea(output, cochlea, variant, fold, crops=None, cache=None, n_workers=N_WORKERS, window_settings=None,
+                reference_check=False):
     """Correct the row of a cochlea with a variant: all windows, or the windows that meet the crop boxes.
 
-    The window placement is that of the whole row, so the crop output equals that of a whole-row run.
+    The window placement is that of the whole row, so the crop output equals that of a whole-row run. With
+    `reference_check`, the references of all windows of the row are checked (`check_references`) also if only
+    some windows run.
 
     Returns:
         A dict with 'correction' (None for C0), 'windows' (all planned windows), 'run' (the windows that ran),
-        'results' (of `correct_window`), 'screen' and 'seconds'.
+        'results' (of `correct_window`), 'screen', 'seconds', 'references' (the table of `check_references`, or
+        empty) and 'reference_seconds' (the summed time of the reference pass over the windows, from its first
+        run if cached).
     """
     table, row_ids, path = production_row(cochlea)
     windows, screen = plan_variant(output, cochlea, variant, fold, window_settings)
     run = {"correction": None, "windows": windows, "run": [], "results": [], "screen": screen, "seconds": 0.0,
-           "stitch_seconds": 0.0}
+           "stitch_seconds": 0.0, "references": pd.DataFrame(), "reference_seconds": 0.0}
     if variant == "C0":
         return run
     selected = windows if crops is None else [w for w in windows if meets(w, crop_boxes(crops))]
     settings = load_settings(output)[fold]
     segmentation = Segmentation(cochlea, model_version(cochlea), cache)
+    references = [None] * len(selected)
+    if reference_check:
+        own = window_references(output, cochlea, fold, windows, segmentation, path, settings, n_workers)
+        checked, run["references"] = check_references(windows, own)
+        run["reference_seconds"] = float(sum(reference["seconds"] for reference in own))
+        references = [checked[w.index] for w in selected]
     start = time.time()
     with ProcessPoolExecutor(n_workers) as executor:
         results = list(executor.map(_correct, [segmentation] * len(selected), selected, [path] * len(selected),
-                                    [settings] * len(selected)))
+                                    [settings] * len(selected), references))
     stitch_start = time.time()
     correction = stitch_windows(results, table, VOXEL_SIZE)
+    correction.references = run["references"]
     run.update(correction=correction, run=selected, results=results, seconds=time.time() - start,
                stitch_seconds=time.time() - stitch_start)
-    print(f"{cochlea} {variant} ({fold}): {len(selected)} of {len(windows)} windows, "
+    name = f"{variant} with the reference check" if reference_check else variant
+    print(f"{cochlea} {name} ({fold}): {len(selected)} of {len(windows)} windows, "
           f"{len(correction.patches)} changed voxels, {run['seconds']:.0f} s")
     return run
 
 
-def _correct(segmentation, window, path, settings):
-    return correct_window(segmentation, window, path, VOXEL_SIZE, tip_settings=settings["tips"],
+def _correct(segmentation, window, path, settings, reference=None):
+    return correct_window(segmentation, window, path, VOXEL_SIZE, tip_settings=settings["tips"], reference=reference,
                           **settings["correction"])
+
+
+def _reference(segmentation, window, path, settings):
+    start = time.time()
+    reference = window_reference(segmentation, window, path, VOXEL_SIZE, tip_settings=settings["tips"])
+    return {**reference, "seconds": time.time() - start}
+
+
+def window_references(output, cochlea, fold, windows, segmentation, path, settings, n_workers=N_WORKERS):
+    """The reference of each window of the row (`window_reference`), cached in references/<cochlea>_<fold>.tsv.
+
+    The cache also holds the run time of each window ('seconds').
+    """
+    cache_path = os.path.join(output, "references", f"{cochlea}_{fold}.tsv")
+    if os.path.exists(cache_path):
+        table = pd.read_csv(cache_path, sep="\t")
+        if table["window"].tolist() != [w.index for w in windows]:
+            raise RuntimeError(f"{cache_path} does not match the windows of {cochlea}.")
+    else:
+        with ProcessPoolExecutor(n_workers) as executor:
+            references = list(executor.map(_reference, [segmentation] * len(windows), windows,
+                                           [path] * len(windows), [settings] * len(windows)))
+        table = pd.DataFrame([{"window": w.index, **{key: r[key] for key in REFERENCE_KEYS}, "support": r["support"],
+                               **dict(zip(["axis_z", "axis_y", "axis_x"], r["axis"])), "seconds": r["seconds"]}
+                              for w, r in zip(windows, references)])
+        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+        table.to_csv(cache_path, sep="\t", index=False)
+    return [{**{key: float(row[key]) for key in REFERENCE_KEYS}, "support": int(row["support"]),
+             "axis": row[["axis_z", "axis_y", "axis_x"]].values.astype(float), "seconds": float(row["seconds"])}
+            for _, row in table.iterrows()]
 
 
 def screen_step(output):
@@ -444,14 +493,17 @@ def save_correction(output, name, run):
     if len(timing):
         windows = windows.merge(timing, on="window", how="left")
     windows.to_csv(os.path.join(folder, f"{name}_windows.tsv"), sep="\t", index=False)
+    if len(run["references"]):
+        run["references"].to_csv(os.path.join(folder, f"{name}_references.tsv"), sep="\t", index=False)
 
 
 ENDPOINTS = ("local_count", "abs_bias", "f1", "abs_synapse_error")
 
 
-def evaluate_set(output, set_name, variants, cache, folds=None):
+def evaluate_set(output, set_name, variants, cache, folds=None, prefix="step2"):
     """Run the variants on the cochleae of a set (windows that meet its crops) and score its crops.
 
+    The corrections of a prefix other than step2 are saved as <prefix>_<set>_<cochlea>_<variant>.
     Returns the per-crop scores, the cells and the screen instances of the IHC_v11-origin crops.
     """
     crops = gt_crops(sets=(set_name,))
@@ -460,9 +512,9 @@ def evaluate_set(output, set_name, variants, cache, folds=None):
         cochlea_crops = [c for c in crops if c["cochlea"] == cochlea]
         fold = fold_of(cochlea, (set_name,)) if folds is None else folds
         for variant in variants:
-            run = run_cochlea(output, cochlea, "C2" if variant == "C2b" else variant, fold, cochlea_crops,
-                              window_cache(output), window_settings=_c2b_settings() if variant == "C2b" else None)
-            save_correction(output, f"{set_name}_{cochlea}_{variant}", run)
+            run = run_variant(output, cochlea, variant, fold, cochlea_crops, window_cache(output))
+            name = f"{set_name}_{cochlea}_{variant}"
+            save_correction(output, name if prefix == "step2" else f"{prefix}_{name}", run)
             efficiency.append({"set": set_name, "cochlea": cochlea, "variant": variant, "fold": fold,
                                "windows": len(run["windows"]), "windows_run": len(run["run"]),
                                "seconds": run["seconds"]})
@@ -499,26 +551,35 @@ def adoption(variant, comparator):
     """Rule 1 against the comparator: the F1 CI excludes 0 upwards and no stratum exceeds the margin."""
     delta = ep.paired_delta(variant, comparator, "f1")
     strata = ep.stratum_deltas(variant, comparator, endpoints=ENDPOINTS)
+    overall = strata[strata["stratum"] == "all"].iloc[0]
     return {"f1_delta": delta["delta"], "f1_low": delta["delta_low"], "f1_high": delta["delta_high"],
             "animals": delta["animals"], "positive": delta["positive"], "negative": delta["negative"],
             "sign_test_p": delta["sign_test_p"], "strata_exceeding": int(strata["exceeds"].sum()),
+            "bias_delta": overall["bias_delta"], "synapse_error_delta": overall.get("synapse_error_delta", np.nan),
             "passes": bool(delta["delta_low"] > 0 and not strata["exceeds"].any())}, strata
+
+
+def compare(scores, pairs):
+    """`adoption` for each (variant, comparator) pair with both variants in the scores.
+
+    Against C1, only the margin counts ("no accuracy loss").
+    """
+    by_variant = {variant: group for variant, group in scores.groupby("variant")}
+    rows, strata_tables = [], []
+    for variant, comparator in pairs:
+        if variant not in by_variant or comparator not in by_variant:
+            continue
+        result, strata = adoption(by_variant[variant], by_variant[comparator])
+        if comparator == "C1":
+            result["passes"] = result["strata_exceeding"] == 0
+        rows.append({"variant": variant, "comparator": comparator, **result})
+        strata_tables.append(strata.assign(variant=variant, comparator=comparator))
+    return pd.DataFrame(rows), pd.concat(strata_tables, ignore_index=True)
 
 
 def decide(scores):
     """The frozen decision of step 2 (to-do, 2026-12-08) on D."""
-    by_variant = {variant: group for variant, group in scores.groupby("variant")}
-    rows, strata_tables = [], []
-    for variant, comparator in (("C1", "C0"), ("C2", "C0"), ("C2", "C1"), ("C2b", "C0"), ("C2b", "C1")):
-        if variant not in by_variant:
-            continue
-        result, strata = adoption(by_variant[variant], by_variant[comparator])
-        if comparator == "C1":
-            # "No accuracy loss": only the margin counts against the full-row correction.
-            result["passes"] = result["strata_exceeding"] == 0
-        rows.append({"variant": variant, "comparator": comparator, **result})
-        strata_tables.append(strata.assign(variant=variant, comparator=comparator))
-    decision = pd.DataFrame(rows)
+    decision, strata = compare(scores, (("C1", "C0"), ("C2", "C0"), ("C2", "C1"), ("C2b", "C0"), ("C2b", "C1")))
     passes = {(r.variant, r.comparator): r.passes for r in decision.itertuples()}
     choice = "none"
     for screened in ("C2", "C2b"):
@@ -528,7 +589,43 @@ def decide(scores):
     else:
         if passes.get(("C1", "C0")):
             choice = "C1"
-    return decision, pd.concat(strata_tables, ignore_index=True), choice
+    return decision, strata, choice
+
+
+def develop_decision(output, scores):
+    """The summary and the frozen decision of the D crop scores; writes their tables."""
+    summary = ep.summarize(scores)
+    decision, strata, choice = decide(scores)
+    write(output, {"step2_summary.tsv": summary, "step2_decision.tsv": decision, "step2_strata.tsv": strata},
+          results=("step2_summary.tsv", "step2_decision.tsv", "step2_strata.tsv"))
+    return summary, decision, strata, choice
+
+
+def validation_decision(output, scores, choice):
+    """The summary and the V decision of the adopted variant against C0; writes their tables."""
+    summary = ep.summarize(scores)
+    result, strata = adoption(scores[scores["variant"] == choice], scores[scores["variant"] == "C0"])
+    result["passes"] = bool(result["f1_delta"] > 0 and result["strata_exceeding"] == 0)
+    write(output, {"step2_validation_summary.tsv": summary,
+                   "step2_validation_decision.tsv": pd.DataFrame([{"variant": choice, **result}]),
+                   "step2_validation_strata.tsv": strata},
+          results=("step2_validation_summary.tsv", "step2_validation_decision.tsv", "step2_validation_strata.tsv"))
+    return summary, result, strata
+
+
+def summaries(output):
+    """The summary and decision tables of develop and validate again, from their saved crop scores.
+
+    For new report columns. The decisions must not change.
+    """
+    _, _, _, choice = develop_decision(output, pd.read_csv(os.path.join(output, "step2_crops.tsv"), sep="\t"))
+    recorded = load_choice()
+    if choice != recorded["rule_choice"]:
+        raise RuntimeError(f"The rule choice changed: {recorded['rule_choice']} -> {choice}.")
+    path = os.path.join(output, "step2_validation_crops.tsv")
+    if os.path.exists(path):
+        _, result, _ = validation_decision(output, pd.read_csv(path, sep="\t"), recorded["choice"])
+        print(result)
 
 
 def screen_recall(instances):
@@ -569,13 +666,11 @@ def develop(output, variants, cache):
     mismatch = [crop for crop in c0.index if not np.allclose(
         c0.loc[crop, columns].astype(float).values, baseline.loc[crop, columns].astype(float).values, equal_nan=True)]
     print(f"C0 against the step 0 baseline: {len(c0) - len(mismatch)} of {len(c0)} crops equal; {mismatch}")
-    summary = ep.summarize(scores)
-    decision, strata, choice = decide(scores)
     recall = screen_recall(instances) if len(instances) else pd.DataFrame()
     write(output, {"step2_crops.tsv": scores, "step2_cells.tsv": cells, "step2_instances.tsv": instances,
-                   "step2_summary.tsv": summary, "step2_decision.tsv": decision, "step2_strata.tsv": strata,
                    "step2_screen_recall.tsv": recall, "step2_develop_runs.tsv": efficiency},
-          results=("step2_summary.tsv", "step2_decision.tsv", "step2_strata.tsv", "step2_screen_recall.tsv"))
+          results=("step2_screen_recall.tsv",))
+    summary, decision, strata, choice = develop_decision(output, scores)
     with open(CHOICE_FILE, "w") as f:
         json.dump({"rule_choice": choice, "choice": ADOPTED, "c0_regression_mismatch": mismatch,
                    "window_settings": WINDOW_SETTINGS}, f, indent=2)
@@ -587,6 +682,57 @@ def develop(output, variants, cache):
     if len(recall):
         print(recall.round(3).to_string(index=False))
     print(f"Choice of the rule: {choice}; adopted: {ADOPTED}")
+
+
+REGRESSION_COLUMNS = ["n_ref", "n_out_interval", "tp", "fp", "fn", "merges", "splits", "syn_out_mean"]
+
+
+def regression(scores, saved, variant):
+    """The crops whose scores of a variant differ from the saved scores of the same variant."""
+    new = scores[scores["variant"] == variant].set_index("crop")
+    old = saved[saved["variant"] == variant].set_index("crop")
+    return [crop for crop in new.index if not np.allclose(new.loc[crop, REGRESSION_COLUMNS].astype(float).values,
+                                                          old.loc[crop, REGRESSION_COLUMNS].astype(float).values,
+                                                          equal_nan=True)]
+
+
+def cell_changes(cells, variant, comparator):
+    """The complete cells matched by one of two variants only, per crop."""
+    pair = cells[cells["variant"].isin([variant, comparator])].pivot_table(
+        index=["crop", "cell"], columns="variant", values="matched", aggfunc="first").dropna().astype(bool)
+    pair["fixed"] = pair[variant] & ~pair[comparator]
+    pair["broken"] = ~pair[variant] & pair[comparator]
+    return pair.groupby("crop")[["fixed", "broken"]].sum().reset_index().query("fixed > 0 or broken > 0")
+
+
+def reference_develop(output, cache):
+    """C1r on D against C0 (rule 1) and against C1 (only the margin); tables with the prefix step2r.
+
+    C1 runs again with the current code: its scores must equal those of develop (the stitch fix of the review
+    changes no D crop). The C0 scores come from develop.
+    """
+    prefix = REFERENCE_PREFIX
+    scores, cells, _, runs = evaluate_set(output, "D", ["C1", REFERENCE_VARIANT], cache, prefix=prefix)
+    saved = pd.read_csv(os.path.join(output, "step2_crops.tsv"), sep="\t")
+    mismatch = regression(scores, saved, "C1")
+    print(f"C1 against develop: {len(saved[saved['variant'] == 'C1']) - len(mismatch)} crops equal; {mismatch}")
+    saved_cells = pd.read_csv(os.path.join(output, "step2_cells.tsv"), sep="\t")
+    scores = pd.concat([saved[saved["variant"] == "C0"], scores], ignore_index=True)
+    cells = pd.concat([saved_cells[saved_cells["variant"] == "C0"], cells], ignore_index=True)
+    summary = ep.summarize(scores)
+    decision, strata = compare(scores, ((REFERENCE_VARIANT, "C0"), (REFERENCE_VARIANT, "C1")))
+    changes = pd.concat([cell_changes(cells, REFERENCE_VARIANT, comparator).assign(comparator=comparator)
+                         for comparator in ("C0", "C1")], ignore_index=True)
+    reported = {"summary": summary, "decision": decision, "strata": strata, "cell_changes": changes}
+    tables = {"crops": scores, "cells": cells, "develop_runs": runs, **reported}
+    write(output, {f"{prefix}_{name}.tsv": table for name, table in tables.items()},
+          results=[f"{prefix}_{name}.tsv" for name in reported])
+    columns = ["set", "variant", "stratum", "value", "crops", "animals", "bias", "bias_pooled", "local_count", "f1",
+               "merges", "splits", "synapse_error"]
+    print(summary[summary["stratum"] == "all"][columns].round(3).to_string(index=False))
+    print(decision.round(3).to_string(index=False))
+    print(strata[strata["exceeds"]].round(3).to_string(index=False))
+    print(changes.to_string(index=False))
 
 
 # The cases of Martin's comments on the MWfLS crops (comments.md and comments_tips.md in MWFLS_CROPS), copied
@@ -662,7 +808,9 @@ def compared_variants():
 
 
 def run_variant(output, cochlea, variant, fold, crops=None, cache=None):
-    """`run_cochlea` for the variant names C1, C2 and C2b."""
+    """`run_cochlea` for the variant names C0, C1, C2, C2b and C1r."""
+    if variant == REFERENCE_VARIANT:
+        return run_cochlea(output, cochlea, "C1", fold, crops, cache, reference_check=True)
     return run_cochlea(output, cochlea, "C2" if variant == "C2b" else variant, fold, crops, cache,
                        window_settings=_c2b_settings() if variant == "C2b" else None)
 
@@ -791,7 +939,21 @@ def quality_counts(cochlea, variant, objects):
     return {"cochlea": cochlea, "variant": variant, "row": len(objects),
             **{name: int(counts.get(name, 0)) for name in ["normal"] + SCREEN_CLASSES},
             "flagged": int(objects["class"].isin(SCREEN_CLASSES).sum()), "gap_cells": int(objects["missed"].sum()),
-            "count": len(objects) + int(objects["missed"].sum())}
+            "count": len(objects) + int(objects["missed"].sum()),
+            "small_labels": int((objects["n_pixels"] < MIN_IHC_SIZE).sum())}
+
+
+def reference_counts(run):
+    """The windows of a C1r run whose reference was replaced or is unreliable, and the row instances they own."""
+    references = run["references"]
+    if len(references) == 0:
+        return {}
+    owned = pd.Series({w.index: len(w.owned) for w in run["windows"]})
+    replaced = references.set_index("window")["replaced"]
+    unreliable = references.set_index("window")["unreliable"]
+    return {"windows_replaced": int(replaced.sum()), "owned_replaced": int(owned[replaced[replaced].index].sum()),
+            "windows_unreliable": int(unreliable.sum()),
+            "owned_unreliable": int(owned[unreliable[unreliable].index].sum())}
 
 
 def row_cells(output, cochlea, screen, run):
@@ -825,9 +987,9 @@ def row_cells(output, cochlea, screen, run):
 SUBSET_COLUMNS = ["n_out_interval", "tp", "fp", "fn", "merges", "splits", "syn_out_mean"]
 
 
-def subset_check(output, cochlea, variant, correction, cache):
-    """The D crop scores of a whole-row run against those of the subset run of develop (step2_crops.tsv)."""
-    develop_scores = pd.read_csv(os.path.join(output, "step2_crops.tsv"), sep="\t")
+def subset_check(output, cochlea, variant, correction, cache, prefix="step2"):
+    """The D crop scores of a whole-row run against those of the subset run of develop (<prefix>_crops.tsv)."""
+    develop_scores = pd.read_csv(os.path.join(output, f"{prefix}_crops.tsv"), sep="\t")
     develop_scores = develop_scores[(develop_scores["cochlea"] == cochlea)
                                     & (develop_scores["variant"] == variant)].set_index("crop")
     rows = []
@@ -844,36 +1006,54 @@ def subset_check(output, cochlea, variant, correction, cache):
     return rows
 
 
-WHOLE_TABLES = ["step2_efficiency.tsv", "step2_consistency.tsv", "step2_row_quality.tsv", "step2_subset_check.tsv"]
+WHOLE_TABLES = ["efficiency", "consistency", "row_quality", "subset_check", "references"]
 
 
-def whole_cochlea(output, cochlea, variants, cache, screen_seconds):
-    """The whole-row runs of one cochlea; writes its tables to whole/<cochlea>_<table>."""
+def whole_folder(output, prefix):
+    return os.path.join(output, "whole" if prefix == "step2" else f"whole_{prefix}")
+
+
+def whole_name(cochlea, variant, prefix="step2"):
+    """The name of the saved whole-row correction. Other prefixes do not overwrite those of step 2."""
+    name = f"whole_{cochlea}_{variant}"
+    return name if prefix == "step2" else f"{prefix}_{name}"
+
+
+def whole_cochlea(output, cochlea, variants, cache, screen_seconds, prefix="step2"):
+    """The whole-row runs of one cochlea; writes its tables to <whole folder>/<cochlea>_<prefix>_<table>.tsv.
+
+    The runs of a prefix other than step2 read the window boxes through the window cache (C1r reads each box
+    twice) and do not write the shape files.
+    """
     fold = fold_of(cochlea, ("D",))
     base_objects = cochlea_screen(output, cochlea, fold)
     rows, consistency, quality, subset = [], [], [quality_counts(cochlea, "C0", base_objects)], []
+    references = []
     for variant in variants:
-        run = run_variant(output, cochlea, variant, fold)
-        save_correction(output, f"whole_{cochlea}_{variant}", run)
+        run = run_variant(output, cochlea, variant, fold, cache=None if prefix == "step2" else window_cache(output))
+        save_correction(output, whole_name(cochlea, variant, prefix), run)
         rows.append(efficiency(cochlea, variant, run, screen_seconds))
+        if len(run["references"]):
+            rows[-1]["seconds_reference_sum"] = run["reference_seconds"]
+            references.append(run["references"].assign(cochlea=cochlea, variant=variant))
         if cochlea in cochleae(("D",)):
-            subset += subset_check(output, cochlea, variant, run["correction"], cache)
+            subset += subset_check(output, cochlea, variant, run["correction"], cache, prefix)
         consistency.append(window_consistency(cochlea, variant, run))
         start = time.time()
         objects, _ = corrected_quality(output, cochlea, fold, run["correction"])
         rows[-1]["seconds_quality"] = time.time() - start
-        quality.append(quality_counts(cochlea, variant, objects))
-        if variant == "C1":
+        quality.append({**quality_counts(cochlea, variant, objects), **reference_counts(run)})
+        if variant == "C1" and prefix == "step2":
             row_cells(output, cochlea, base_objects, run)
         print(rows[-1])
         print(quality[-1])
-    folder = os.path.join(output, "whole")
+    folder = whole_folder(output, prefix)
     os.makedirs(folder, exist_ok=True)
     tables = [pd.DataFrame(rows), pd.concat(consistency, ignore_index=True), pd.DataFrame(quality),
-              pd.DataFrame(subset)]
+              pd.DataFrame(subset), pd.concat(references, ignore_index=True) if references else pd.DataFrame()]
     for name, table in zip(WHOLE_TABLES, tables):
         if len(table):
-            table.to_csv(os.path.join(folder, f"{cochlea}_{name}"), sep="\t", index=False)
+            table.to_csv(os.path.join(folder, f"{cochlea}_{prefix}_{name}.tsv"), sep="\t", index=False)
 
 
 def extend_cochleae():
@@ -888,33 +1068,52 @@ def extend_cochleae():
     return table
 
 
-def whole(output, cache, cochlea_list=None):
-    """The adopted and the screened variant on the whole rows of the D/V cochleae (fold settings) and of MWfLS (all D).
+def whole(output, cache, cochlea_list=None, variants=None, prefix="step2"):
+    """The variants on the whole rows of the D/V cochleae (fold settings) and of MWfLS (all D).
 
-    For the D cochleae, the crop scores of the whole-row run are compared with those of the subset run of develop.
-    Each cochlea writes its own tables; the summary tables combine all cochleae that are done.
+    By default, the adopted and the screened variant (prefix step2). For the D cochleae, the crop scores of the
+    whole-row run are compared with those of the subset run of develop. Each cochlea writes its own tables; the
+    summary tables <prefix>_<table>.tsv combine all cochleae that are done.
     """
-    variants = compared_variants()
+    variants = variants or compared_variants()
     screen_times = pd.read_csv(os.path.join(output, "screen_all_D.tsv"), sep="\t").set_index("cochlea")
     for cochlea in cochlea_list or (cochleae() + MWFLS):
-        whole_cochlea(output, cochlea, variants, cache, screen_times.loc[cochlea, "screen_seconds"])
-    folder = os.path.join(output, "whole")
+        whole_cochlea(output, cochlea, variants, cache, screen_times.loc[cochlea, "screen_seconds"], prefix)
+    folder = whole_folder(output, prefix)
     tables = {}
     for name in WHOLE_TABLES:
-        paths = [os.path.join(folder, f"{c}_{name}") for c in cochleae() + MWFLS]
+        paths = [os.path.join(folder, f"{c}_{prefix}_{name}.tsv") for c in cochleae() + MWFLS]
         parts = [pd.read_csv(path, sep="\t") for path in paths if os.path.exists(path)]
-        tables[name] = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
-    consistency = tables["step2_consistency.tsv"]
-    tables["step2_consistency_summary.tsv"] = consistency.groupby(["cochlea", "variant"])["same"].agg(
+        tables[f"{prefix}_{name}.tsv"] = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    consistency = tables[f"{prefix}_consistency.tsv"]
+    tables[f"{prefix}_consistency_summary.tsv"] = consistency.groupby(["cochlea", "variant"])["same"].agg(
         ["size", "mean"]).reset_index() if "same" in consistency else pd.DataFrame()
-    write(output, tables, results=("step2_efficiency.tsv", "step2_consistency_summary.tsv", "step2_row_quality.tsv",
-                                   "step2_subset_check.tsv"))
-    subset = tables["step2_subset_check.tsv"]
+    results = [f"{prefix}_{name}.tsv" for name in ("efficiency", "consistency_summary", "row_quality", "subset_check",
+                                                   "references")]
+    write(output, tables, results=results)
+    subset = tables[f"{prefix}_subset_check.tsv"]
     if len(subset):
         print(f"Subset runs against whole-row runs: {int(subset['equal'].sum())} of {len(subset)} D crops equal")
-    for name in ("step2_efficiency.tsv", "step2_consistency_summary.tsv", "step2_row_quality.tsv"):
+    for name in results[:3]:
         print(tables[name].round(3).to_string(index=False))
-    print(extend_cochleae().round(2).to_string(index=False))
+    if prefix == "step2":
+        print(extend_cochleae().round(2).to_string(index=False))
+
+
+def reference_whole(output, cache, cochlea_list=None):
+    """C1r and C1 (current code) on the whole rows; tables with the prefix step2r.
+
+    C1r runs first: its reference pass fills the window cache, and the other runs read the cached boxes. The
+    C1 row counts must equal those of whole (step2_row_quality.tsv).
+    """
+    prefix = REFERENCE_PREFIX
+    whole(output, cache, cochlea_list, [REFERENCE_VARIANT, "C1"], prefix)
+    new = pd.read_csv(os.path.join(output, f"{prefix}_row_quality.tsv"), sep="\t")
+    old = pd.read_csv(os.path.join(output, "step2_row_quality.tsv"), sep="\t")
+    columns = ["row", "normal", *SCREEN_CLASSES, "flagged", "gap_cells", "count"]
+    pair = new[new["variant"] == "C1"].merge(old[old["variant"] == "C1"], on="cochlea", suffixes=("", "_step2"))
+    differ = pair[(pair[columns].values != pair[[f"{c}_step2" for c in columns]].values).any(axis=1)]
+    print(f"C1 against whole: {len(pair) - len(differ)} of {len(pair)} rows equal; {differ['cochlea'].tolist()}")
 
 
 # Cases.
@@ -931,7 +1130,7 @@ def load_correction(output, name):
     return CochleaCorrection(tables["changes"], patches, tables["labels"], tables["reports"], tables["tips"]), windows
 
 
-def instance_cases(output, variants):
+def instance_cases(output, variants, prefix="step2"):
     """The unannotated row instances (step 0) and the set C row instances: class and action of the correction."""
     unannotated = pd.read_csv(os.path.join(RESULTS, "unannotated_row_instances.tsv"), sep="\t")
     split = pd.read_csv(SPLIT_FILE, sep="\t").set_index("crop")
@@ -949,7 +1148,7 @@ def instance_cases(output, variants):
                "flagged": bool(screen.loc[item["label_id"], "flagged"]),
                "n_rel_table": screen.loc[item["label_id"], "n_rel"]}
         for variant in variants:
-            correction, _ = load_correction(output, f"whole_{item['cochlea']}_{variant}")
+            correction, _ = load_correction(output, whole_name(item["cochlea"], variant, prefix))
             changes = correction.changes.set_index("label_id")
             owned = item["label_id"] in changes.index
             for column in ("class", "action", "n_rel", "tips", "output_ids", "distance"):
@@ -958,7 +1157,7 @@ def instance_cases(output, variants):
     return pd.DataFrame(rows)
 
 
-def comment_cases(output, variants):
+def comment_cases(output, variants, prefix="step2"):
     """Martin's MWfLS comment cases on the corrected IHC_v11b rows."""
     rows = []
     for name in sorted({case[0] for case in COMMENT_CASES + TIP_COMMENT_CASES}):
@@ -973,7 +1172,7 @@ def comment_cases(output, variants):
         _, row_ids, _ = production_row(cochlea)
         in_row = np.isin(base, row_ids)
         for variant in variants:
-            correction, windows = load_correction(output, f"whole_{cochlea}_{variant}")
+            correction, windows = load_correction(output, whole_name(cochlea, variant, prefix))
             labels = np.where(in_row, apply_patches(base, start, correction.patches), 0)
             tips = correction.tips
             tips = tips[["z", "y", "x"]].values - start if len(tips) else np.zeros((0, 3))
@@ -1116,15 +1315,68 @@ def identity(output, cache):
     return table, pd.DataFrame(summary)
 
 
-def cases(output):
-    variants = compared_variants()
-    instances = instance_cases(output, variants)
-    comments = comment_cases(output, variants)
-    write(output, {"step2_instance_cases.tsv": instances, "step2_comment_cases.tsv": comments},
-          results=("step2_instance_cases.tsv", "step2_comment_cases.tsv"))
+def cases(output, variants=None, prefix="step2"):
+    variants = variants or compared_variants()
+    instances = instance_cases(output, variants, prefix)
+    comments = comment_cases(output, variants, prefix)
+    names = [f"{prefix}_instance_cases.tsv", f"{prefix}_comment_cases.tsv"]
+    write(output, dict(zip(names, (instances, comments))), results=names)
     print(instances.to_string(index=False))
     print(comments.groupby(["variant", "pass"], dropna=False).size().to_string())
     print(comments[comments["pass"] == False].to_string(index=False))  # noqa: E712
+
+
+# The windows of review finding R1 (a reference far from those of the neighbour windows), and the V crop of
+# M_AMD_000112_L window 27. The crop is a diagnostic: its failure on V motivated C1r, so it cannot confirm it.
+REFERENCE_WINDOWS = {"M_AMD_000112_L": [27], "G_LR_000234_R": [50], "M_AMD_000126_R": [4, 5, 6, 7, 8, 9]}
+REFERENCE_CROP = "M-AMD-000112-L_crop_0572-0367-0357_Vglut3"
+
+
+def window_cases(output, variants, prefix):
+    """The windows of REFERENCE_WINDOWS: reference, check, row instances and outputs per variant."""
+    checks = pd.read_csv(os.path.join(output, f"{prefix}_references.tsv"), sep="\t")
+    rows = []
+    for cochlea, indices in REFERENCE_WINDOWS.items():
+        table, _, _ = production_row(cochlea)
+        sizes = table.set_index(table["label_id"].astype("int64"))["n_pixels"]
+        check = checks[checks["cochlea"] == cochlea].set_index("window")
+        for variant in variants:
+            correction, windows = load_correction(output, whole_name(cochlea, variant, prefix))
+            windows = windows.set_index("window")
+            output_sizes = pd.concat([sizes, correction.labels.set_index("label_id")["n_pixels"]])
+            output_sizes = output_sizes[~output_sizes.index.duplicated(keep="last")]
+            for index in indices:
+                owned = correction.changes[correction.changes["window"] == index]
+                outputs = sorted({int(i) for ids in owned["output_ids"] for i in ids.split(",") if i})
+                rows.append({
+                    "cochlea": cochlea, "window": index, "variant": variant,
+                    **check.loc[index, ["support", "n_pixels", "median_n_pixels", "length_axis",
+                                        "median_length_axis", "replaced", "distance", "unreliable"]].to_dict(),
+                    **{f"used_{key}": windows.loc[index, f"reference_{key}"] for key in REFERENCE_KEYS},
+                    "owned": len(owned), "normal": int((owned["class"] == "normal").sum()),
+                    "changed": int((owned["action"] != "keep").sum()), "outputs": len(outputs),
+                    "small_outputs": int((output_sizes.reindex(outputs) < MIN_IHC_SIZE).sum()),
+                })
+    return pd.DataFrame(rows)
+
+
+def reference_cases(output, cache):
+    """The instance and comment cases, the R1 windows and the diagnostic crop for C1 and C1r (prefix step2r)."""
+    prefix, variants = REFERENCE_PREFIX, ["C1", REFERENCE_VARIANT]
+    cases(output, variants, prefix)
+    windows = window_cases(output, variants, prefix)
+    crop = next(c for c in gt_crops(sets=("V",)) if c["name"] == REFERENCE_CROP)
+    crop_scores = []
+    for variant in variants:
+        correction, _ = load_correction(output, whole_name(crop["cochlea"], variant, prefix))
+        row, _ = score_crop(crop, correction, cache)
+        crop_scores.append({**row, "variant": variant, "fold": fold_of(crop["cochlea"], ("D",))})
+    crop_scores = pd.DataFrame(crop_scores)
+    names = [f"{prefix}_window_cases.tsv", f"{prefix}_diagnostic_crop.tsv"]
+    write(output, dict(zip(names, (windows, crop_scores))), results=names)
+    print(windows.round(2).to_string(index=False))
+    print(crop_scores[["crop", "variant", "fold", "n_ref", "n_out_interval", "f1", "merges", "splits",
+                       "synapse_error"]].round(3).to_string(index=False))
 
 
 def identity_step(output, cache):
@@ -1141,17 +1393,11 @@ def validate(output, cache):
     if choice == "none":
         raise RuntimeError("No variant passed on D; decide with Martin before V.")
     scores, cells, instances, runs = evaluate_set(output, "V", ["C0", choice], cache, folds=ALL_D)
-    summary = ep.summarize(scores)
-    result, strata = adoption(scores[scores["variant"] == choice], scores[scores["variant"] == "C0"])
-    result["passes"] = bool(result["f1_delta"] > 0 and result["strata_exceeding"] == 0)
     recall = screen_recall(instances) if len(instances) else pd.DataFrame()
     write(output, {"step2_validation_crops.tsv": scores, "step2_validation_cells.tsv": cells,
-                   "step2_validation_summary.tsv": summary,
-                   "step2_validation_decision.tsv": pd.DataFrame([{"variant": choice, **result}]),
-                   "step2_validation_strata.tsv": strata, "step2_validation_screen_recall.tsv": recall,
-                   "step2_validation_runs.tsv": runs},
-          results=("step2_validation_summary.tsv", "step2_validation_decision.tsv", "step2_validation_strata.tsv",
-                   "step2_validation_screen_recall.tsv"))
+                   "step2_validation_screen_recall.tsv": recall, "step2_validation_runs.tsv": runs},
+          results=("step2_validation_screen_recall.tsv",))
+    summary, result, strata = validation_decision(output, scores, choice)
     columns = ["set", "variant", "stratum", "value", "crops", "animals", "bias", "local_count", "f1", "merges",
                "splits", "synapse_error"]
     print(summary[summary["stratum"] == "all"][columns].round(3).to_string(index=False))
@@ -1159,7 +1405,8 @@ def validate(output, cache):
     print(strata.round(3).to_string(index=False))
 
 
-STEPS = ["settings", "screen", "develop", "whole", "cases", "identity", "validate"]
+STEPS = ["settings", "screen", "develop", "whole", "cases", "identity", "validate", "summaries", "reference_develop",
+         "reference_whole", "reference_cases"]
 
 
 def main():
@@ -1167,7 +1414,7 @@ def main():
     parser.add_argument("step", choices=STEPS)
     parser.add_argument("-o", "--output", default=DEFAULT_OUTPUT, help="Output folder.")
     parser.add_argument("--variants", nargs="+", default=VARIANTS, help="The variants of develop.")
-    parser.add_argument("--cochleae", nargs="+", default=None, help="Only these cochleae (whole).")
+    parser.add_argument("--cochleae", nargs="+", default=None, help="Only these cochleae (whole, reference_whole).")
     parser.add_argument("--cache", default=CROP_CACHE,
                         help="Folder of the cached S3 crop boxes (a hard-linked copy of the step 0 cache).")
     args = parser.parse_args()
@@ -1188,6 +1435,14 @@ def main():
         identity_step(args.output, cache)
     elif args.step == "validate":
         validate(args.output, cache)
+    elif args.step == "summaries":
+        summaries(args.output)
+    elif args.step == "reference_develop":
+        reference_develop(args.output, cache)
+    elif args.step == "reference_whole":
+        reference_whole(args.output, cache, args.cochleae)
+    elif args.step == "reference_cases":
+        reference_cases(args.output, cache)
 
 
 if __name__ == "__main__":

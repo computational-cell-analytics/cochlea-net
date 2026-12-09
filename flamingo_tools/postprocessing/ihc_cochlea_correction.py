@@ -9,6 +9,10 @@ voxel has exactly one writer, also where two windows overlap.
 The input segmentation is never changed. The result is a change list per base label, the changed voxels (the
 patches) and the size and centroid of each changed or new label. `apply_patches` gives the corrected labels in
 a box of the volume.
+
+Each window estimates its own reference IHC. Where most instances of a window are halves or merges, the
+reference can be a half or a merged cell. `check_references` replaces such a reference with the median of the
+nearest supported windows (`correct_ihc_cochlea(..., reference_check=True)`).
 """
 import time
 from dataclasses import dataclass, field
@@ -27,6 +31,13 @@ ANCHORS = ["anchor_x", "anchor_y", "anchor_z"]
 BB_MIN = ["bb_min_z", "bb_min_y", "bb_min_x"]
 BB_MAX = ["bb_max_z", "bb_max_y", "bb_max_x"]
 PATCH_COLUMNS = ["z", "y", "x", "old", "new"]
+# The check of the window references (`check_references`), declared in the review of 2026-12-08, not tuned: the
+# reference size of neighbouring windows differs by a factor of 0.83-1.16 (5th-95th percentile, 23 whole rows).
+REFERENCE_KEYS = ["n_pixels", "length_axis", "length_path"]
+REFERENCE_RANGE = (0.8, 1.25)
+MIN_SUPPORT = 5
+N_NEIGHBOURS = 4
+UNRELIABLE_DISTANCE = 300.0
 
 
 @dataclass
@@ -76,12 +87,14 @@ class CochleaCorrection:
       'anchor_y', 'anchor_z'), 'component_labels' and 'base_ids'.
     - reports: the report rows of all labels of all windows, also of the labels that a window does not own.
     - tips: the tips of the owned labels, in pixels of the volume.
+    - references: with the reference check, one row per window (`check_references`); else empty.
     """
     changes: pd.DataFrame
     patches: pd.DataFrame
     labels: pd.DataFrame
     reports: pd.DataFrame
     tips: pd.DataFrame
+    references: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def path_positions(table: pd.DataFrame, path: np.ndarray) -> pd.Series:
@@ -92,7 +105,8 @@ def path_positions(table: pd.DataFrame, path: np.ndarray) -> pd.Series:
 
 def _cores(s: np.ndarray, flagged_s: Optional[np.ndarray], block: float, halo: float, pad: float):
     if flagged_s is None:
-        edges = np.arange(0.0, s.max() + block, block)
+        # The last core must hold s.max() also if it is a multiple of the block.
+        edges = block * np.arange(int(s.max() // block) + 2)
         return [(a, b) for a, b in zip(edges[:-1], edges[1:]) if ((s >= a) & (s < b)).any()]
     cores = []
     for value in np.sort(flagged_s):
@@ -186,12 +200,101 @@ def plan_windows(
     return windows
 
 
+def _window_input(segmentation, window, path, voxel_size):
+    """The base ids of the context instances in the window box, their filtered sequential ids, the map back, the
+    path stretch in pixels of the box and the read time."""
+    timer = time.perf_counter()
+    box = tuple(slice(a, b) for a, b in zip(window.start, window.stop))
+    data = np.asarray(segmentation[box])
+    read_time = time.perf_counter() - timer
+    data = np.where(np.isin(data, window.context), data, 0)
+    # correct_ihc_row filters the small instances and pieces first and numbers its new labels from the largest
+    # remaining id. After the same filter here, every id above the window maximum is a new label.
+    local, _, inverse = relabel_sequential(filter_segmentation_3d(data))
+    local_path = path[window.path_start:window.path_stop][:, ::-1] / voxel_size - window.start
+    return data, local.astype("uint32"), inverse, local_path, read_time
+
+
+def window_reference(
+    segmentation: Any,
+    window: Window,
+    path: np.ndarray,
+    voxel_size: float = 0.38,
+    tip_settings: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """The reference IHC of a window: `ihc_row_reference` of its context instances, with its 'support'.
+
+    Args: see `correct_window`.
+    """
+    _, local, _, local_path, _ = _window_input(segmentation, window, path, voxel_size)
+    return ihc_row_reference([local], local_path, voxel_size, tip_settings=tip_settings)
+
+
+def check_references(
+    windows: Sequence[Window],
+    references: Sequence[Dict[str, Any]],
+    min_support: int = MIN_SUPPORT,
+    ratio_range: Tuple[float, float] = REFERENCE_RANGE,
+    n_neighbours: int = N_NEIGHBOURS,
+    unreliable_distance: float = UNRELIABLE_DISTANCE,
+) -> Tuple[List[Dict[str, Any]], pd.DataFrame]:
+    """Check the reference IHC of each window against the nearest supported windows along the path.
+
+    The IHC size changes slowly along the row, but a window with mostly halves or merges can have the reference
+    of a half or of a merged cell. A window is supported if its reference comes from `min_support` or more single
+    cells. The reference of a window is replaced by the median of the `n_neighbours` nearest other supported
+    windows (by the distance of the core centers) if:
+    - the window is not supported, or
+    - one of 'n_pixels', 'length_axis' and 'length_path' is outside `ratio_range` times that median.
+    The replacement takes all three values from the median. The axis stays the one of the window.
+
+    Args:
+        windows: The windows, from `plan_windows`.
+        references: The reference of each window, from `window_reference`.
+        min_support: Minimal number of single cells of a supported window.
+        ratio_range: Range of the ratio between a reference value and the neighbour median.
+        n_neighbours: Number of supported windows for the median.
+        unreliable_distance: A window that is not supported and has no supported window within this distance
+            in micrometers is unreliable.
+
+    Returns:
+        The reference of each window after the check.
+        A table with one row per window: 'window', 'core_low', 'core_high', 'support', the own values, the
+        neighbour medians ('median_n_pixels', ...), 'replaced', 'distance' (to the nearest other supported
+        window, um) and 'unreliable'. Without a supported window, no reference is replaced.
+    """
+    centers = np.array([np.mean(window.core) for window in windows])
+    values = np.array([[reference[key] for key in REFERENCE_KEYS] for reference in references], dtype=float)
+    support = np.array([reference.get("support", 0) for reference in references])
+    supported = np.flatnonzero(support >= min_support)
+    checked, rows = [], []
+    for i, (window, reference) in enumerate(zip(windows, references)):
+        others = supported[supported != i]
+        median, replace, distance = np.full(len(REFERENCE_KEYS), np.nan), False, np.inf
+        if len(others):
+            distances = np.abs(centers[others] - centers[i])
+            median = np.median(values[others[np.argsort(distances, kind="stable")[:n_neighbours]]], axis=0)
+            ratio = values[i] / median
+            replace = bool(support[i] < min_support or np.any((ratio < ratio_range[0]) | (ratio > ratio_range[1])))
+            distance = float(distances.min())
+        rows.append({
+            "window": window.index, "core_low": window.core[0], "core_high": window.core[1],
+            "support": int(support[i]), **dict(zip(REFERENCE_KEYS, values[i])),
+            **{f"median_{key}": value for key, value in zip(REFERENCE_KEYS, median)},
+            "replaced": replace, "distance": distance,
+            "unreliable": bool(support[i] < min_support and distance > unreliable_distance),
+        })
+        checked.append({**reference, **dict(zip(REFERENCE_KEYS, median.tolist()))} if replace else reference)
+    return checked, pd.DataFrame(rows)
+
+
 def correct_window(
     segmentation: Any,
     window: Window,
     path: np.ndarray,
     voxel_size: float = 0.38,
     tip_settings: Optional[Dict[str, Any]] = None,
+    reference: Optional[Dict[str, Any]] = None,
     **settings: Any,
 ) -> WindowResult:
     """Correct the row instances of one window with `ihc_row_reference` and `correct_ihc_row`.
@@ -203,6 +306,8 @@ def correct_window(
         path: The row path in micrometers, in (x, y, z) order.
         voxel_size: Isotropic voxel size in micrometer.
         tip_settings: Settings of the tip detection, for `ihc_row_reference` and `correct_ihc_row`.
+        reference: The reference IHC of the window, for example from `check_references`. By default,
+            `ihc_row_reference` of the window.
         settings: Further keyword arguments of `correct_ihc_row`.
 
     Returns:
@@ -211,19 +316,10 @@ def correct_window(
         of the owned instances and the reference IHC.
     """
     timer = time.perf_counter()
-    box = tuple(slice(a, b) for a, b in zip(window.start, window.stop))
-    data = np.asarray(segmentation[box])
-    read_time = time.perf_counter() - timer
-
-    timer = time.perf_counter()
-    data = np.where(np.isin(data, window.context), data, 0)
-    # correct_ihc_row filters the small instances and pieces first and numbers its new labels from the largest
-    # remaining id. After the same filter here, every id above the window maximum is a new label.
-    local, _, inverse = relabel_sequential(filter_segmentation_3d(data))
-    local = local.astype("uint32")
+    data, local, inverse, local_path, read_time = _window_input(segmentation, window, path, voxel_size)
     n_local = int(local.max())
-    local_path = path[window.path_start:window.path_stop][:, ::-1] / voxel_size - window.start
-    reference = ihc_row_reference([local], local_path, voxel_size, tip_settings=tip_settings)
+    if reference is None:
+        reference = ihc_row_reference([local], local_path, voxel_size, tip_settings=tip_settings)
     labels, report, tips = correct_ihc_row(local, local_path, reference, voxel_size, tip_settings=tip_settings,
                                            **settings)
 
@@ -243,7 +339,8 @@ def correct_window(
     if len(tips):
         tips["label_id"] = to_global(tips["label_id"].values)
     result = _window_result(window, data, to_global(labels), report, tips, reference)
-    result.timing = {"read": read_time, "correct": time.perf_counter() - timer, "voxels": int(np.prod(data.shape))}
+    result.timing = {"read": read_time, "correct": time.perf_counter() - timer - read_time,
+                     "voxels": int(np.prod(data.shape))}
     return result
 
 
@@ -345,8 +442,10 @@ def stitch_windows(
     (`_output_identities`): a neighbour (a merge or a repartition), or a new label or a reused id made mostly from
     such a neighbour. The owner of the neighbour decides what the neighbour becomes. So these voxels go to the
     output label that holds most of the neighbour after its owner window; a neighbour that no window owns keeps
-    its id. Without this rule, two windows can disagree, and a label keeps only the few voxels that the other
-    window gives it. Two labels that each go to the other become one label with the smaller id.
+    its id. If the owner window removed the neighbour, the voxels go to the output of their own base label, or
+    are removed if that output also stands for the neighbour. Without this rule, two windows can disagree, and a
+    label keeps only the few voxels that the other window gives it. Two labels that each go to the other become
+    one label with the smaller id.
 
     Args:
         results: The results of `correct_window`, one per window, in the order of the windows.
@@ -404,12 +503,13 @@ def stitch_windows(
     if len(reports):
         owned_rows = reports[reports["owned"]]
         owner = dict(zip(owned_rows["label_id"].astype("int64"), owned_rows["window"]))
-        final, final_id = _final_ids(follows, _main_outputs(stats, owner))
-        patches["new"] = final(patches["window"].values, patches["new"].values)
-        stats["output"] = final(stats["window"].values, stats["output"].values)
+        final, final_id = _final_ids(follows, _main_outputs(stats, owner), set(owner))
+        patches["new"] = final(patches["window"].values, patches["new"].values, patches["old"].values)
+        stats["output"] = final(stats["window"].values, stats["output"].values, stats["base"].values)
         reports["output_ids"] = [
-            ",".join(i if i == "?" else str(final_id(int(window), int(i))) for i in value.split(",")) if value else ""
-            for value, window in zip(reports["output_ids"], reports["window"])
+            ",".join(i if i == "?" else str(final_id(int(window), int(i), int(base))) for i in value.split(","))
+            if value else ""
+            for value, window, base in zip(reports["output_ids"], reports["window"], reports["label_id"])
         ]
     patches = patches[patches["new"] != patches["old"]].drop(columns="window").reset_index(drop=True)
     stats = stats.groupby(["output", "base"], as_index=False)[["n", "sum_z", "sum_y", "sum_x"]].sum()
@@ -426,12 +526,14 @@ def _main_outputs(stats, owner):
     return {int(b): (int(w), int(o)) for b, w, o in zip(own["base"], own["window"], own["output"])}
 
 
-def _final_ids(follows, main):
-    """The final id of each output label of a window.
+def _final_ids(follows, main, owned):
+    """The final id of each voxel group, given by its window, its output label and its base label.
 
     An output label that stands for a label of another window (`follows`) gets the final id of the output label
     that holds most of that label in its owner window (`main`), and so on. A label that no window owns keeps its
-    id. A cycle (two labels that each go to the other) ends at its smallest label id.
+    id. A cycle (two labels that each go to the other) ends at its smallest label id. If the owner window
+    removed the label (an `owned` label without a main output), the voxels go to the final output of their own
+    base label. If that output also stands for the removed label, the voxels are removed with it.
     """
     cache = {}
 
@@ -443,21 +545,27 @@ def _final_ids(follows, main):
                 return min(chain[chain.index(label):])
             chain.append(label)
             if label not in main:
-                return label
+                return None if label in owned else label
             key = main[label]
         return key[1]
 
-    def final_id(window, output):
-        if (window, output) not in cache:
-            cache[(window, output)] = resolve(window, output) if output != 0 else 0
-        return cache[(window, output)]
+    def final_id(window, output, base):
+        if output == 0:
+            return 0
+        if (window, output, base) not in cache:
+            result = resolve(window, output)
+            if result is None:
+                result = resolve(*main[base]) if base in main else None
+            cache[(window, output, base)] = 0 if result is None else result
+        return cache[(window, output, base)]
 
-    def final(windows, ids):
-        pairs = pd.DataFrame({"window": np.asarray(windows, dtype="int64"), "output": np.asarray(ids, dtype="int64")})
-        unique = pairs.drop_duplicates().reset_index(drop=True)
-        windows_ids = zip(unique["window"].tolist(), unique["output"].tolist())
-        unique["final"] = np.asarray([final_id(w, o) for w, o in windows_ids], dtype="int64")
-        return pairs.merge(unique, on=["window", "output"], how="left")["final"].values
+    def final(windows, ids, bases):
+        groups = pd.DataFrame({"window": np.asarray(windows, dtype="int64"), "output": np.asarray(ids, dtype="int64"),
+                               "base": np.asarray(bases, dtype="int64")})
+        unique = groups.drop_duplicates().reset_index(drop=True)
+        keys = zip(unique["window"].tolist(), unique["output"].tolist(), unique["base"].tolist())
+        unique["final"] = np.asarray([final_id(*key) for key in keys], dtype="int64")
+        return groups.merge(unique, on=["window", "output", "base"], how="left")["final"].values
 
     return final, final_id
 
@@ -504,9 +612,13 @@ def correct_ihc_cochlea(
     screen: Optional[Sequence[int]] = None,
     window_settings: Optional[Dict[str, float]] = None,
     tip_settings: Optional[Dict[str, Any]] = None,
+    reference_check: bool = False,
     **settings: Any,
 ) -> Tuple[CochleaCorrection, List[Window]]:
     """Correct the IHC row of a whole cochlea: `plan_windows`, `correct_window` per window, `stitch_windows`.
+
+    With `reference_check`, a first pass estimates the reference of each window (`window_reference`), and
+    `check_references` checks them before the correction. The segmentation is then read twice.
 
     Args:
         segmentation: The IHC segmentation of the volume in (z, y, x) order, for example a zarr array.
@@ -517,15 +629,22 @@ def correct_ihc_cochlea(
         screen: The flagged row instances, or None for the whole row.
         window_settings: Keyword arguments of `plan_windows` ('block', 'halo', 'pad', 'margin', 'path_margin').
         tip_settings: Settings of the tip detection.
+        reference_check: Check the reference of each window against the nearest supported windows.
         settings: Further keyword arguments of `correct_ihc_row`.
 
     Returns:
         The correction and the windows.
     """
     windows = plan_windows(table, row_ids, path, segmentation.shape, voxel_size, screen, **(window_settings or {}))
-    results = [correct_window(segmentation, window, path, voxel_size, tip_settings, **settings)
-               for window in windows]
-    return stitch_windows(results, table, voxel_size), windows
+    references, checked = [None] * len(windows), pd.DataFrame()
+    if reference_check:
+        own = [window_reference(segmentation, window, path, voxel_size, tip_settings) for window in windows]
+        references, checked = check_references(windows, own)
+    results = [correct_window(segmentation, window, path, voxel_size, tip_settings, reference, **settings)
+               for window, reference in zip(windows, references)]
+    correction = stitch_windows(results, table, voxel_size)
+    correction.references = checked
+    return correction, windows
 
 
 def apply_patches(box: np.ndarray, start: Sequence[int], patches: pd.DataFrame) -> np.ndarray:

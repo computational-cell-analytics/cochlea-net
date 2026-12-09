@@ -1088,3 +1088,134 @@ rows, not a tuning step; the method and the settings did not change). The scores
   The screen is not part of the method; it stays a quality report.
 - `IHC_v11b_pp1` gets the patches of `correct_ihc_cochlea`: about 1.8 million changed voxels per row.
 - The count of a cochlea is the corrected row plus the gap cells, reported apart.
+
+## 17. Review of steps 0-2 and the check of the window references (C1r, not adopted)
+
+A review of steps 0-2 (2026-12-08) checked the code, the use of the IHC cues in the count, and the scientific value
+of the method. It found two code defects (F2, F3) and two report gaps (F5); these are fixed. It also found that a
+window takes its reference IHC from its own instances only (F1). The check of these references across windows (C1r)
+fails on D and is not adopted. C1 stays the method of step 3.
+
+### Review
+
+- Cues of the correction: size, length and width relative to the window reference, the axis field of the
+  neighbours, the tips, the necks, the stacked halves, the contact and the path distance. Not used: the regular
+  spacing in the partition, the apical-basal polarity of the cell, the image and the U-Net outputs.
+- Axis (complete annotated D/V cells): the long axis tilts out of the plane normal to the smoothed path by a median
+  of 6.3 deg (gerbil) and 7.1 deg (mouse), 95th percentile 17.8 and 27.6 deg. The angle to the axis field of the
+  neighbours is smaller: median 3.2 and 4.4 deg, 95th percentile 11.4 and 15.5 deg. `_axis_field` uses the
+  neighbour field, which is the stronger cue. Orthogonality to the path can help only where a stretch has no
+  typical instance.
+- Residual merges after C1 (output labels on 2 or more complete cells): 84 (D 62, V 22). 80 come from instances
+  that `correct_ihc_row` classes 'uncertain'. So the correction finds these components, but it places the
+  boundaries or the cell number wrong.
+- Spacing: the nearest-neighbour spacing relative to the crop median has a CV of 6.3% (gerbil) and 9.1% (mouse);
+  the volume has 10% and 15%. The spacing is the most regular property of the row, and the partition does not use
+  it.
+- Count: C1 lowers the count in the crop intervals by about 3.5% (D 1888 to 1823, V 350 to 336). The rule margin
+  uses the |bias| per animal, so it does not show a shift of one sign.
+- Venues, ranked: a spacing and phase prior in `_partition_along_path`; an unbiased count reference (one point per
+  IHC in random stretches of the MWfLS rows); the orthogonality prior as a fallback; image cues (the nucleus, the
+  apical-basal width profile); a watershed of the U-Net predictions.
+
+### Fixes
+
+- F2 `stitch_windows`: if the owner window removes a label and another window gives voxels to it, these voxels now
+  go to the main output of their own base label. Before, the output kept a label made only of these voxels. Two new
+  cases in `test_stitch_foreign_targets`.
+- F3 `_cores`: the last core edge was lost if the largest path position was a multiple of the block length, and
+  the last instance had no owner. New case in `test_plan_windows`.
+- F5 reports: `endpoints.summarize` reports `bias_pooled` (sum of the outputs / sum of the references - 1).
+  `endpoints.stratum_deltas` and the decision tables report the signed deltas `bias_delta` and
+  `synapse_error_delta`. The frozen rules do not change. The step `summaries` writes the step 2 tables again from
+  the saved crop scores; the decisions do not change.
+  - C1 against C0: D signed bias -0.032, signed synapse error +0.017; V -0.034, +0.029.
+  - Pooled bias: D C0 +0.019, C1 -0.016; V C0 0.000, C1 -0.040.
+- Checks: with these fixes, C1 equals the step 2 C1 in all 94 D crops and in the row counts of all 23 rows.
+
+### C1r: method
+
+- Pass 1, `window_reference`: the reference of each window (`ihc_row_reference`) and its support, the number of
+  single cells with one top and one bottom tip (`ihc_row_reference` returns it as 'support').
+- `check_references`: the reference of a window is replaced by the median of the 4 nearest other supported
+  windows (support 5 or more) if its support is below 5, or if its n_pixels, length_axis or length_path is outside
+  0.8-1.25 times that median. The axis stays local. A window without support and with no supported window within
+  300 um is 'unreliable'. The thresholds were declared before the run, from the window-to-window spread of the
+  step 2 whole rows (5-95% range 0.83-1.16).
+- Pass 2: `correct_ihc_row` with the checked reference (`correct_ihc_cochlea(..., reference_check=True)`).
+- `correct_cochlea.py` steps `reference_develop`, `reference_whole` and `reference_cases`; tables
+  `results/step2r_*.tsv`.
+
+### C1r: result on D (out of fold)
+
+`results/step2r_summary.tsv`, `results/step2r_decision.tsv`, `results/step2r_strata.tsv`,
+`results/step2r_cell_changes.tsv`. Mean over 13 animals:
+
+| variant | bias | pooled bias | local count | F1 (IoU 0.5) | merges | splits | synapse error |
+|---|---|---|---|---|---|---|---|
+| C0 | +0.022 | +0.019 | 0.74 | 0.879 | 0.48 | 0.55 | -0.020 |
+| C1 | -0.010 | -0.016 | 0.23 | 0.942 | 0.26 | 0.27 | -0.003 |
+| C1r | -0.016 | -0.022 | 0.27 | 0.943 | 0.31 | 0.27 | +0.006 |
+
+- C1r against C0 passes rule 1: F1 +0.063 [0.025, 0.108].
+- C1r against C1 fails rule 2: F1 +0.001 [-0.010, 0.012], and 2 strata exceed the F1 margin (PELCOfHC -0.015, out
+  of sample -0.012). Complete cells: 8 fixed, 20 broken.
+- 10 crops change, 6 better and 4 worse. The large losses: M_AMD_N75_R 0220 (F1 0.82 to 0.57, count 16 to 12,
+  reference 21), M_AMD_N75_R 0821 (0.83 to 0.61) and M_AMD_N89_L 0537 (0.91 to 0.73, 16 to 12). In their windows,
+  the own reference is small (12,500-21,000 voxels), and the check puts the neighbour median (27,700-35,000). The
+  annotated cells are small there: 14,800 voxels and 14.8 um in N75_R 0220 (length fraction 0.58), 19,600 voxels
+  and 12.5 um in N89_L 0537 (0.93).
+
+### Window references against the annotated cells
+
+306 windows meet a D crop. The table compares the own reference and the neighbour median with the median
+annotated cell of the crop:
+
+| windows | own reference closer than the neighbour median (volume) |
+|---|---|
+| all (306) | 51% |
+| own reference 0.5-0.8 of the neighbour median (16) | 12 of 16 |
+| own reference above 1.25 of the neighbour median (6) | 1 of 6 |
+| replaced, support 0-1 (6) | 2 of 6 |
+
+- A small window reference is mostly a real local change of the cell size. A large one is mostly wrong (a merged
+  pair as the reference, as in the V crop 0572). The cell size changes along the row more than the window-to-window
+  spread suggested.
+- An asymmetric rule would fit 6 D windows, and no clean set is left to test it: the 0572 failure on V motivated
+  the check, and T is for step 5. So no such rule is proposed.
+- A narrow version (the neighbour reference only in the unreliable windows) has no support either. Two D crops lie
+  in unreliable windows, both at the basal end of a mouse row: M_AMD_N89_L 0537 (C1r loss) and M_AMD_N97_L 1263
+  (C1r gain, F1 0.67 to 1.00). The distant median comes from mid-row cells, and the basal mouse cells are smaller
+  (annotated: 18,800 voxels at length fraction 0.9-1.0, 26,000-41,000 elsewhere).
+
+### C1r: whole rows and cases
+
+`results/step2r_row_quality.tsv`, `results/step2r_references.tsv`, `results/step2r_window_cases.tsv` (23 rows,
+fold settings):
+
+- Replaced references: 249 of 1144 windows (22%) with 2768 owned instances; 174 for a support below 5 and 75 for a
+  ratio. Unreliable: 28 windows in 8 rows with 299 instances. In M_AMD_000126_R, windows 0-9 (the basal stretch
+  of set C, 113 instances) have no supported window within 240-1080 um.
+- Count (row + gap cells): C1 14,669, C1r 14,671; per row -2.4% to +2.2% (median +0.2%). Labels below 5000 voxels:
+  C1 10, C1r 0.
+- The small labels go by deletion, not by repair. In G_LR_000234_R window 50 (IHC_v10), the own reference is 4,691
+  voxels. C1 splits 4 instances into 8 pieces of 2,400-4,500 voxels. With the neighbour reference (27,700 voxels),
+  C1r removes 8 of the 9 owned instances. Neither result is right.
+- Run time: the reference pass adds 3868 s over all windows, about half of the correction time.
+- Subset runs against whole-row runs: 188 of 188 D crops equal (C1 and C1r).
+- MWfLS comment cases (`results/step2r_comment_cases.tsv`): C1 16 pass, C1r 15 (new failure: M_AMD_000127_L
+  1406/1407, 4 cells for 3).
+- Set C (`results/step2r_instance_cases.tsv`; M_AMD_000126_R, in the unreliable windows): C1r keeps 8 of the 11
+  listed IHCs (C1: 5) and removes 4 of the 38 other row instances (C1: 1). Where no local reference is valid, the
+  distant reference helps, but most of the instances that are not IHCs stay.
+- Diagnostic only, because this crop motivated C1r (`results/step2r_diagnostic_crop.tsv`): V crop M_AMD_000112_L
+  0572 in the whole-row run (fold settings), C1 count 24 and F1 0.79, C1r 26 and 0.93 (reference 29). Its window
+  27 has support 0 and an own reference of 53,600 voxels and 14.2 um (neighbour median 39,000 voxels, 24.4 um).
+
+### Consequences
+
+- C1 stays the method of step 3 (section 16).
+- Proposal (Martin decides): step 3 runs `check_references` on the references of the C1 windows as a report only.
+  This needs no extra pass and does not change the correction. The unreliable windows, and the replaced windows
+  with a larger own reference, mark row stretches with a doubtful count (for example the basal stretch of
+  M_AMD_000126_R).

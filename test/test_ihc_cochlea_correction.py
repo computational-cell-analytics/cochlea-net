@@ -96,6 +96,11 @@ class TestIhcCochleaCorrection(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan_windows(self.table, self.row_ids, self.path, self.segmentation.shape, voxel_size=1.0, screen=[200])
 
+        # The last instance at a multiple of the block (cell 13 at y = 120 um) has an owner.
+        row_ids = np.arange(1, 14)
+        windows = plan_windows(_table(self.cells, row_ids), row_ids, self.path, self.cells.shape, voxel_size=1.0)
+        np.testing.assert_array_equal(np.sort(np.concatenate([w.owned for w in windows])), row_ids)
+
     def test_correct_ihc_cochlea(self):
         from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches, corrected_row
 
@@ -156,7 +161,7 @@ class TestIhcCochleaCorrection(unittest.TestCase):
                 self.assertEqual(row.n_pixels, len(voxels))
                 np.testing.assert_allclose([row.anchor_z, row.anchor_y, row.anchor_x], voxels.mean(axis=0))
             row = corrected_row(table, [1, 2, 3], correction)
-            self.assertEqual(sorted(row["label_id"]), sorted(np.unique(corrected).tolist()))
+            self.assertEqual(sorted(row["label_id"]), sorted(np.unique(corrected[corrected > 0]).tolist()))
 
         # Window 0 merges label 1 into label 2. Window 1 keeps most of label 2, gives its first plane to label 1
         # and splits off its last plane. Label 1 must not survive with the first plane of label 2.
@@ -190,6 +195,57 @@ class TestIhcCochleaCorrection(unittest.TestCase):
         swap = np.where(segmentation == 2, 1, segmentation)
         expected = np.where(segmentation == 2, 1, segmentation)
         check([_window_result(0, segmentation, [1], merge), _window_result(1, segmentation, [2], swap)], expected)
+
+        # Window 0 gives the last plane of label 1 to label 2, and window 1 removes label 2. The plane stays with
+        # label 1; no label 2 of one plane remains.
+        give = np.where(y == 3, 2, segmentation)
+        remove = np.where(segmentation == 2, 0, segmentation)
+        expected = np.where(segmentation == 2, 0, segmentation)
+        check([_window_result(0, segmentation, [1], give), _window_result(1, segmentation, [2], remove)], expected)
+        # Window 0 merges label 1 into label 2, and window 1 removes label 2: label 1 is removed with it.
+        expected = np.where(segmentation <= 2, 0, segmentation)
+        check([_window_result(0, segmentation, [1], merge), _window_result(1, segmentation, [2], remove)], expected)
+
+    def test_check_references(self):
+        from flamingo_tools.postprocessing.ihc_cochlea_correction import Window, check_references
+
+        def window(index, low):
+            return Window(index, (low, low + 120.0), np.zeros(0), np.zeros(0), np.zeros(3), np.zeros(3), 0, 0)
+
+        # Windows 0-6 along the path; window 3 has the reference of a merged pair, window 5 has 2 single cells.
+        # Windows 7 and 8 are far away and not supported.
+        lows = [0, 120, 240, 360, 480, 600, 720, 2000, 2120]
+        sizes = [100, 104, 96, 200, 100, 140, 98, 50, 50]
+        support = [10, 10, 10, 10, 10, 2, 10, 1, 0]
+        references = [{"n_pixels": float(n), "length_axis": 20.0, "length_path": 9.0, "axis": np.eye(3)[i % 3],
+                       "support": s} for i, (n, s) in enumerate(zip(sizes, support))]
+        windows = [window(i, float(low)) for i, low in enumerate(lows)]
+        checked, table = check_references(windows, references)
+        np.testing.assert_array_equal(table["replaced"], [False, False, False, True, False, True, False, True, True])
+        np.testing.assert_array_equal(table["unreliable"], [False] * 7 + [True, True])
+        # Window 3 takes the median of the 4 nearest supported windows 2, 4, 1 and 0 (window 5 is not supported;
+        # of the equal distances of windows 0 and 6, the first window counts) and keeps its axis.
+        self.assertEqual(checked[3]["n_pixels"], np.median([96, 100, 104, 100]))
+        np.testing.assert_array_equal(checked[3]["axis"], references[3]["axis"])
+        self.assertIs(checked[0], references[0])
+        # Without a supported window, nothing is replaced.
+        checked, table = check_references(windows[7:], references[7:])
+        self.assertFalse(table["replaced"].any())
+        self.assertTrue(table["unreliable"].all())
+
+    def test_reference_check(self):
+        from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches
+
+        from flamingo_tools.postprocessing.ihc_cochlea_correction import correct_ihc_cochlea
+
+        correction, windows = self._correct()
+        checked, _ = correct_ihc_cochlea(self.segmentation, self.table, self.row_ids, self.path, voxel_size=1.0,
+                                         reference_check=True)
+        # The last window holds 4 single cells: it takes the median of the other windows, which is the same here.
+        self.assertEqual(len(checked.references), len(windows))
+        np.testing.assert_array_equal(checked.references["replaced"], [False, False, False, True])
+        np.testing.assert_array_equal(apply_patches(self.segmentation, (0, 0, 0), correction.patches),
+                                      apply_patches(self.segmentation, (0, 0, 0), checked.patches))
 
     def test_window_border(self):
         from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches

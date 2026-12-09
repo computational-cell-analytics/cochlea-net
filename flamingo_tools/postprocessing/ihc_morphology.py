@@ -642,7 +642,8 @@ def ihc_row_reference(
 
     Returns:
         The typical IHC: 'n_pixels', 'length_axis' and 'length_path' (extents in micrometer along the
-        long axis and along the path), and 'axis', the unit long axis in (z, y, x) order.
+        long axis and along the path), 'axis', the unit long axis in (z, y, x) order, and 'support', the number
+        of single cells. With less than 2 single cells, the estimate does not come from single cells.
     """
     row, member_voxels = [], []
     for segmentation in segmentations:
@@ -710,14 +711,15 @@ def ihc_row_reference(
         for label_id, own in tips.groupby("label_id"):
             if label_id in inner and sorted(own["side"]) == ["bottom", "top"] and own["cell"].nunique() == 1:
                 singles.append(features[label_id])
+    support = {"support": len(singles)}
     if len(singles) >= 2:
         return {**preliminary, "n_pixels": float(np.median([feature["n_pixels"] for feature in singles])),
-                "length_path": float(np.median([feature["length_path"] for feature in singles]))}
+                "length_path": float(np.median([feature["length_path"] for feature in singles])), **support}
     if n_cells == 0:
-        return preliminary
+        return {**preliminary, **support}
     n_pixels = volume / n_cells
     return {**preliminary, "n_pixels": float(n_pixels),
-            "length_path": preliminary["length_path"] * n_pixels / preliminary["n_pixels"]}
+            "length_path": preliminary["length_path"] * n_pixels / preliminary["n_pixels"], **support}
 
 
 def correct_ihc_row(
