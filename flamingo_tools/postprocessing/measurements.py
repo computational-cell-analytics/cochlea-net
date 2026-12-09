@@ -1,10 +1,13 @@
 """Functionality for measuring morphology and fluorescence intensities of segmented cells.
 """
 
+import itertools
 import os
+import threading
 import warnings
+from collections import OrderedDict
 from concurrent import futures
-from functools import partial
+from functools import lru_cache, partial
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -85,20 +88,28 @@ def _get_bounding_box_and_center(
     return bb, center
 
 
+# Most objects of a volume share the shape of the background box and the center in it, so the mask is
+# computed once. The mask is read-only, because every caller gets the same array.
+@lru_cache(maxsize=2)
 def _spherical_mask(
-    shape,
-    radius: float,
-    center: Optional[Tuple[int]] = None,
-) -> bool:
-    if center is None:
-        center = tuple(s // 2 for s in shape)
-    if len(shape) != len(center):
-        raise ValueError("`shape` and `center` must have same length")
+    shape: Tuple[int, ...],
+    radius: Tuple[float, ...],
+    center: Tuple[int, ...],
+) -> np.ndarray:
+    """The radius is in voxels for each axis, so the mask is a sphere in micrometer also for voxels that are
+    not cubes.
+    """
+    if not len(shape) == len(radius) == len(center):
+        raise ValueError("`shape`, `radius` and `center` must have the same length.")
 
-    # Build a 1-D open grid for every axis
+    # The distances are scaled to the largest radius. For equal radii, every factor is exactly 1, so the
+    # squared distances stay exact integers and a voxel on the sphere does not move in or out by rounding.
+    max_radius = max(radius)
     grids = np.ogrid[tuple(slice(0, s) for s in shape)]
-    dist2 = sum((g - c) ** 2 for g, c in zip(grids, center))
-    return (dist2 <= radius ** 2).astype(bool)
+    dist2 = sum((g - c) ** 2 * (max_radius / r) ** 2 for g, c, r in zip(grids, center, radius))
+    mask = dist2 <= max_radius ** 2
+    mask.flags.writeable = False
+    return mask
 
 
 # Measures that are normalized against the local background level. "stdev" is left out, because a
@@ -114,17 +125,21 @@ def _normalize_background(
     image: np.typing.ArrayLike,
     mask: np.typing.ArrayLike,
     center: Tuple[int],
-    radius: float,
+    radius: Tuple[float, float, float],
     norm=np.divide,
 ) -> dict:
-    # Compute the bounding box and get the local image data.
+    # Compute the bounding box of the sphere and get the local image data. The radius is in voxels for each
+    # axis, in ZYX order.
     bb = tuple(
-        slice(max(0, int(ce - radius)), min(int(ce + radius), sh)) for ce, sh in zip(center, image.shape)
+        slice(max(0, int(np.ceil(ce - r))), min(int(np.floor(ce + r)) + 1, sh))
+        for ce, r, sh in zip(center, radius, image.shape)
     )
     local_image = image[bb]
 
-    # Create a mask with radius around the center.
-    radius_mask = _spherical_mask(local_image.shape, radius)
+    # Create a mask with radius around the center. The center is given relative to the box, because a
+    # box at the border of the volume is clipped.
+    local_center = tuple(int(ce - b.start) for ce, b in zip(center, bb))
+    radius_mask = _spherical_mask(local_image.shape, radius, local_center)
 
     # Intersect the radius mask with the foreground mask (if given).
     if mask is not None:
@@ -191,11 +206,9 @@ def _default_object_features(
             measures[f"percentile-{percentile}"] = np.percentile(masked_intensity, percentile)
 
     if background_radius is not None:
-        # The radius passed is given in micrometer.
-        # The voxel size is given in micrometer per pixel.
-        # So we have to divide by the voxel size to obtain the radius in pixel.
-        radius_in_pixel = background_radius / voxel_size[1]
-        measures = _normalize_background(measures, image, background_mask, center, radius_in_pixel, norm)
+        # The radius is in micrometer. Voxels that are not cubes have a different radius in voxels on each axis.
+        radius = tuple(background_radius / size for size in voxel_size[::-1])
+        measures = _normalize_background(measures, image, background_mask, center, radius, norm)
 
     # Do the volume and surface measurement on the object itself. The dilated mask reaches the faces
     # of the bounding box, so its mesh is open and has no volume.
@@ -352,6 +365,19 @@ def compute_object_measures_impl(
 
     if feature_set not in FEATURE_FUNCTIONS:
         raise ValueError
+
+    # Neighbouring objects read mostly the same chunks of the image, above all for the background
+    # sphere of 75 micrometer. With the cache and the spatial order below, each chunk is read and
+    # decompressed about once. The object boxes in the segmentation are small, so a smaller cache is
+    # sufficient for it.
+    image_volume = image
+    if _is_chunked(image):
+        image = ChunkCachedVolume(image)
+    if segmentation is image_volume:
+        segmentation = image
+    elif _is_chunked(segmentation):
+        segmentation = ChunkCachedVolume(segmentation, max_bytes=2**29)
+
     measure_function = partial(
         FEATURE_FUNCTIONS[feature_set],
         table=table,
@@ -365,17 +391,14 @@ def compute_object_measures_impl(
 
     seg_ids = table.label_id.values
     assert len(seg_ids) > 0, "The segmentation table is empty."
-    measure_function(seg_ids[0])
     n_threads = available_cpus() if n_threads is None else n_threads
 
-    # For debugging.
-    # measure_function(seg_ids[0])
-    # breakpoint()
-
+    order = _spatial_order(table, voxel_size)
     with futures.ThreadPoolExecutor(n_threads) as pool:
         measures = list(tqdm(
-            pool.map(measure_function, seg_ids), total=len(seg_ids), desc="Compute intensity measures"
+            pool.map(measure_function, seg_ids[order]), total=len(seg_ids), desc="Compute intensity measures"
         ))
+    measures = [measures[i] for i in np.argsort(order)]
 
     # Create the result table and save it.
     keys = measures[0].keys()
@@ -460,6 +483,173 @@ def compute_object_measures(
     measures.to_csv(output_table_path, sep="\t", index=False)
 
 
+def _spatial_order(
+    table: pd.DataFrame,
+    voxel_size: Tuple[float, float, float],
+    cell_size: int = 128,
+) -> np.ndarray:
+    """Return the order of the table rows along a Z-order curve of their anchors.
+
+    Args:
+        table: The segmentation table, with the columns anchor_x, anchor_y and anchor_z in micrometer.
+        voxel_size: The voxel size in (x, y, z) order.
+        cell_size: The edge length in voxels of the cells of the curve. Objects in one cell keep the
+            order of the table.
+
+    Returns:
+        The row indices in the order of the curve.
+    """
+    cells = np.stack([
+        np.clip(table[f"anchor_{axis}"].values / voxel_size[i] // cell_size, 0, None).astype("int64")
+        for i, axis in ((2, "z"), (1, "y"), (0, "x"))
+    ], axis=1)
+    keys = np.zeros(len(table), dtype="int64")
+    for bit in range(16):
+        for dim in range(3):
+            keys |= ((cells[:, dim] >> bit) & 1) << (3 * bit + 2 - dim)
+    return np.argsort(keys, kind="stable")
+
+
+def _is_chunked(volume: np.typing.ArrayLike) -> bool:
+    return not isinstance(volume, np.ndarray) and getattr(volume, "chunks", None) is not None
+
+
+class ChunkCachedVolume(WrapperBase):
+    """Read a chunked volume through a cache of decompressed chunks.
+
+    The cache keeps the chunks which were used last. A request reads its missing chunks in parallel,
+    so the cache does not slow down the reads from S3. If parallel requests need the same missing chunk,
+    only one of them reads it.
+
+    Args:
+        volume: The chunked volume, e.g. a zarr array.
+        max_bytes: The size of the cache in bytes. The chunks of a running request stay in memory
+            also when the cache evicts them, so the memory can exceed this size.
+        n_workers: The number of threads which read the missing chunks of one request. This number can be
+            larger than the CPU allocation, because a read from S3 waits mostly for the network.
+    """
+    def __init__(self, volume: np.typing.ArrayLike, max_bytes: int = 2**30, n_workers: int = 16):
+        super().__init__(volume)
+        chunk_bytes = int(np.prod(self.chunks)) * np.dtype(self.dtype).itemsize
+        self._max_chunks = max(1, max_bytes // chunk_bytes)
+        self._n_workers = n_workers
+        self._cache = OrderedDict()
+        self._pending = {}
+        self._lock = threading.Lock()
+
+    def _chunk_box(self, chunk_id):
+        return tuple(
+            slice(c * ch, min((c + 1) * ch, sh)) for c, ch, sh in zip(chunk_id, self.chunks, self.shape)
+        )
+
+    def _read_chunk(self, chunk_id):
+        return self.volume[self._chunk_box(chunk_id)]
+
+    def _read_chunks(self, chunk_ids):
+        if len(chunk_ids) == 1:
+            return [self._read_chunk(chunk_ids[0])]
+        with futures.ThreadPoolExecutor(min(self._n_workers, len(chunk_ids))) as pool:
+            return list(pool.map(self._read_chunk, chunk_ids))
+
+    def __getitem__(self, key):
+        index, to_squeeze = normalize_index(key, self.shape)
+        index = tuple(slice(s.start or 0, max(s.stop, s.start or 0)) for s in index)
+        out = np.empty(tuple(s.stop - s.start for s in index), dtype=self.dtype)
+        if out.size == 0:
+            return squeeze_singletons(out, to_squeeze)
+
+        chunk_ids = list(itertools.product(*(
+            range(s.start // ch, (s.stop - 1) // ch + 1) for s, ch in zip(index, self.chunks)
+        )))
+
+        # The chunks of this request stay in a local dictionary, so a parallel request cannot evict them.
+        # A missing chunk is either read by this request or by the parallel request that claimed it first.
+        chunks, claimed, waits = {}, {}, {}
+        with self._lock:
+            for chunk_id in chunk_ids:
+                if chunk_id in self._cache:
+                    self._cache.move_to_end(chunk_id)
+                    chunks[chunk_id] = self._cache[chunk_id]
+                elif chunk_id in self._pending:
+                    waits[chunk_id] = self._pending[chunk_id]
+                else:
+                    claimed[chunk_id] = self._pending[chunk_id] = futures.Future()
+
+        # A request waits for other requests only after it has resolved its own claims, so two requests
+        # cannot wait for each other.
+        if claimed:
+            claimed_ids = list(claimed)
+            try:
+                loaded = self._read_chunks(claimed_ids)
+            except BaseException as error:
+                with self._lock:
+                    for chunk_id in claimed_ids:
+                        del self._pending[chunk_id]
+                for future in claimed.values():
+                    future.set_exception(error)
+                raise
+            with self._lock:
+                for chunk_id, data in zip(claimed_ids, loaded):
+                    chunks[chunk_id] = data
+                    self._cache[chunk_id] = data
+                    self._cache.move_to_end(chunk_id)
+                    del self._pending[chunk_id]
+                while len(self._cache) > self._max_chunks:
+                    self._cache.popitem(last=False)
+            for chunk_id, data in zip(claimed_ids, loaded):
+                claimed[chunk_id].set_result(data)
+
+        for chunk_id, future in waits.items():
+            chunks[chunk_id] = future.result()
+
+        for chunk_id, data in chunks.items():
+            box = self._chunk_box(chunk_id)
+            source = tuple(slice(max(s.start, b.start) - b.start, min(s.stop, b.stop) - b.start)
+                           for s, b in zip(index, box))
+            target = tuple(slice(max(s.start, b.start) - s.start, min(s.stop, b.stop) - s.start)
+                           for s, b in zip(index, box))
+            out[target] = data[source]
+        return squeeze_singletons(out, to_squeeze)
+
+
+class UpsampledMask(WrapperBase):
+    """Read a low-resolution mask at full resolution.
+
+    The low-resolution voxel i covers the full-resolution voxels from i * scale_factor to
+    (i + 1) * scale_factor - 1, as in `ResizedVolumeLocalMean`.
+
+    Args:
+        mask: The low-resolution mask, with the shape ceil(shape / scale_factor).
+        shape: The full-resolution shape.
+        scale_factor: The integer scale factor for each axis.
+    """
+    def __init__(self, mask: np.ndarray, shape: Tuple[int, ...], scale_factor: Tuple[int, ...]):
+        expected_shape = tuple(int(np.ceil(sh / sf)) for sh, sf in zip(shape, scale_factor))
+        if mask.shape != expected_shape:
+            raise ValueError(
+                f"A mask for the shape {tuple(shape)} with the scale factor {tuple(scale_factor)} must have "
+                f"the shape {expected_shape}, got {mask.shape}."
+            )
+        super().__init__(mask, shape=tuple(shape))
+        self._scale_factor = tuple(scale_factor)
+
+    @property
+    def scale_factor(self):
+        return self._scale_factor
+
+    def __getitem__(self, key):
+        index, to_squeeze = normalize_index(key, self.shape)
+        if any(s.stop <= s.start for s in index):
+            out = np.zeros(tuple(max(s.stop - s.start, 0) for s in index), dtype=self.dtype)
+            return squeeze_singletons(out, to_squeeze)
+
+        cells = [np.arange(s.start, s.stop) // f for s, f in zip(index, self._scale_factor)]
+        out = self.volume[tuple(slice(c[0], c[-1] + 1) for c in cells)]
+        for axis, c in enumerate(cells):
+            out = np.repeat(out, np.bincount(c - c[0]), axis=axis)
+        return squeeze_singletons(out, to_squeeze)
+
+
 # Refactor to elf?
 class ResizedVolumeLocalMean(WrapperBase):
     def __init__(self, volume, factors):
@@ -521,9 +711,7 @@ def compute_sgn_background_mask(
         print(f"Using background mask {cache_path} from cache.")
         with open_file(cache_path, "r") as f:
             if "mask" in f:
-                low_res_mask = f["mask"][:]
-                mask = ResizedVolume(low_res_mask, shape=image.shape, order=0)
-                return mask
+                return UpsampledMask(f["mask"][:], image.shape, scale_factor)
 
     original_shape = image.shape
     downsampled_shape = tuple(int(np.ceil(sh / sf)) for sh, sf in zip(original_shape, scale_factor))
@@ -566,8 +754,7 @@ def compute_sgn_background_mask(
         with open_file(cache_path, "a") as f:
             f.create_dataset("mask", data=low_res_mask, chunks=(64, 64, 64))
 
-    mask = ResizedVolume(low_res_mask, shape=original_shape, order=0)
-    return mask
+    return UpsampledMask(low_res_mask, original_shape, scale_factor)
 
 
 def object_measures_single(
