@@ -24,6 +24,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+import bioimage_cpp as bic
 import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
@@ -840,8 +841,26 @@ def downscale_chunk(fine: Any, coarse: Any, index: ChunkIndex) -> np.ndarray:
     return data[np.ix_(*[s - lo for s, lo in zip(source, low)])]
 
 
-def _measure_label(segmentation: Any, label_id: int, start: np.ndarray, stop: np.ndarray, voxel_size: float):
-    """The table row of one label in a box that holds all its voxels (MoBIE: centroid, inclusive maximum)."""
+def measure_label(segmentation: Any, label_id: int, start: np.ndarray, stop: np.ndarray, voxel_size: float = 0.38):
+    """The MoBIE table row of one label, measured in a box that holds all its voxels.
+
+    The rules of the MoBIE default table (`mobie.tables.default_table`, with `correct_anchors`): the bounding box
+    with the inclusive maximum; the anchor is the centroid if its nearest voxel belongs to the label, else the
+    deepest voxel of the label (the maximum of its distance transform). M_AMD_000126_R IHC_v11b: 233 of 2341
+    labels have such a moved anchor, up to 9 um from the centroid.
+
+    Args:
+        segmentation: The segmentation, any array that gives a numpy array for a box, in (z, y, x) order.
+        label_id: The label.
+        start: The start of the box in pixels, in (z, y, x) order.
+        stop: The stop of the box in pixels, in (z, y, x) order.
+        voxel_size: Isotropic voxel size in micrometer.
+
+    Returns:
+        The row with the columns TABLE_COLUMNS except 'component_labels', or None if the box has no voxel of the
+        label.
+    """
+    start, stop = np.asarray(start), np.asarray(stop)
     box = np.asarray(segmentation[tuple(slice(a, b) for a, b in zip(start, stop))])
     coords = np.argwhere(box == label_id)
     if len(coords) == 0:
@@ -850,9 +869,14 @@ def _measure_label(segmentation: Any, label_id: int, start: np.ndarray, stop: np
     inner = ((low > 0) | (start == 0)) & ((high < np.asarray(box.shape) - 1) | (stop == np.asarray(segmentation.shape)))
     if not inner.all():
         raise RuntimeError(f"Label {label_id} reaches the border of its box {start} - {stop}.")
-    centroid, low, high = (coords.mean(axis=0) + start) * voxel_size, (low + start) * voxel_size, \
-        (high + start) * voxel_size
-    return {"label_id": int(label_id), "anchor_x": centroid[2], "anchor_y": centroid[1], "anchor_z": centroid[0],
+    mask = box[tuple(slice(a, b + 1) for a, b in zip(low, high))] == label_id
+    centroid = (coords + start).mean(axis=0) - (low + start)
+    nearest = np.round(centroid).astype(int)
+    if not mask[tuple(nearest)]:
+        distances = bic.distance.distance_transform(mask.astype("uint8"), sampling=(voxel_size,) * 3)
+        centroid = np.asarray(np.unravel_index(int(np.argmax(distances)), mask.shape), dtype="float64")
+    anchor, low, high = (centroid + low + start) * voxel_size, (low + start) * voxel_size, (high + start) * voxel_size
+    return {"label_id": int(label_id), "anchor_x": anchor[2], "anchor_y": anchor[1], "anchor_z": anchor[0],
             "bb_min_x": low[2], "bb_min_y": low[1], "bb_min_z": low[0], "bb_max_x": high[2], "bb_max_y": high[1],
             "bb_max_z": high[0], "n_pixels": len(coords)}
 
@@ -867,8 +891,9 @@ def version_table(
     """The segmentation table of a versioned segmentation.
 
     The labels without a changed voxel keep the row of the base table. The other labels and the removed labels
-    are measured in the versioned segmentation, in the union of the bounding boxes of the base labels that give
-    them voxels. Their component is that of `correction.labels`; a removed label gets component 0.
+    are measured in the versioned segmentation (`measure_label`), in the union of the bounding boxes of the base
+    labels that give them voxels. Their component is that of `correction.labels`; a removed label gets
+    component 0.
 
     Args:
         table: The table of the base segmentation, with the columns TABLE_COLUMNS; the bounding boxes in
@@ -896,8 +921,8 @@ def version_table(
         boxes = base.loc[[i for i in sources if i in base.index]]
         start = np.round(boxes[["bb_min_z", "bb_min_y", "bb_min_x"]].values.min(axis=0) / voxel_size).astype(int)
         stop = np.round(boxes[["bb_max_z", "bb_max_y", "bb_max_x"]].values.max(axis=0) / voxel_size).astype(int) + 1
-        row = _measure_label(segmentation, label_id, np.maximum(start - 1, 0), np.minimum(stop + 1, shape),
-                             voxel_size)
+        row = measure_label(segmentation, label_id, np.maximum(start - 1, 0), np.minimum(stop + 1, shape),
+                            voxel_size)
         if row is None:
             continue
         if label_id in removed:

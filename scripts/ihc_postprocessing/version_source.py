@@ -26,8 +26,8 @@ import zarr
 from scipy.spatial import cKDTree
 
 from flamingo_tools.postprocessing.ihc_cochlea_correction import (
-    TABLE_COLUMNS, apply_patches, coarse_chunks, corrected_row, downscale_chunk, removed_labels, update_pyramid,
-    version_patches, version_table, write_label_patches,
+    TABLE_COLUMNS, apply_patches, coarse_chunks, corrected_row, downscale_chunk, measure_label, removed_labels,
+    update_pyramid, version_patches, version_table, write_label_patches,
 )
 from flamingo_tools.s3_utils import BUCKET_NAME, SERVICE_ENDPOINT, get_s3_path, read_table
 
@@ -331,7 +331,7 @@ def build(output, cochlea_list, overwrite):
 # Step check.
 
 def scan_table(folder):
-    """The MoBIE table of every label from all stored chunks of s0: centroid, inclusive bounding box, size."""
+    """Size, centroid and inclusive bounding box of every label, from all stored chunks of s0."""
     array = zarr.open_group(folder, mode="r")["s0"]
     parts = []
     for index in sorted(stored_chunks(folder, "s0")):
@@ -356,16 +356,30 @@ def scan_table(folder):
     return table
 
 
-def compare_tables(table, scan, labels):
-    """The labels whose size, box or anchor differ between a table and the scan of the volume."""
-    table = table.set_index("label_id").loc[labels]
-    scan = scan.set_index("label_id").loc[labels]
+def measure_all(folder, scan):
+    """`measure_label` of every label of the scan, in its scanned bounding box: the MoBIE anchors."""
+    array = zarr.open_group(folder, mode="r")["s0"]
+    rows = []
+    for row in scan.itertuples():
+        low = np.round(np.array([row.bb_min_z, row.bb_min_y, row.bb_min_x]) / VOXEL_SIZE).astype(int)
+        high = np.round(np.array([row.bb_max_z, row.bb_max_y, row.bb_max_x]) / VOXEL_SIZE).astype(int)
+        rows.append(measure_label(array, row.label_id, np.maximum(low - 1, 0), np.minimum(high + 2, array.shape),
+                                  VOXEL_SIZE))
+    return pd.DataFrame(rows)
+
+
+def compare_tables(table, scan, measured, labels):
+    """The labels whose size or box differ from the scan of the volume, or whose anchor differs from the MoBIE
+    anchor measured in the volume (`measure_label`)."""
+    table, scan, measured = (t.set_index("label_id").loc[labels] for t in (table, scan, measured))
     boxes = [f"bb_{side}_{axis}" for side in ("min", "max") for axis in "xyz"]
     anchors = [f"anchor_{axis}" for axis in "xyz"]
+    moved = (~np.isclose(measured[anchors], scan[anchors], atol=1e-3)).any(axis=1)
     return {"labels": len(labels), "n_pixels_different": int((table["n_pixels"] != scan["n_pixels"]).sum()),
             "box_different": int((~np.isclose(table[boxes], scan[boxes], atol=1e-3)).any(axis=1).sum()),
-            "anchor_different": int((~np.isclose(table[anchors], scan[anchors], atol=1e-3)).any(axis=1).sum()),
-            "anchor_max_difference": float(np.abs(table[anchors].values - scan[anchors].values).max())}
+            "anchor_different": int((~np.isclose(table[anchors], measured[anchors], atol=1e-3)).any(axis=1).sum()),
+            "anchor_moved_from_centroid": int(moved.sum()),
+            "anchor_max_difference": float(np.abs(table[anchors].values - measured[anchors].values).max())}
 
 
 def check_cochlea(output, cochlea):
@@ -436,10 +450,11 @@ def check_cochlea(output, cochlea):
                               removed_labels(correction))
         affected = np.intersect1d(np.union1d(affected, changed), table["label_id"])
         unaffected = np.setdiff1d(table["label_id"], affected)
-        measured = compare_tables(table, scan, affected)
+        anchors = measure_all(folder, scan)
+        measured = compare_tables(table, scan, anchors, affected)
         record("affected rows equal the volume", measured["n_pixels_different"] + measured["box_different"]
                + measured["anchor_different"] == 0, **measured)
-        kept = compare_tables(table, scan, unaffected)
+        kept = compare_tables(table, scan, anchors, unaffected)
         record("unaffected (base) rows equal the volume", kept["n_pixels_different"] + kept["box_different"]
                + kept["anchor_different"] == 0, **kept)
 

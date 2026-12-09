@@ -342,6 +342,37 @@ class TestVersionedSegmentation(unittest.TestCase):
                     expected = data[np.ix_(*[i[b] for i, b in zip(indices, box)])]
                     np.testing.assert_array_equal(np.asarray(resized[box]), expected)
 
+    def test_measure_label(self):
+        from flamingo_tools.postprocessing.ihc_cochlea_correction import measure_label
+
+        # Label 1 is a U, whose centroid lies in the gap between its arms; label 2 is a block.
+        segmentation = np.zeros((12, 20, 16), dtype="uint64")
+        segmentation[2:10, 2:18, 2:5] = 1
+        segmentation[2:10, 2:5, 5:12] = 1
+        segmentation[2:10, 15:18, 5:12] = 1
+        segmentation[3:6, 8:12, 13:15] = 2
+        rows = {label_id: measure_label(segmentation, label_id, np.zeros(3, dtype=int), segmentation.shape, 0.5)
+                for label_id in (1, 2)}
+        self.assertNotEqual(segmentation[tuple(np.round(np.argwhere(segmentation == 1).mean(axis=0)).astype(int))], 1)
+        anchor = np.array([rows[1]["anchor_z"], rows[1]["anchor_y"], rows[1]["anchor_x"]]) / 0.5
+        self.assertEqual(segmentation[tuple(anchor.astype(int))], 1)
+        np.testing.assert_allclose([rows[2]["anchor_z"], rows[2]["anchor_y"], rows[2]["anchor_x"]],
+                                   np.argwhere(segmentation == 2).mean(axis=0) * 0.5)
+        self.assertEqual(rows[2]["bb_max_x"], 14 * 0.5)
+        with self.assertRaises(RuntimeError):
+            measure_label(segmentation, 1, np.array([3, 0, 0]), segmentation.shape, 0.5)
+        try:
+            from bioimage_py import as_source
+            from mobie.tables.default_table import _compute_table_df
+        except ImportError:
+            return
+        # The MoBIE default table of the same segmentation.
+        table = _compute_table_df(as_source(segmentation), [0.5] * 3, {"job_type": "local", "num_workers": 1}, True)
+        for row in table.itertuples():
+            expected = rows[row.label_id]
+            for column in table.columns:
+                self.assertAlmostEqual(float(getattr(row, column)), float(expected[column]), places=6, msg=column)
+
     def setUp(self):
         import zarr
 
