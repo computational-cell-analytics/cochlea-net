@@ -88,23 +88,26 @@ def _get_bounding_box_and_center(
     return bb, center
 
 
-# Most objects of a volume share the shape of the background box, so the mask is computed once. The
-# mask is read-only, because every caller gets the same array.
+# Most objects of a volume share the shape of the background box and the center in it, so the mask is
+# computed once. The mask is read-only, because every caller gets the same array.
 @lru_cache(maxsize=2)
 def _spherical_mask(
-    shape,
-    radius: float,
-    center: Optional[Tuple[int]] = None,
-) -> bool:
-    if center is None:
-        center = tuple(s // 2 for s in shape)
-    if len(shape) != len(center):
-        raise ValueError("`shape` and `center` must have same length")
+    shape: Tuple[int, ...],
+    radius: Tuple[float, ...],
+    center: Tuple[int, ...],
+) -> np.ndarray:
+    """The radius is in voxels for each axis, so the mask is a sphere in micrometer also for voxels that are
+    not cubes.
+    """
+    if not len(shape) == len(radius) == len(center):
+        raise ValueError("`shape`, `radius` and `center` must have the same length.")
 
-    # Build a 1-D open grid for every axis
+    # The distances are scaled to the largest radius. For equal radii, every factor is exactly 1, so the
+    # squared distances stay exact integers and a voxel on the sphere does not move in or out by rounding.
+    max_radius = max(radius)
     grids = np.ogrid[tuple(slice(0, s) for s in shape)]
-    dist2 = sum((g - c) ** 2 for g, c in zip(grids, center))
-    mask = dist2 <= radius ** 2
+    dist2 = sum((g - c) ** 2 * (max_radius / r) ** 2 for g, c, r in zip(grids, center, radius))
+    mask = dist2 <= max_radius ** 2
     mask.flags.writeable = False
     return mask
 
@@ -122,17 +125,21 @@ def _normalize_background(
     image: np.typing.ArrayLike,
     mask: np.typing.ArrayLike,
     center: Tuple[int],
-    radius: float,
+    radius: Tuple[float, float, float],
     norm=np.divide,
 ) -> dict:
-    # Compute the bounding box and get the local image data.
+    # Compute the bounding box of the sphere and get the local image data. The radius is in voxels for each
+    # axis, in ZYX order.
     bb = tuple(
-        slice(max(0, int(ce - radius)), min(int(ce + radius), sh)) for ce, sh in zip(center, image.shape)
+        slice(max(0, int(np.ceil(ce - r))), min(int(np.floor(ce + r)) + 1, sh))
+        for ce, r, sh in zip(center, radius, image.shape)
     )
     local_image = image[bb]
 
-    # Create a mask with radius around the center.
-    radius_mask = _spherical_mask(local_image.shape, radius)
+    # Create a mask with radius around the center. The center is given relative to the box, because a
+    # box at the border of the volume is clipped.
+    local_center = tuple(int(ce - b.start) for ce, b in zip(center, bb))
+    radius_mask = _spherical_mask(local_image.shape, radius, local_center)
 
     # Intersect the radius mask with the foreground mask (if given).
     if mask is not None:
@@ -199,11 +206,9 @@ def _default_object_features(
             measures[f"percentile-{percentile}"] = np.percentile(masked_intensity, percentile)
 
     if background_radius is not None:
-        # The radius passed is given in micrometer.
-        # The voxel size is given in micrometer per pixel.
-        # So we have to divide by the voxel size to obtain the radius in pixel.
-        radius_in_pixel = background_radius / voxel_size[1]
-        measures = _normalize_background(measures, image, background_mask, center, radius_in_pixel, norm)
+        # The radius is in micrometer. Voxels that are not cubes have a different radius in voxels on each axis.
+        radius = tuple(background_radius / size for size in voxel_size[::-1])
+        measures = _normalize_background(measures, image, background_mask, center, radius, norm)
 
     # Do the volume and surface measurement on the object itself. The dilated mask reaches the faces
     # of the bounding box, so its mesh is open and has no volume.

@@ -262,9 +262,12 @@ The command reads the image through a cache of up to 1 GiB of decompressed chunk
 Each thread also holds about 0.5 GiB for the background sphere of its object, so a job needs about 1.5 to 2.5 GiB more memory.
 The caches make the measures faster, because neighbouring objects read mostly the same chunks.
 
+The background sphere is centered on the object, also at the border of the volume.
 A block of the background mask starts at a multiple of the scale factor.
 Tables that `--bg_mask` calculated before this change differ slightly:
+- The sphere was offset by 1 voxel. At the border of the volume, its center was the center of the clipped box.
 - The mask was offset by half a block.
+- For voxels that are not cubes, the sphere used the y voxel size on all axes. This does not change tables with cubic voxels, such as all tables with 0.38 µm voxels.
 
 The parameter file gives the paths of the images, the segmentation, and the table.
 Use `-i`, `--seg_path` and `--seg_table` only to override these paths. Then give one image path for each channel.

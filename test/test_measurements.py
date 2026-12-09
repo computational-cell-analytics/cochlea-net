@@ -291,6 +291,69 @@ class TestObjectFeatures(unittest.TestCase):
         with self.assertRaises(ValueError):
             UpsampledMask(low, (10, 17, 17), scale_factor)
 
+    def test_background_sphere_at_the_border(self):
+        """The background sphere is centered on the object, also where the volume clips its box."""
+        from flamingo_tools.postprocessing.measurements import _normalize_background
+
+        shape, radius = (40, 40, 40), 10.5
+        grid = np.indices(shape)
+        # Each voxel has a different value, so the median depends on the position of the sphere.
+        image = (grid[0] * 1600 + grid[1] * 40 + grid[2]).astype("uint16")
+        for center in [(3, 20, 20), (20, 38, 1), (20, 20, 20)]:
+            with self.subTest(center=center):
+                inside = sum((g - c) ** 2 for g, c in zip(grid, center)) <= radius ** 2
+                measures = _normalize_background(
+                    {"median": 0.0}, image, None, center, (radius,) * 3, norm=np.subtract
+                )
+                self.assertEqual(-measures["median"], np.median(image[inside]))
+
+    def test_spherical_mask_equal_radii(self):
+        """For equal radii, the mask compares exact integer distances, so no voxel on the sphere moves by rounding."""
+        from flamingo_tools.postprocessing.measurements import _spherical_mask
+
+        # For the radius 13, the form sum(((g - c) / r) ** 2) <= 1 moves 72 voxels on the sphere by rounding.
+        # 75 / 0.38 is the radius of the production data.
+        cases = [
+            ((31, 31, 31), 13.0, (15, 15, 15)),
+            ((45, 45, 45), 20.0, (21, 22, 23)),
+            ((30, 30, 30), 10.5, (3, 15, 29)),
+            ((12, 400, 9), 75 / 0.38, (6, 198, 4)),
+        ]
+        for shape, radius, center in cases:
+            with self.subTest(radius=radius):
+                grid = np.ogrid[tuple(slice(0, s) for s in shape)]
+                expected = sum((g - c) ** 2 for g, c in zip(grid, center)) <= radius ** 2
+                np.testing.assert_array_equal(_spherical_mask(shape, (radius,) * 3, center), expected)
+
+    def test_background_sphere_non_cubic_voxels(self):
+        """The background region is a sphere in micrometer, also for voxels that are not cubes."""
+        from flamingo_tools.postprocessing.measurements import _default_object_features
+
+        # All three voxel sizes differ, so a swapped axis order gives a different region.
+        voxel_size, background_radius = (0.25, 0.5, 1.0), 10.0
+        shape, center = (26, 46, 86), (13, 23, 43)
+        # Each voxel has a different value, so the median depends on the shape of the region.
+        image = np.arange(np.prod(shape), dtype="uint32").reshape(shape)
+        segmentation = np.zeros(shape, dtype="uint32")
+        segmentation[12:15, 22:25, 42:45] = 1
+        table = pd.DataFrame({
+            "label_id": [1],
+            "bb_min_x": [42 * 0.25], "bb_min_y": [22 * 0.5], "bb_min_z": [12 * 1.0],
+            "bb_max_x": [45 * 0.25], "bb_max_y": [25 * 0.5], "bb_max_z": [15 * 1.0],
+            "anchor_x": [43 * 0.25], "anchor_y": [23 * 0.5], "anchor_z": [13 * 1.0],
+        })
+
+        raw = _default_object_features(1, table, image, segmentation, voxel_size=voxel_size, median_only=True)
+        subtracted = _default_object_features(
+            1, table, image, segmentation, voxel_size=voxel_size, median_only=True,
+            background_radius=background_radius, norm=np.subtract,
+        )
+
+        grid = np.indices(shape)
+        distance2 = sum(((g - c) * size) ** 2 for g, c, size in zip(grid, center, voxel_size[::-1]))
+        inside = distance2 <= background_radius ** 2
+        self.assertEqual(raw["median"] - subtracted["median"], np.median(image[inside]))
+
     def test_spatial_order(self):
         """The objects are ordered along a Z-order curve of their anchors, with cells of 128 voxels."""
         from flamingo_tools.postprocessing.measurements import _spatial_order
