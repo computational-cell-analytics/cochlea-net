@@ -10,7 +10,7 @@ Section 14 is step 0 of the IHC count post-processing (2026-12-07): the data fre
 the baseline of the raw IHC rows. Section 15 is step 1: a count from the segmentation table alone (not adopted).
 Section 16 is step 2: the 3D correction of a whole cochlea (`flamingo_tools.postprocessing.ihc_cochlea_correction`).
 Section 17 is the review of steps 0-2. Section 18 is step 3: the corrected segmentation as a versioned source, with
-the registry of the post-processed versions.
+the registry of the post-processed versions. Section 19 is step 4: the synapses of the versioned source.
 
 Run the scripts of this folder from this folder. Every number in this record comes from a file in `results/` or
 from the output folders in section 11. The only exception is the earlier runs that section 6 names for the
@@ -1332,3 +1332,98 @@ A name is never reused. A new method or new settings get a new suffix.
 | version | base | method | record | cochleae | date |
 |---|---|---|---|---|---|
 | `IHC_v11b_pp1` | `IHC_v11b` | C1 with the all-D settings (sections 16 and 18), reference report only | `reproducibility/postprocessing/<cochlea>_IHC_v11b_pp1.json` | M_AMD_000126_R (pilot, on S3) | 2026-12-09 |
+| `synapse_v12_ihc_v11b_pp1` | `synapse_v12_ihc_v11b` | the base detections matched again to `IHC_v11b_pp1` (section 19) | `reproducibility/postprocessing/<cochlea>_synapse_v12_ihc_v11b_pp1.json` | M_AMD_000126_R (pilot, on S3) | 2026-12-09 |
+
+## 19. Step 4 of the IHC count post-processing: the synapses of IHC_v11b_pp1
+
+Martin's decisions (2026-12-09):
+- The whole-cochlea checks use the 6 MWfLS cochleae. Only M_AMD_000126_R goes to S3. The other 5 get a local build
+  of the version (step 3 code) and stay local until step 5. M_LR_000226/227 stay out: they are test cochleae and have
+  no correction.
+- The preparation for IHC_v12 (the detections outside the IHC_v11b mask) moves to step 6. No IHC_v12 cochlea exists.
+- The tail of the synapse count in the whole-cochlea reports is relative: a cell with more than 2 times the median
+  count of its 21 nearest row cells. The crop endpoint of steps 0-2 keeps `endpoints.MANY_SYNAPSES` (25).
+
+### Method
+
+`synapse_version.py`, steps `match`, `check`, `analyse`, `upload`, `readers` and `record`, in the output folder of
+step 3:
+
+```
+python version_source.py build -o <output folder> --cochleae <cochlea> [<cochlea> ...]
+python version_source.py check -o <output folder> --cochleae <cochlea> [<cochlea> ...]
+python synapse_version.py match -o <output folder> [--cochleae <cochlea> ...]
+python synapse_version.py check -o <output folder> [--cochleae <cochlea> ...]
+python synapse_version.py analyse -o <output folder> [--cochleae <cochlea> ...]
+python synapse_version.py upload -o <output folder> --cochleae <cochlea> [--confirm]
+python synapse_version.py readers -o <output folder> --cochleae <cochlea>
+python synapse_version.py record -o <output folder> --cochleae <cochlea>
+```
+
+- No new detection. The version only relabels or removes base voxels, so its foreground is a subset of the base
+  foreground. Thus the base table `synapse_v12_ihc_v11b/default.tsv` (every detection within 3 um of a base voxel)
+  holds every detection within 3 um of a version voxel. `match` matches the base table again to the s0 labels of the
+  version with the production rule (`map_and_filter_detections`, nearest voxel, 3 um). The table keeps the columns,
+  the order and the 4 decimals of the base table.
+- The to-do planned an incremental match (a merge remaps the ids; the other changes are matched again in their
+  windows). It is not necessary: the full match takes 13-28 s per cochlea.
+- Spot intensity: the rows of the base table `CTBP2_synapse-v12-ihc-v11b_spot-intensity.tsv` for the kept spots, as
+  `CTBP2_synapse-v12-ihc-v11b-pp1_spot-intensity.tsv`. The measures depend only on the spot position and the CTBP2
+  image. The shell of a spot leaves out the cores of all base spots.
+- Checks (`check`, `results/step4_check.tsv`):
+  1. the match of the base table to the base volume gives the base table (ids equal, distances within 1e-4 um);
+  2. the version has no foreground voxel where the base has background, on every chunk that the build wrote (the
+     other chunks are byte-identical, step 3 check);
+  3. the spots of the version are base spots at the same position;
+  4. no distance gets shorter, and a spot drops out only if its base label lost voxels;
+  5. a spot of a label without a changed voxel keeps its label and its distance;
+  6. every matched id is a label of the version table;
+  7. the spot-intensity rows are the base rows.
+- Analysis (`analyse`): the row cells of the base and of the version, and the synapses that count for them
+  (`counted_synapses`, `add_synapses_per_ihc` of `scripts/figures/data.py`). Gap cells are not in the
+  denominator. The relative size `n_rel` comes from `ihc_row_quality` on the production path of the base. The length
+  fraction comes from the tonotopic path of the base (`shape_files.tonotopic_path`), so both versions have the same
+  bins. Typical cells: the base cells of the shape files with the class normal and one top and one bottom tip.
+- `readers`: `get_mapped_table` and `get_synapse_table` on the uploaded sources (the figure readers; needs the
+  `IHC_v11b_pp1` entry in `util.COCHLEA_DICT`).
+- `record`: `reproducibility/postprocessing/<cochlea>_synapse_v12_ihc_v11b_pp1.json`. It refuses a match from
+  uncommitted code or without a passed check.
+
+### Result
+
+`results/step4_{match,check,summary,bins,transitions,typical,readers}.tsv`; the cells in
+`<output folder>/step4_cells.tsv`.
+
+- Local builds of 126_L, 127_L, 127_R, 137_L and 137_R: all 15 step 3 checks pass (`results/step3_check.tsv`).
+- Match: 1 of 46,248 detections drops out (137_R); 5,515 change their IHC. All 7 checks pass in all 6
+  cochleae.
+- Row (6 cochleae): 3583 -> 3599 cells; 39,552 -> 39,491 synapses. Per detection: 38,644 stay with their row cell,
+  5,515 go to another row cell, 170 leave the row (removed labels, component 0), 266 come into the row (pieces that
+  the correction merged into a row cell), 1,652 stay outside the row.
+- Synapses per IHC, base -> version:
+
+  | cochlea | cells | mean | SD | no synapse | > 2x local | > 25 | rho with n_rel |
+  |---|---|---|---|---|---|---|---|
+  | M_AMD_000126_L | 589 -> 599 | 11.15 -> 10.97 | 6.8 -> 4.8 | 29 -> 6 | 20 -> 2 | 15 -> 3 | 0.44 -> 0.23 |
+  | M_AMD_000126_R | 699 -> 672 | 12.68 -> 13.19 | 11.1 -> 8.2 | 132 -> 55 | 42 -> 8 | 68 -> 40 | 0.39 -> 0.23 |
+  | M_AMD_000127_L | 540 -> 542 | 12.61 -> 12.55 | 9.8 -> 7.9 | 52 -> 29 | 32 -> 17 | 49 -> 32 | 0.37 -> 0.25 |
+  | M_AMD_000127_R | 527 -> 506 | 9.32 -> 9.71 | 6.6 -> 5.3 | 59 -> 25 | 31 -> 7 | 9 -> 2 | 0.37 -> 0.22 |
+  | M_AMD_000137_L | 602 -> 640 | 6.05 -> 5.69 | 4.6 -> 3.8 | 65 -> 45 | 49 -> 22 | 3 -> 0 | 0.30 -> 0.11 |
+  | M_AMD_000137_R | 626 -> 640 | 13.98 -> 13.59 | 10.1 -> 5.7 | 54 -> 14 | 34 -> 3 | 46 -> 12 | 0.41 -> 0.22 |
+
+  - The mean changes by -5.9% to +4.2% per cochlea; the mean of the 6 cochleae is 10.97 -> 10.95.
+  - The cells above 2 times the local median go from 208 (5.8%) to 59 (1.6%), the rate of the typical cells.
+  - The correlation with the absolute size (n_pixels) is lower in 5 cochleae and higher in 127_R (0.70 -> 0.77).
+    The absolute size follows the tonotopy.
+- Tonotopic bins (0.1 of the length fraction, `step4_bins.tsv`): the median absolute change of the mean is 0.43
+  synapses per IHC, the largest 4.1. The 7 bins with a change above 2 also change their cell count by 7-15 cells:
+  the correction splits or merges cells there, and the synapses stay.
+- Doubtful windows (step 3): 126_R 113 -> 71 cells with 1.3 -> 2.0 synapses per IHC (the basal stretch, lf 0.84-1.00);
+  the other cochleae have 10-23 cells in doubtful windows.
+- Synapse limit (`step4_typical.tsv`, 1,686 typical base cells): mean 11.6, 95th percentile 22, 99th percentile 29.
+  Above 20: 7.7% (126_R 17.9%, 127_L 22.4%); above 25: 2.0%; above 2 times the local median: 1.7% (0-2.9% per
+  cochlea). A fixed limit of 20 marks mostly normal cells where the mean is high (126_R lf 0.1-0.5, 127_L lf 0.2-0.5:
+  17.6-24.7 synapses per IHC in the version). The relative limit separates the merges best: base 5.8% against 1.7%.
+- Pilot M_AMD_000126_R on S3 (2026-12-09, with Martin's OK): the table folder (2 files) and the spot source in the
+  `dataset.json`; no other entry changed. The readers on the uploaded sources give the local counts: 672 cells,
+  8,864 synapses, 13.19 synapses per IHC, no synapse without a CTBP2 signal.
