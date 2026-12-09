@@ -7,6 +7,8 @@ T runs once, with the code and the rule of the commit before the run. The rule (
 - adjusted count bias: sum(n_objects - (n_points - misses_C0)) / sum(n_points - misses_C0);
 - T passes if the F1 delta is > 0, |adjusted bias C1| <= |adjusted bias C0| + MARGIN_BIAS, and the F1 of no
   cochlea (pooled over its planes) drops by more than MARGIN_F1.
+Amendment (Martin, 2026-12-09, after the first result): the rule decides on the 'amended' measure, in which an
+unmatched object below ARTIFACT_SIZE pixels in the plane is an artifact. The 'frozen' measure stays in the record.
 
 Steps:
 - whole: C1 on the rows of the test cochleae, the local versions IHC_v11b_pp1 and their synapse tables, with the
@@ -29,18 +31,19 @@ import zarr
 from scipy.ndimage import center_of_mass
 from scipy.spatial import cKDTree
 from scipy.stats import binomtest
+from skimage.segmentation import relabel_sequential
 
 from flamingo_tools.json_utils import check_new_key, update_json
 from flamingo_tools.postprocessing.cochlea_mapping import arc_length
 from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches
-from flamingo_tools.validation import compute_scores_from_counts
+from flamingo_tools.validation import compute_matches_for_annotated_slice, compute_scores_from_counts
 
 import synapse_version as sv
 import version_source as vs
 from common import N_BOOTSTRAP, SPLIT_FILE, TEST_COCHLEAE, VOXEL_SIZE, gt_crops, model_version, production_row, \
     read_volume
 from correct_cochlea import load_correction, row_components, score_crop
-from evaluate_planes import ACCURACY, ANNOTATIONS, evaluation_planes, score
+from evaluate_planes import ACCURACY, ANNOTATIONS, MATCHING_TOLERANCE, evaluation_planes, score
 
 RESULTS = os.path.dirname(SPLIT_FILE)
 DEFAULT_OUTPUT = os.path.expanduser("~/Documents/lightsheet-cochlea/ihc_postprocessing/step5_2026-12")
@@ -51,6 +54,13 @@ VERSION_KEY = f"{BASE_KEY}_{vs.SUFFIX}"
 # The frozen margins of the rule (endpoints.MARGIN: 'abs_bias' and 'f1').
 MARGIN_BIAS = 0.02
 MARGIN_F1 = 0.01
+# Amendment (Martin, 2026-12-09, after the first T result): an object with fewer pixels in the plane that matches no
+# point is an artifact, not an FP. The plane only cuts the end of such an object: labels 704 and 705 of
+# M_LR_000227_R z1178 have 4 and 12 pixels in the plane and 19,480 and 26,043 voxels in 3D. The unmatched objects of
+# T have 2-49 or 75 and more pixels (median object about 760 pixels). Matched small objects stay: 7 objects below 50
+# pixels match a point.
+ARTIFACT_SIZE = 50
+MEASURES = ("frozen", "amended")
 
 
 def write(output, name, table):
@@ -154,6 +164,16 @@ def plane_labels(cochlea, z, cache):
     return {"C0": c0, "C1": c1}
 
 
+def score_plane(labels, annotations):
+    """`evaluate_planes.score`, and 'fp_artifact': the unmatched objects below ARTIFACT_SIZE pixels."""
+    scores = score(labels, annotations)
+    labels = relabel_sequential(labels)[0]
+    ids, sizes = np.unique(labels[labels > 0], return_counts=True)
+    matches = compute_matches_for_annotated_slice(labels, annotations, matching_tolerance=MATCHING_TOLERANCE)
+    small = ids[sizes < ARTIFACT_SIZE]
+    return {**scores, "fp_artifact": int(np.isin(matches["fp"], small).sum())}
+
+
 def planes(output):
     cache = os.path.join(output, "cache")
     tif_folder = os.path.join(output, f"planes_{model_version(COCHLEAE[0])}_{vs.SUFFIX}")
@@ -175,12 +195,12 @@ def planes(output):
         for variant, plane in labels.items():
             tifffile.imwrite(os.path.join(tif_folder, f"{name}_{variant}.tif"), plane.astype("uint32"),
                              compression="zlib")
-            rows.append({**info, "variant": variant, "subset": "all", **score(plane, annotations)})
+            rows.append({**info, "variant": variant, "subset": "all", **score_plane(plane, annotations)})
             if drop_points.any():
                 _, drop_labels = overlap_mask(cochlea, z, plane, points)
                 reduced = np.where(np.isin(plane, drop_labels), 0, plane)
                 rows.append({**info, "variant": variant, "subset": "no_overlap",
-                             **score(reduced, annotations[~drop_points].reset_index(drop=True))})
+                             **score_plane(reduced, annotations[~drop_points].reset_index(drop=True))})
         c0 = next(r for r in rows if r["name"] == name and r["variant"] == "C0" and r["subset"] == "all")
         expected = published.loc[name]
         if (c0["tp"], c0["fp"], c0["fn"]) != (expected["tp"], expected["fp"], expected["fn"]):
@@ -234,8 +254,15 @@ def describe(table):
             "sign_test_p": sign}
 
 
-def decide(output):
-    planes_table = pd.read_csv(os.path.join(RESULTS, f"{PREFIX}_planes.tsv"), sep="\t")
+def measured(table, measure):
+    """The plane scores of a measure. 'amended': the artifacts are no FP and no objects."""
+    if measure == "frozen":
+        return table
+    return table.assign(fp=table["fp"] - table["fp_artifact"], n_objects=table["n_objects"] - table["fp_artifact"])
+
+
+def apply_rule(planes_table):
+    """The summary per subset, stratum and variant, the rule table and the description of one measure."""
     rows = []
     for subset, part in planes_table.groupby("subset", sort=False):
         for stratum, group in [("all", part)] + list(part.groupby("cochlea")):
@@ -243,7 +270,6 @@ def decide(output):
                 rows.append({"subset": subset, "stratum": stratum, "variant": variant,
                              **pooled(group[group["variant"] == variant])})
     summary = pd.DataFrame(rows)
-    write(output, "summary", summary)
 
     def value(subset, stratum, variant, column):
         selected = summary[(summary["subset"] == subset) & (summary["stratum"] == stratum)
@@ -264,18 +290,35 @@ def decide(output):
     ]
     decision = pd.DataFrame([{"rule": rule, "pass": bool(passed), "value": float(number)}
                              for rule, passed, number in rules])
-    write(output, "decision", decision)
-    choice = {"passed": bool(decision["pass"].all()), "rules": decision.to_dict(orient="records"),
-              "description": description,
-              "description_no_overlap": describe(planes_table[planes_table["subset"] == "no_overlap"]),
-              "bias_adjusted": bias, "cochlea_f1_delta": cochlea_drops}
+    details = {"passed": bool(decision["pass"].all()), "rules": decision.to_dict(orient="records"),
+               "description": description,
+               "description_no_overlap": describe(planes_table[planes_table["subset"] == "no_overlap"]),
+               "bias_adjusted": bias, "cochlea_f1_delta": cochlea_drops}
+    return summary, decision, details
+
+
+def decide(output):
+    planes_table = pd.read_csv(os.path.join(RESULTS, f"{PREFIX}_planes.tsv"), sep="\t")
+    summaries, decisions, details = [], [], {}
+    for measure in MEASURES:
+        summary, decision, details[measure] = apply_rule(measured(planes_table, measure))
+        summaries.append(summary.assign(measure=measure))
+        decisions.append(decision.assign(measure=measure))
+    summary = pd.concat(summaries, ignore_index=True)
+    decision = pd.concat(decisions, ignore_index=True)
+    columns = ["measure"]
+    write(output, "summary", summary[columns + [c for c in summary if c not in columns]])
+    write(output, "decision", decision[columns + [c for c in decision if c not in columns]])
+    choice = {"passed": details["amended"]["passed"], "passed_frozen": details["frozen"]["passed"],
+              "artifact_size": ARTIFACT_SIZE, **details}
     with open(os.path.join(RESULTS, f"{PREFIX}_choice.json"), "w") as f:
         json.dump(choice, f, indent=2)
         f.write("\n")
     with pd.option_context("display.width", 250, "display.max_columns", 30):
         print(summary.round(3).to_string(index=False))
         print(decision.to_string(index=False))
-    print(json.dumps({key: choice[key] for key in ("passed", "description", "description_no_overlap")}, indent=2))
+    print(json.dumps({measure: {key: details[measure][key] for key in ("passed", "description")}
+                      for measure in MEASURES}, indent=2))
 
 
 # Step crops.

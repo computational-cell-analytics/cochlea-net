@@ -1,4 +1,7 @@
-rule	pass	value
-1 pooled F1 delta > 0	True	0.0073414081561520295
-2 |adjusted bias C1| <= |adjusted bias C0| + 0.02	True	-0.013745704467353953
-3 no cochlea loses more than 0.01 F1	False	-0.012773047019622341
+measure	rule	pass	value
+frozen	1 pooled F1 delta > 0	True	0.0073414081561520295
+frozen	2 |adjusted bias C1| <= |adjusted bias C0| + 0.02	True	-0.013745704467353953
+frozen	3 no cochlea loses more than 0.01 F1	False	-0.012773047019622341
+amended	1 pooled F1 delta > 0	True	0.007350993377483461
+amended	2 |adjusted bias C1| <= |adjusted bias C0| + 0.02	True	-0.013745704467353948
+amended	3 no cochlea loses more than 0.01 F1	True	0.0

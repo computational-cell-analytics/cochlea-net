@@ -1489,7 +1489,7 @@ python frozen_test.py key        # the key v11b_pp1 of IHC_3D.json
 - The synapse tables of `synapses` have the prefix `step5_T_synapse`. The first run used `step5_T`, and its summary
   replaced the plane summary of `decide`. The re-run of `synapses` and `decide` gives the same decision.
 
-### Result: T fails rule 3 (2026-12-09)
+### Result: T fails rule 3 in the frozen measure (2026-12-09)
 
 Code commit 9a0f650 (frozen before the run). `results/step5_T_*.tsv` and `results/step5_T_choice.json`; the planes
 (C0 and C1) in `<output folder>/planes_IHC_v11b_pp1/`.
@@ -1508,7 +1508,7 @@ Code commit 9a0f650 (frozen before the run). `results/step5_T_*.tsv` and `result
   2. |adjusted bias| 2.4% -> 1.0%: pass;
   3. F1 per cochlea: 226_L 0.734 -> 0.754, 226_R 0.936 -> 0.951, 227_L 0.910 -> 0.916, 227_R 0.945 -> 0.932
      (-0.0128): **fail**.
-  So T fails. Step 5 stops, and Martin decides. The key `v11b_pp1` of IHC_3D.json is not written.
+  So T fails in the frozen measure. Step 5 stopped, and Martin decided (amendment below).
 - Description: plane bootstrap CI of the F1 delta [-0.004, +0.020]; 4 planes better, 1 worse, 7 equal (sign test
   p = 0.375). Without the 16 points in the T crop boxes (304 points): F1 0.902 -> 0.909 (+0.0075 [-0.004, +0.021]),
   and the same rule result. No plane point lies in a doubtful window.
@@ -1530,5 +1530,37 @@ Code commit 9a0f650 (frozen before the run). `results/step5_T_*.tsv` and `result
 
   - The row synapses do not change. 36 detections leave the row, 53 come in, and 2,724 go to another row cell.
   - 226_L: the base row has many fragments (253 flagged instances, 100 cells without a synapse). C1 removes 53 row
-    instances (623 -> 570), so the mean goes up by 9.3%. In the planes of 226_L, the adjusted bias goes from +6.8%
-    to +5.1%. So the base over-counts where the model found cells, and C1 moves toward the points.
+    instances (623 -> 570), so the mean goes up by 9.3%. The planes do not test this drop: the 3 planes of 226_L
+    change by one object (frozen measure 63 -> 62, amended measure 61 -> 62, against 59 points without model
+    misses).
+
+### Amendment: plane artifacts (Martin, 2026-12-09, after the result)
+
+- Labels 704 and 705 have 19,480 and 26,043 voxels in 3D (0.55 and 0.74 times the row median, above the
+  `min_size` 5000 of the row). The plane z1178 is the last slice of 705 and the first slice of 704, so the plane
+  shows only 4 and 12 pixels.
+- The plane measure has no size threshold: `compute_matches_for_annotated_slice` and `run_evaluation.py` count every
+  label in the plane. All keys of IHC_3D.json count such slivers, `v11b` too.
+- 7 objects below 50 pixels match a point in C0 and in C1. A size filter before the matching would remove these
+  true positives.
+- Martin's decision: an object with fewer than 50 pixels in the plane that matches no point is an artifact. It is no
+  FP and no object (`frozen_test.ARTIFACT_SIZE`, column `fp_artifact`). The rule applies to C0 and C1 alike. 50 pixels
+  is the gap in the data: the unmatched objects of T have 2-49 or 75 and more pixels (median plane object about 760
+  pixels). The frozen rule decides on this amended measure. The frozen measure stays in the tables (column
+  `measure`). The amendment came after the result. A read-only check before the decision showed the same rule
+  result for every threshold of 20-80 pixels.
+- The key `v11b_pp1` of IHC_3D.json uses the standard measure, so it is comparable to the other keys: precision
+  0.941, recall 0.847, F1 0.891 (`v11b`: 0.940, 0.834, 0.884).
+
+Result in the amended measure (`fp_artifact`: C0 4, C1 4, among them 704 and 705):
+
+| variant | TP | FP | FN | precision | recall | F1 | adjusted bias |
+|---|---|---|---|---|---|---|---|
+| C0 | 267 | 13 | 53 | 0.954 | 0.834 | 0.890 | -3.8% |
+| C1 | 271 | 13 | 49 | 0.954 | 0.847 | 0.897 | -2.4% |
+
+- Rules: 1 F1 delta +0.0074 (pass); 2 |adjusted bias| 3.8% -> 2.4% (pass); 3 F1 per cochlea 226_L 0.745 -> 0.754,
+  226_R 0.943 -> 0.958, 227_L 0.915 -> 0.921, 227_R 0.945 -> 0.945 (pass). **T passes.**
+- Description: plane bootstrap CI of the F1 delta [0.000, +0.017]; 3 planes better, 0 worse, 9 equal (sign test
+  p = 0.25). Without the 16 overlap points: F1 0.908 -> 0.916.
+- Per cochlea, the adjusted bias of 226_L moves away from 0 (+3.4% -> +5.1%); the rule uses the pooled bias.
