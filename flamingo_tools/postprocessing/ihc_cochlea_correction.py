@@ -463,8 +463,9 @@ def stitch_windows(
     Args:
         results: The results of `correct_window`, one per window, in the order of the windows.
         table: The segmentation table with 'label_id', 'n_pixels', the anchors in micrometers and
-            'component_labels'. The anchor must be the centroid: it gives the centroid of a base label that no
-            window owns and that gets voxels from a window.
+            'component_labels'. The anchor is taken as the centroid of a base label that no window owns and that
+            gets voxels from a window (screened mode only; in full mode every row label has an owner). A MoBIE
+            anchor is not the centroid where the centroid falls outside the label (`measure_label`).
         voxel_size: Isotropic voxel size in micrometer.
 
     Returns:

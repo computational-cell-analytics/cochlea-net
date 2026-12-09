@@ -12,6 +12,7 @@ Steps:
 - build: the version of a cochlea in a local copy of the bucket layout (<output>/mobie/<cochlea>/...).
 - check: the version against the base, the patches, the pyramid rule and its table.
 - upload: the version to the bucket and its source in the S3 dataset.json, only with --confirm (ask Martin).
+- record: the record of the version, reproducibility/postprocessing/<cochlea>_<version>.json.
 """
 import argparse
 import json
@@ -26,15 +27,16 @@ import zarr
 from scipy.spatial import cKDTree
 
 from flamingo_tools.postprocessing.ihc_cochlea_correction import (
-    TABLE_COLUMNS, apply_patches, coarse_chunks, corrected_row, downscale_chunk, measure_label, removed_labels,
-    update_pyramid, version_patches, version_table, write_label_patches,
+    MIN_SUPPORT, N_NEIGHBOURS, REFERENCE_RANGE, TABLE_COLUMNS, UNRELIABLE_DISTANCE, apply_patches, coarse_chunks,
+    corrected_row, downscale_chunk, measure_label, removed_labels, update_pyramid, version_patches, version_table,
+    write_label_patches,
 )
 from flamingo_tools.s3_utils import BUCKET_NAME, SERVICE_ENDPOINT, get_s3_path, read_table
 
 from common import COLUMNS, SPLIT_FILE, VOXEL_SIZE, model_version, production_row
 from correct_cochlea import (
-    ALL_D, MWFLS, REFERENCE_PREFIX, SCREEN_CLASSES, cochlea_screen, cochleae, corrected_quality, load_correction,
-    quality_counts, row_components, run_cochlea, save_correction, whole_name,
+    ALL_D, MWFLS, REFERENCE_PREFIX, SCREEN_CLASSES, WINDOW_SETTINGS, cochlea_screen, cochleae, corrected_quality,
+    load_correction, quality_counts, row_components, run_cochlea, save_correction, whole_name,
 )
 from correct_cochlea import DEFAULT_OUTPUT as STEP2_OUTPUT
 from shape_files import tonotopic_path
@@ -47,6 +49,8 @@ SCALES = [f"s{i}" for i in range(7)]
 PILOT = ["M_AMD_000126_R"]
 VARIANT = "C1"
 RCLONE_REMOTE = f"cochlea-lightsheet:{BUCKET_NAME}"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+RECORDS = os.path.join(ROOT, "reproducibility", "postprocessing")
 
 
 def version_name(cochlea):
@@ -274,7 +278,19 @@ def edit_attributes(path, edit):
         json.dump(attributes, f, indent=4)
 
 
+def code_commit():
+    """The commit of the repository and whether the package or this folder has uncommitted changes."""
+    def git(*arguments):
+        return subprocess.run(["git", "-C", ROOT, *arguments], capture_output=True, text=True, check=True).stdout
+
+    changed = git("status", "--porcelain", "--untracked-files=no", "--", "flamingo_tools", "scripts/ihc_postprocessing")
+    return git("rev-parse", "HEAD").strip(), bool(changed.strip())
+
+
 def build_cochlea(output, cochlea, overwrite=False):
+    commit, uncommitted = code_commit()
+    if uncommitted:
+        print("Warning: the code has uncommitted changes; the step record refuses this build.")
     base = download_base(output, cochlea)
     folder = version_folder(output, cochlea)
     if os.path.exists(folder):
@@ -308,14 +324,15 @@ def build_cochlea(output, cochlea, overwrite=False):
     windows = pd.read_csv(os.path.join(output, "correct", f"{cochlea}_windows.tsv"), sep="\t")
     windows.drop(columns="cochlea").to_csv(os.path.join(tables, "windows.tsv"), sep="\t", index=False)
 
-    info = {"cochlea": cochlea, "base": model_version(cochlea), "version": name,
+    info = {"cochlea": cochlea, "base": model_version(cochlea), "version": name, "commit": commit,
+            "uncommitted": uncommitted, "date": time.strftime("%Y-%m-%d"),
             "patches_correction": len(correction.patches), "patches_version": len(patches),
             "removed": removed_labels(correction).tolist(), "max_id": max_id,
             "write_seconds": write_seconds, "table_seconds": table_seconds,
             "written": {scale: sorted(list(index) for index in changed[scale]) for scale in SCALES}}
     with open(os.path.join(output, f"build_{cochlea}.json"), "w") as f:
         json.dump(info, f)
-    summary = {key: value for key, value in info.items() if key != "written"}
+    summary = {key: value for key, value in info.items() if key not in ("written", "commit", "uncommitted")}
     summary.update({f"written_{scale}": len(changed[scale]) for scale in SCALES})
     summary.update({f"stored_{scale}": len(stored_chunks(base, scale)) for scale in SCALES})
     print(summary)
@@ -519,7 +536,81 @@ def upload(output, cochlea_list, confirm):
               f"equal: {local_files == remote_files}")
 
 
-STEPS = ["correct", "pyramid_rule", "build", "check", "upload"]
+# Step record.
+
+def record_cochlea(output, cochlea):
+    """The record of a version: base, method, settings, code commit and the counts."""
+    with open(os.path.join(output, f"build_{cochlea}.json")) as f:
+        info = json.load(f)
+    if info["uncommitted"]:
+        raise RuntimeError(f"The build of {cochlea} ran with uncommitted code; commit and build again.")
+    checks = pd.read_csv(os.path.join(RESULTS, "step3_check.tsv"), sep="\t")
+    checks = checks[checks["cochlea"] == cochlea]
+    if len(checks) == 0 or not checks["pass"].all():
+        raise RuntimeError(f"The version of {cochlea} has no passed check.")
+    with open(os.path.join(STEP2_OUTPUT, "settings.json")) as f:
+        settings = json.load(f)[ALL_D]
+    quality = pd.read_csv(os.path.join(output, "correct", f"{cochlea}_quality.tsv"), sep="\t").set_index("variant")
+    windows = pd.read_csv(os.path.join(output, "correct", f"{cochlea}_windows.tsv"), sep="\t")
+    doubtful = doubtful_stretches(windows).iloc[0]
+    name = info["version"]
+    record = {
+        "dataset_name": cochlea,
+        "segmentation_channel": name,
+        "base_segmentation": info["base"],
+        "cell_type": "ihc",
+        "component_list": row_components(cochlea),
+        "date": info["date"],
+        "code_commit": info["commit"],
+        "method": {
+            "name": "C1, the full-row 3D correction of the IHC row",
+            "function": "flamingo_tools.postprocessing.ihc_cochlea_correction.correct_ihc_cochlea",
+            "script": "scripts/ihc_postprocessing/version_source.py (steps correct, build)",
+            "windows_um": WINDOW_SETTINGS,
+            "settings_fold": ALL_D,
+            "settings": settings,
+            "removed_labels": "A row label that the correction removes keeps its voxels and its id, with "
+                              "component 0. The trimmed voxels of kept cells become background.",
+            "pyramid": "Only the changed s0 chunks are written. The levels s1-s6 are recomputed where they sample a "
+                       "changed chunk, with the order 0 rule of mobie.add_segmentation (downscale_indices).",
+        },
+        "reference_report": {
+            "function": "flamingo_tools.postprocessing.ihc_cochlea_correction.check_references",
+            "use": "report only; the correction does not use it",
+            "min_support": MIN_SUPPORT,
+            "ratio_range": list(REFERENCE_RANGE),
+            "n_neighbours": N_NEIGHBOURS,
+            "unreliable_distance_um": UNRELIABLE_DISTANCE,
+            "doubtful": "unreliable, or the own n_pixels above ratio_range[1] times the neighbour median",
+        },
+        "tables": {
+            "default.tsv": "the MoBIE table of the version, with the columns of the base table",
+            "changes.tsv": "one row per row label of the base: window, class, action and output label ids",
+            "windows.tsv": "one row per window: core, reference report (doubtful), owned instances, length fractions",
+        },
+        "result": {
+            "row_base": int(quality.loc["C0", "row"]),
+            "gap_cells_base": int(quality.loc["C0", "gap_cells"]),
+            "count_base": int(quality.loc["C0", "count"]),
+            "row": int(quality.loc[VARIANT, "row"]),
+            "gap_cells": int(quality.loc[VARIANT, "gap_cells"]),
+            "count": int(quality.loc[VARIANT, "count"]),
+            "removed_labels": len(info["removed"]),
+            "windows": int(doubtful["windows"]),
+            "doubtful_windows": int(doubtful["doubtful_windows"]),
+            "row_instances_in_doubtful_windows": int(doubtful["owned_doubtful"]),
+            "doubtful_stretches_length_fraction": doubtful["stretches_length_fraction"],
+        },
+    }
+    os.makedirs(RECORDS, exist_ok=True)
+    path = os.path.join(RECORDS, f"{cochlea}_{name}.json")
+    with open(path, "w") as f:
+        json.dump(record, f, indent=2)
+        f.write("\n")
+    print(path)
+
+
+STEPS = ["correct", "pyramid_rule", "build", "check", "upload", "record"]
 
 
 def main():
@@ -545,6 +636,9 @@ def main():
         check(args.output, cochlea_list)
     elif args.step == "upload":
         upload(args.output, cochlea_list, args.confirm)
+    elif args.step == "record":
+        for cochlea in cochlea_list:
+            record_cochlea(args.output, cochlea)
 
 
 if __name__ == "__main__":
