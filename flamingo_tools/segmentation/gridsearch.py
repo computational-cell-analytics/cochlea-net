@@ -11,6 +11,7 @@ import os
 from glob import glob
 
 import imageio.v3 as imageio
+import pandas as pd
 from elf.evaluation.dice import symmetric_best_dice_score
 from tqdm import tqdm
 
@@ -171,6 +172,43 @@ def gridsearch_watershed_params(
     print(f"\nBest parameters: {best_params}")
     print(f"Mean symmetric best-Dice: {best_score:.4f}")
     return best_params, float(best_score)
+
+
+def load_gridsearch_results(result_dir, val_dir, annotation_suffix=_ANNOTATION_SUFFIX):
+    """Load the per-image results of :func:`gridsearch_watershed_params`.
+
+    The images of *val_dir* select the result files. The rule for images without
+    annotated objects is the same as in the gridsearch: they are left out.
+
+    Args:
+        result_dir: Directory with the per-image JSON result files.
+        val_dir: The validation directory of the gridsearch.
+        annotation_suffix: Suffix distinguishing label files from image files.
+
+    Returns:
+        A table with one row per image and parameter combination, with the
+        columns ``crop`` (the image stem), the parameter names and ``dice``.
+
+    Raises:
+        FileNotFoundError: If an image with annotated objects has no result file,
+            for example after an interrupted gridsearch.
+    """
+    rows, missing = [], []
+    for image_path, label_path in _find_image_label_pairs(val_dir, annotation_suffix):
+        image_stem = os.path.splitext(os.path.basename(image_path))[0]
+        if not _has_objects(label_path):
+            continue
+        result_path = os.path.join(result_dir, f"{image_stem}.json")
+        if not os.path.exists(result_path):
+            missing.append(image_stem)
+            continue
+        with open(result_path) as fh:
+            rows.extend({"crop": image_stem, **record} for record in json.load(fh))
+    if missing:
+        raise FileNotFoundError(f"{result_dir!r} has no result for {len(missing)} image(s): {', '.join(missing)}")
+    if not rows:
+        raise ValueError(f"No image in {val_dir!r} has annotated objects.")
+    return pd.DataFrame(rows)
 
 
 def get_or_compute_best_params(
