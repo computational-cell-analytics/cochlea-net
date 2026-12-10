@@ -275,14 +275,14 @@ def _pyramid(data, n_levels, chunk=16):
 
 
 def _chunk_files(folder):
-    """The bytes of each chunk file of a zarr v2 group folder."""
+    """The bytes of each chunk file of a zarr v2 group folder, keyed by the path with "/" separators."""
     files = {}
     for root, _, names in os.walk(folder):
         for name in names:
             if not name.startswith("."):
                 path = os.path.join(root, name)
                 with open(path, "rb") as f:
-                    files[os.path.relpath(path, folder)] = f.read()
+                    files[os.path.relpath(path, folder).replace(os.sep, "/")] = f.read()
     return files
 
 
