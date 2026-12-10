@@ -39,6 +39,11 @@ def _find_image_label_pairs(val_dir, annotation_suffix=_ANNOTATION_SUFFIX):
     return pairs
 
 
+def _has_objects(label_path):
+    """Return True if the annotation at *label_path* holds at least one object."""
+    return bool(imageio.imread(label_path).any())
+
+
 def gridsearch_watershed_params(
     val_dir,
     model_path,
@@ -59,6 +64,10 @@ def gridsearch_watershed_params(
     written to ``<result_dir>/<image_stem>.json``.  Existing JSON files are
     re-used so the gridsearch can be resumed after interruption.
 
+    An image whose annotation has no object is skipped. The symmetric best-Dice
+    of such an image is 0 for every segmentation, so it only lowers the mean
+    of every parameter combination by the same amount.
+
     Args:
         val_dir: Directory containing TIF image / annotation pairs.
         model_path: Path to the model checkpoint or exported model file.
@@ -76,7 +85,7 @@ def gridsearch_watershed_params(
     Returns:
         Tuple ``(best_params, best_score)`` where *best_params* is a dict of
         parameter names to values and *best_score* is the mean
-        symmetric-best-Dice across all validation images.
+        symmetric-best-Dice across the validation images with annotated objects.
     """
     if grid_search_values is None:
         grid_search_values = DEFAULT_GRID_SEARCH_VALUES
@@ -97,9 +106,13 @@ def gridsearch_watershed_params(
 
     # records: list of dicts {param_key_0: v0, ..., "dice": score} per image per combo
     all_records = []
+    skipped = []
 
     for image_path, label_path in pairs:
         image_stem = os.path.splitext(os.path.basename(image_path))[0]
+        if not _has_objects(label_path):
+            skipped.append(image_stem)
+            continue
 
         if result_dir is not None:
             cache_path = os.path.join(result_dir, f"{image_stem}.json")
@@ -137,6 +150,11 @@ def gridsearch_watershed_params(
                 json.dump(image_records, fh, indent=2)
 
         all_records.extend(image_records)
+
+    if skipped:
+        print(f"Skipped {len(skipped)} image(s) without annotated objects: {', '.join(skipped)}")
+    if not all_records:
+        raise ValueError(f"No image in {val_dir!r} has annotated objects.")
 
     # Average dice over images for each parameter combination.
     combo_totals = {}

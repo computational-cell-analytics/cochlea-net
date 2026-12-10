@@ -8,6 +8,7 @@ def main():
         description="Find watershed parameters that maximise symmetric best-Dice on a validation set for IHCs. "
                     "The parameters 'center_distance_threshold', 'boundary_distance_threshold', "
                     "and 'distance_smoothing' are optimized during the process. "
+                    "Images whose annotation has no object are skipped. "
                     "The best parameters are saved next to the model as '<model>_best_params.json'. "
                     "If this file exists, the script loads it and does not search again."
     )

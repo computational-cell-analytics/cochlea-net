@@ -35,6 +35,11 @@ class TestIHCGridsearch(unittest.TestCase):
             imageio.imwrite(os.path.join(val_dir, f"sample_{i:02d}_annotations.tif"), label)
         return val_dir
 
+    def _add_empty_crop(self, val_dir):
+        image = np.random.default_rng(1).integers(0, 255, size=self.shape, dtype=np.uint16)
+        imageio.imwrite(os.path.join(val_dir, "sample_empty.tif"), image)
+        imageio.imwrite(os.path.join(val_dir, "sample_empty_annotations.tif"), np.zeros(self.shape, dtype=np.uint16))
+
     def test_find_image_label_pairs(self):
         from flamingo_tools.segmentation.gridsearch import _find_image_label_pairs
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -140,6 +145,34 @@ class TestIHCGridsearch(unittest.TestCase):
 
             self.assertEqual(params1, params2)
             self.assertAlmostEqual(score1, score2, places=6)
+
+    def test_gridsearch_skips_empty_annotation(self):
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
+        kwargs = dict(grid_search_values=self.GRID_SEARCH_VALUES, block_shape=(32, 64, 64), halo=(4, 8, 8))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=1)
+            model_path = self._create_model(tmp_dir)
+            params1, score1 = gridsearch_watershed_params(
+                val_dir, model_path, result_dir=os.path.join(tmp_dir, "without_empty"), **kwargs
+            )
+
+            self._add_empty_crop(val_dir)
+            result_dir = os.path.join(tmp_dir, "with_empty")
+            params2, score2 = gridsearch_watershed_params(val_dir, model_path, result_dir=result_dir, **kwargs)
+
+            self.assertEqual(os.listdir(result_dir), ["sample_00.json"])
+            self.assertEqual(params1, params2)
+            self.assertAlmostEqual(score1, score2, places=6)
+
+    def test_gridsearch_raises_without_objects(self):
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = os.path.join(tmp_dir, "val")
+            os.makedirs(val_dir)
+            self._add_empty_crop(val_dir)
+            # No prediction runs for an empty crop, so the model path is not read.
+            with self.assertRaises(ValueError):
+                gridsearch_watershed_params(val_dir, "nonexistent_model.pt", grid_search_values=self.GRID_SEARCH_VALUES)
 
 
 if __name__ == "__main__":
