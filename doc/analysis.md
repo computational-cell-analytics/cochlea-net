@@ -247,6 +247,9 @@ flamingo_tools.object_measures -o M-AMD-N162-L_PV_SGN-v2_object-measures.tsv \
     --s3
 ```
 
+Without `--json_info`, the command measures the instances of component 1, or of the components of `-c`.
+`--all_instances` measures every instance of the table. Select the components later with the column `component_labels` of the table.
+
 `--bg_mask` calculates the object measures with a background mask.
 A parameter file can also enable the background mask with `"use_bg_mask": "yes"` in its `object_measures` section.
 The command calculates the background mask on the fly and does not save it, unless `--bg_cache_paths` gives a location:
@@ -254,6 +257,17 @@ The command calculates the background mask on the fly and does not save it, unle
 - Explicit paths need one path for each image channel. Without `--json_info`, give one path for each image path.
 
 The next run then uses the saved masks again.
+
+The command reads the image through a cache of up to 1 GiB of decompressed chunks, and the segmentation through a cache of up to 0.5 GiB.
+Each thread also holds about 0.5 GiB for the background sphere of its object, so a job needs about 1.5 to 2.5 GiB more memory.
+The caches make the measures faster, because neighbouring objects read mostly the same chunks.
+
+The background sphere is centered on the object, also at the border of the volume.
+A block of the background mask starts at a multiple of the scale factor.
+Tables that `--bg_mask` calculated before this change differ slightly:
+- The sphere was offset by 1 voxel. At the border of the volume, its center was the center of the clipped box.
+- The mask was offset by half a block.
+- For voxels that are not cubes, the sphere used the y voxel size on all axes. This does not change tables with cubic voxels, such as all tables with 0.38 µm voxels.
 
 The parameter file gives the paths of the images, the segmentation, and the table.
 Use `-i`, `--seg_path` and `--seg_table` only to override these paths. Then give one image path for each channel.
@@ -697,6 +711,42 @@ In the axis titles, `bg` is the `background` of the spot, the median of its loca
 `sgn_intensity_check` and `ihc_intensity_check` use the PV and VGlut3 object measures with the background mask.
 Their intensity is the median of the object minus the median of the regional background, see above.
 Thus the synapse values are not comparable with the SGN and IHC values.
+
+### Synapse model of the MWfLS panels
+
+`--synapse_model` of `plot_mwfls.py` selects the synapse detections of the main panels:
+- `v3` (default): the sources of `SYNAPSE_DICT`, `synapse_v3_ihc_v11` on `IHC_v11`.
+- `v12`: the v12-ens detections `synapse_v12_ihc_v11b`. They count for the IHCs of `IHC_v11b`, so the IHC counts also come from `IHC_v11b`. The supplement then shows the v12 synapses as a third model generation.
+
+`IHC_v11b` has no VGlut3 object measures on S3.
+Thus run `v12` with `--intensity SGN synapse`.
+The IHC intensity cells of Table 3 then stay empty.
+Write the output to a separate folder, so that it does not replace the v3 panels:
+```bash
+python plot_mwfls.py -f <plots_synapse_v12> --synapse_model v12 --intensity SGN synapse
+```
+
+Each run also writes the 03b variants `_all_cochleae`.
+They have no outlier, so every cochlea is part of the cohort mean.
+
+### Synapse model comparison
+
+`scripts/figures/plot_synapse_models.py` compares the synapses of v3, v11 and v12-ens on the whole MWfLS and iDISCO cochleae.
+A whole cochlea has no ground truth, so the comparison shows differences and plausibility, not accuracy.
+The reference model is v3 on `IHC_v11`, and the new model is v12-ens on `IHC_v11b`.
+The new-spot SNR needs the CtBP2 spot-intensity tables of `synapse_v12_ihc_v11b` on S3.
+
+| Output file | Content |
+|---|---|
+| `synapse_counts_by_model` | Synapses per IHC of each cochlea for v3, v11 and v12, with a gray line per cochlea. `_outlier` marks the cochleae of `OUTLIER_DICT`. |
+| `synapse_coverage` | One axis per cochlea: the rolling mean of the synapses per IHC (11 IHCs) along the cochlea, v3 in gray and v12 in the cohort color. The ticks below 0 mark the IHCs without a synapse. A stretch of ticks of only v12 can be a missing part of the v12 prediction. |
+| `synapse_overlap` | The share of the v3 synapses that v12 keeps, and the share of the v12 synapses without a v3 partner. The match is one to one, within 1 µm, over all detections of both tables. |
+| `synapse_new_spot_snr` | The CtBP2 SNR of the v12 synapses with a v3 partner (gray) and without one (cohort color). The dashed line is SNR 3. |
+| `synapse_model_comparison.tsv` | One row per cochlea with all values of the panels, the longest run of IHCs without a synapse, and its length fractions. |
+
+```bash
+python plot_synapse_models.py -f <plots_synapse_v12>
+```
 
 ## Synapse crops
 

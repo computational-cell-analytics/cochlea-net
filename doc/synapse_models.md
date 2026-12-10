@@ -230,6 +230,61 @@ rule. They show the runtime, and the coverage check of "Network application" sho
 of the prediction. The v11 `apply_synapses` tasks took up to 3 min, so a 20 min limit is enough
 for the ensemble.
 
+### The whole-cochlea result
+
+The runs of 2026-12-04 wrote the S3 source `synapse_v12_ihc_v11b` for the 4 iDISCO and the 6 MWfLS
+cochleae. The synapses are matched to `IHC_v11b`. slurm-workflows #37 gives `synapse_v12` the
+threshold 0.15.
+
+`scripts/figures/plot_synapse_models.py` compares v12 with v3 on `IHC_v11` and v11 on `IHC_v11b`,
+see doc/analysis.md, "Synapse model comparison". The values are the mean +/- SD over the cochleae.
+A synapse counts if it is at most 3 um from an IHC of the mapped IHC row.
+
+| Value | MWfLS v3 | MWfLS v11 | MWfLS v12 | iDISCO v3 | iDISCO v11 | iDISCO v12 |
+|---|---:|---:|---:|---:|---:|---:|
+| Synapses per IHC | 5.81 +/- 3.55 | 5.03 +/- 2.64 | 10.97 +/- 2.89 | 13.05 +/- 0.66 | 12.90 +/- 0.57 | 13.81 +/- 0.55 |
+| IHCs without a synapse | 36 +/- 24 % | 41 +/- 29 % | 11 +/- 5 % | 6 +/- 7 % | 7 +/- 7 % | 6 +/- 7 % |
+
+The match of the v12 and the v3 detections is one to one, within 1 um:
+
+| Value | MWfLS | iDISCO |
+|---|---:|---:|
+| v3 synapses that v12 keeps | 95 +/- 3 % | 97 +/- 1 % |
+| v12 synapses without a v3 partner | 53 +/- 26 % | 9 +/- 2 % |
+| Median CtBP2 SNR, shared / added synapses | 5.7 / 4.4 | 4.5 / 4.2 |
+| Added synapses with SNR < 3 | 23 +/- 14 % | 33 +/- 13 % |
+
+- **v12 keeps the v3 synapses and adds synapses.** In MWfLS, the synapses per IHC almost double.
+  In iDISCO, they increase by 6 %. This agrees with the test crops, where v12 closes the MWfLS
+  recall gap.
+- **The added synapses have contrast.** The SNR comes from the CtBP2 spot-intensity tables
+  (`CTBP2_synapse-v12-ihc-v11b_spot-intensity.tsv`). In iDISCO, the added and the shared synapses
+  have the same SNR. In MWfLS, the added synapses are dimmer, but their median SNR per cochlea is
+  3.3 to 6.2. This is no proof that they are synapses.
+- **MWfLS is below the literature in the basal half.** Without M_AMD_000137_L, the MWfLS mean per
+  length-fraction bin is 14.4 synapses per IHC in the apical half (Meyer et al. 2009: 14.0) and 9.7
+  in the basal half (Meyer: 12.4, iDISCO: 14.6).
+- **M_AMD_000137_L** goes from 0.42 (v3) to 6.05 synapses per IHC. 94 % of its v12 synapses have
+  no v3 partner, and its CtBP2 `net_signal` is the lowest of all cochleae (83, the other MWfLS
+  cochleae 186 to 308). Crops of 137_L are in the v12 training data. It stays in
+  `OUTLIER_DICT["synapse"]`. The v12 plots show both variants.
+- **No part of the prediction is missing.** In all 10 cochleae, the largest group of v3 synapses
+  without a v12 detection within 5 um has 61 synapses in a box of 49 x 35 x 65 um (126_R). This is
+  the size of a few IHCs, not of a prediction block. The longest stretches of IHCs without a synapse:
+  - 126_R, length fraction 0.94 to 0.99: 36 adjacent IHCs. v11 has the same stretch (49 IHCs), and
+    v3 has no synapse at 70 % of the IHCs from 0.8 on. No model detects synapses there. Compare
+    the stretch with the image.
+  - 226_R, length fraction 0.97 to 1.0: 4 IHCs with 5 to 7 v3 synapses and no v12 detection, at
+    the basal end of the cochlea.
+- **IHCs with more than 25 synapses are merged IHCs.** They are 2 to 10 % of the IHCs of a cochlea,
+  also in iDISCO. They are 2 to 3 times the median IHC size, and the synapse count follows the IHC
+  size (r = 0.6 to 0.85).
+
+The test-set accuracy of v12-ens at (0.15, 1) is in `reproducibility/model_accuracy/synapses.json`
+as `v12-ens-t015-md1`: the 4 test v11 crops, P 0.964, R 0.865, F1 0.912. The counts come from the
+local rescoring of the stored test heatmaps (the rows `mean-heatmap` at 0.15), because the cluster
+run scored only 0.5. At 0.5, the rescoring gives exactly the cluster counts (rule E1).
+
 ## Network application
 Potentially relevant for a new synapse network.
 
@@ -237,8 +292,8 @@ The standard network is v12-ens, `synapse_detection_v12-ens.pt`, at (0.15, 1), s
 Production still applies v3 (`get_model("Synapses")` and `synapse_v3` in slurm-workflows) until
 the open items below are done. `flamingo_tools.model_utils.get_default_detection_settings` holds
 the defaults of v3, the BioImage.IO model: threshold 0.5, `min_distance` 1. The `detect_synapses`
-template of slurm-workflows passes the threshold 0.5 and keeps the default `min_distance`, so v3
-also detects with `min_distance` 1 since 2026-10-28.
+template of slurm-workflows passes the threshold 0.5 for v3 and keeps the default `min_distance`,
+so v3 also detects with `min_distance` 1 since 2026-10-28.
 
 **Apply v12-ens like any other model file.** `load_model_from_path` builds the `MeanEnsemble`, and
 `model_utils.model_out_channels` reads the output channels of its members. So `--checkpoint_path` of
@@ -262,8 +317,9 @@ flamingo_tools.run_detection -i <image> -k <input_key> -o <output_folder> --chec
 
 In slurm-workflows, add the model to `models.Synapses` of the project settings, e.g.
 `"synapse_v12": "<ROOT>/trained_models/Synapses/synapse_detection_v12-ens.pt"`, and set
-`"synapse_version": "synapse_v12"` in the parameter file of the cochlea. The `detect_synapses`
-template has no threshold parameter yet (it sets `THRESHOLD=0.5`), see "Open items".
+`"synapse_version": "synapse_v12"` in the parameter file of the cochlea. Since slurm-workflows #37,
+the `detect_synapses` template takes the threshold of the model version: 0.15 for `synapse_v12`,
+else 0.5. The job parameter `synapse_threshold` overrides it.
 
 The volume can be masked based on an IHC segmentation, which can be local or on the S3 bucket.
 `build_ihc_mask` dilates the segmentation by 4 voxels at `s4`, which is 64 voxels at full
@@ -479,10 +535,10 @@ A registered version scores with `prediction.py -v <version>` and `run_evaluatio
   `run_synapse_detection_slurm(..., min_distance=2)` by hand for the second.
 - Copy the v11 checkpoints to `trained_models/Synapses/synapse_detection_v11-<i>[-latest].pt`, the
   paths of `PREDICTION_DICT`.
-- slurm-workflows: add `synapse_v12` (the path of `synapse_detection_v12-ens.pt`) to the project
-  settings, and give `detect_synapses` a threshold parameter, so that `synapse_v12` detects at 0.15.
-  Then compare the runtime of the whole-cochlea runs with the 10 min limit of `apply_synapses` for
-  mouse.
+- Record the runtime of the whole-cochlea v12 runs of 2026-12-04, and compare it with the 10 min
+  limit of `apply_synapses` for mouse.
+- `IHC_v11b` has no VGlut3 object measures on S3. Measure them for the MWfLS cochleae, so that
+  `plot_mwfls.py --synapse_model v12` can also plot the IHC intensity.
 - A detection-level validation metric. The voxelwise MSE does not rank detectors (Spearman rho
   0.39), but with the cosine schedule `latest.pt` does not depend on it.
 - `v6-1` has no IHC v11 score. That the `v7` data equals the `v5` data is not shown.

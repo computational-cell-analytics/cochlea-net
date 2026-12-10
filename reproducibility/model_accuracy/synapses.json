@@ -1306,5 +1306,34 @@
 		"precision": 0.964,
 		"recall": 0.802,
 		"f1-score": 0.876
+	},
+	"v12-ens-t015-md1": {
+		"crops": [
+			"MLR226L_Vglut3Ctbp2_apex2_p1-134.csv",
+			"MLR226L_Vglut3Ctbp2_base2_p40-130.csv",
+			"MLR226L_Vglut3Ctbp2_mid1_resliced_p70-185.csv",
+			"MLR226L_Vglut3Ctbp2_mid2_p65-195.csv"
+		],
+		"tp": [
+			73,
+			171,
+			192,
+			198
+		],
+		"fp": [
+			4,
+			7,
+			9,
+			4
+		],
+		"fn": [
+			9,
+			23,
+			16,
+			51
+		],
+		"precision": 0.964,
+		"recall": 0.865,
+		"f1-score": 0.912
 	}
 }

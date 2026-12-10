@@ -177,6 +177,30 @@ class TestSegmentationArguments(unittest.TestCase):
                    model_type="IHC")
 
 
+class TestObjectMeasuresArguments(unittest.TestCase):
+    """'--all_instances' turns the component filter of 'flamingo_tools.object_measures' off."""
+
+    def call(self, argv):
+        from flamingo_tools.postprocessing import cli
+
+        with mock.patch.object(sys, "argv", ["object_measures"] + argv), \
+                mock.patch.object(cli, "object_measures_json_wrapper") as wrapper:
+            cli.object_measures()
+        return wrapper.call_args.kwargs["component_list"]
+
+    def test_component_list(self):
+        paths = ["-i", "PV.ome.zarr", "--seg_table", "default.tsv", "--seg_path", "SGN_v3.ome.zarr", "-o", "out.tsv"]
+        self.assertEqual(self.call(paths), [1])
+        self.assertEqual(self.call(paths + ["-c", "1", "2"]), [1, 2])
+        # An empty list skips the filter of compute_object_measures.
+        self.assertEqual(self.call(paths + ["--all_instances"]), [])
+
+    def test_all_instances_rejected(self):
+        for argv in (["-c", "1", "--all_instances"], ["--json_info", "f.json", "--all_instances"]):
+            with self.subTest(argv=argv), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                self.call(argv)
+
+
 class TestExtractBlocksArguments(unittest.TestCase):
     """'flamingo_tools.extract_blocks' forwards the options of its mode to the block and center functions."""
 
