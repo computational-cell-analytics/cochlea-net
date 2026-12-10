@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import tempfile
@@ -7,6 +8,9 @@ import imageio.v3 as imageio
 import numpy as np
 import torch
 from torch_em.model import UNet3d
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+COMPARE_SCRIPT = os.path.join(REPO_ROOT, "scripts", "prediction", "compare_gridsearch.py")
 
 
 class TestIHCGridsearch(unittest.TestCase):
@@ -34,6 +38,11 @@ class TestIHCGridsearch(unittest.TestCase):
             imageio.imwrite(os.path.join(val_dir, f"sample_{i:02d}.tif"), image)
             imageio.imwrite(os.path.join(val_dir, f"sample_{i:02d}_annotations.tif"), label)
         return val_dir
+
+    def _add_empty_crop(self, val_dir):
+        image = np.random.default_rng(1).integers(0, 255, size=self.shape, dtype=np.uint16)
+        imageio.imwrite(os.path.join(val_dir, "sample_empty.tif"), image)
+        imageio.imwrite(os.path.join(val_dir, "sample_empty_annotations.tif"), np.zeros(self.shape, dtype=np.uint16))
 
     def test_find_image_label_pairs(self):
         from flamingo_tools.segmentation.gridsearch import _find_image_label_pairs
@@ -140,6 +149,163 @@ class TestIHCGridsearch(unittest.TestCase):
 
             self.assertEqual(params1, params2)
             self.assertAlmostEqual(score1, score2, places=6)
+
+    def test_gridsearch_skips_empty_annotation(self):
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
+        kwargs = dict(grid_search_values=self.GRID_SEARCH_VALUES, block_shape=(32, 64, 64), halo=(4, 8, 8))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=1)
+            model_path = self._create_model(tmp_dir)
+            params1, score1 = gridsearch_watershed_params(
+                val_dir, model_path, result_dir=os.path.join(tmp_dir, "without_empty"), **kwargs
+            )
+
+            self._add_empty_crop(val_dir)
+            result_dir = os.path.join(tmp_dir, "with_empty")
+            params2, score2 = gridsearch_watershed_params(val_dir, model_path, result_dir=result_dir, **kwargs)
+
+            self.assertEqual(os.listdir(result_dir), ["sample_00.json"])
+            self.assertEqual(params1, params2)
+            self.assertAlmostEqual(score1, score2, places=6)
+
+    def test_gridsearch_raises_without_objects(self):
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = os.path.join(tmp_dir, "val")
+            os.makedirs(val_dir)
+            self._add_empty_crop(val_dir)
+            # No prediction runs for an empty crop, so the model path is not read.
+            with self.assertRaises(ValueError):
+                gridsearch_watershed_params(val_dir, "nonexistent_model.pt", grid_search_values=self.GRID_SEARCH_VALUES)
+
+    def test_load_gridsearch_results_ignores_empty_crop(self):
+        from flamingo_tools.segmentation.gridsearch import load_gridsearch_results
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=1)
+            self._add_empty_crop(val_dir)
+            result_dir = os.path.join(tmp_dir, "results")
+            os.makedirs(result_dir)
+            record = {"center_distance_threshold": 0.4, "boundary_distance_threshold": 0.4,
+                      "distance_smoothing": 0.0, "dice": 0.8}
+            for stem in ("sample_00", "sample_empty"):
+                with open(os.path.join(result_dir, f"{stem}.json"), "w") as fh:
+                    json.dump([record], fh)
+
+            table = load_gridsearch_results(result_dir, val_dir)
+            self.assertEqual(table["crop"].tolist(), ["sample_00"])
+            self.assertEqual(set(table.columns), {"crop", *record})
+
+            os.remove(os.path.join(result_dir, "sample_00.json"))
+            with self.assertRaises(FileNotFoundError):
+                load_gridsearch_results(result_dir, val_dir)
+
+    def test_get_or_compute_best_params_params_path(self):
+        from flamingo_tools.segmentation.gridsearch import get_or_compute_best_params
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=1)
+            model_path = self._create_model(tmp_dir)
+            params_path = os.path.join(tmp_dir, "other_val_set", "best_params.json")
+
+            params, score = get_or_compute_best_params(
+                model_path, val_dir,
+                grid_search_values=self.GRID_SEARCH_VALUES,
+                params_path=params_path,
+                block_shape=(32, 64, 64), halo=(4, 8, 8),
+            )
+
+            self.assertTrue(os.path.exists(params_path))
+            self.assertFalse(os.path.exists(os.path.splitext(model_path)[0] + "_best_params.json"))
+            with open(params_path) as fh:
+                self.assertEqual(json.load(fh), {"params": params, "score": score})
+
+
+def _load_compare_script():
+    spec = importlib.util.spec_from_file_location("compare_gridsearch", COMPARE_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestCompareGridsearch(unittest.TestCase):
+    # Two animals: A-1 with the left and right cochlea, B-2 with one cochlea.
+    CROPS = ("A-1-L_crop_0_Vglut3", "A-1-R_crop_0_Vglut3", "B-2-L_crop_0_Vglut3")
+    # (center, boundary, smoothing) -> Dice per crop of model 'a'.
+    DICE_A = {(0.4, 0.5, 0.0): [0.6, 0.7, 0.8], (0.6, 0.5, 0.0): [0.5, 0.5, 0.5]}
+
+    def setUp(self):
+        self.compare_gridsearch = _load_compare_script()
+        self.tmp_dir = tempfile.mkdtemp()
+        self.val_dir = os.path.join(self.tmp_dir, "val")
+        os.makedirs(self.val_dir)
+        labels = np.zeros((2, 4, 4), dtype=np.uint16)
+        labels[0, :2, :2] = 1
+        for crop in self.CROPS:
+            imageio.imwrite(os.path.join(self.val_dir, f"{crop}.tif"), labels)
+            imageio.imwrite(os.path.join(self.val_dir, f"{crop}_annotations.tif"), labels)
+        imageio.imwrite(os.path.join(self.val_dir, "C-3-L_empty.tif"), labels)
+        imageio.imwrite(os.path.join(self.val_dir, "C-3-L_empty_annotations.tif"), np.zeros_like(labels))
+        # Model 'b' is 0.1 better than 'a' at every combination.
+        self.results = {"a": self._write_results("a", 0.0), "b": self._write_results("b", 0.1)}
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp_dir)
+
+    def _write_results(self, name, offset):
+        folder = os.path.join(self.tmp_dir, name)
+        os.makedirs(folder)
+        for i, crop in enumerate(self.CROPS):
+            records = [{"center_distance_threshold": c, "boundary_distance_threshold": b, "distance_smoothing": s,
+                        "dice": dice[i] + offset} for (c, b, s), dice in self.DICE_A.items()]
+            with open(os.path.join(folder, f"{crop}.json"), "w") as fh:
+                json.dump(records, fh)
+        return folder
+
+    def test_compare(self):
+        summary, per_crop, deltas = self.compare_gridsearch.compare(
+            self.results, self.val_dir, "a", fixed={"center_distance_threshold": 0.6,
+                                                    "boundary_distance_threshold": 0.5, "distance_smoothing": 0.0},
+        )
+        self.assertEqual(per_crop["crop"].tolist(), list(self.CROPS))
+        self.assertEqual(per_crop["animal"].tolist(), ["A-1", "A-1", "B-2"])
+        best = summary.set_index("model")
+        self.assertEqual(best.loc["a", "center_distance_threshold"], 0.4)
+        self.assertAlmostEqual(best.loc["a", "mean_dice"], 0.7)
+        self.assertAlmostEqual(best.loc["b", "mean_dice"], 0.8)
+        self.assertAlmostEqual(best.loc["a", "mean_dice_fixed"], 0.5)
+        self.assertIn("center_distance_threshold at grid minimum", best.loc["a", "notes"])
+
+        overall = deltas[deltas["stratum"] == "all"].iloc[0]
+        self.assertEqual(overall["model"], "b")
+        self.assertEqual((overall["crops"], overall["animals"]), (3, 2))
+        self.assertAlmostEqual(overall["delta"], 0.1)
+        self.assertAlmostEqual(overall["ci_low"], 0.1)
+        self.assertAlmostEqual(overall["ci_high"], 0.1)
+
+    def test_animal_delta_weights_animals_equally(self):
+        import pandas as pd
+        delta = pd.Series([0.0, 0.2, 1.0], index=list(self.CROPS))
+        animals = pd.Series(["A-1", "A-1", "B-2"], index=list(self.CROPS))
+        result = self.compare_gridsearch.animal_delta(delta, animals)
+        # Per animal: 0.1 and 1.0, so the mean over the animals is 0.55, not the crop mean 0.4.
+        self.assertAlmostEqual(result["delta"], 0.55)
+
+    def test_errors(self):
+        with self.assertRaises(ValueError):
+            self.compare_gridsearch.compare(self.results, self.val_dir, "missing")
+        with self.assertRaises(ValueError):
+            self.compare_gridsearch.compare(
+                self.results, self.val_dir, "a",
+                fixed={"center_distance_threshold": 0.9, "boundary_distance_threshold": 0.5,
+                       "distance_smoothing": 0.0},
+            )
+        with self.assertRaises(ValueError):
+            self.compare_gridsearch.parse_results(["a=x", "a=y"])
+        with self.assertRaises(ValueError):
+            self.compare_gridsearch.parse_results(["no_folder"])
+
+    def test_left_out_crops(self):
+        self.assertEqual(self.compare_gridsearch.left_out_crops(self.val_dir, self.CROPS), ["C-3-L_empty"])
 
 
 if __name__ == "__main__":

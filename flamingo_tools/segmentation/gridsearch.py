@@ -11,6 +11,7 @@ import os
 from glob import glob
 
 import imageio.v3 as imageio
+import pandas as pd
 from elf.evaluation.dice import symmetric_best_dice_score
 from tqdm import tqdm
 
@@ -39,6 +40,11 @@ def _find_image_label_pairs(val_dir, annotation_suffix=_ANNOTATION_SUFFIX):
     return pairs
 
 
+def _has_objects(label_path):
+    """Return True if the annotation at *label_path* holds at least one object."""
+    return bool(imageio.imread(label_path).any())
+
+
 def gridsearch_watershed_params(
     val_dir,
     model_path,
@@ -59,6 +65,10 @@ def gridsearch_watershed_params(
     written to ``<result_dir>/<image_stem>.json``.  Existing JSON files are
     re-used so the gridsearch can be resumed after interruption.
 
+    An image whose annotation has no object is skipped. The symmetric best-Dice
+    of such an image is 0 for every segmentation, so it only lowers the mean
+    of every parameter combination by the same amount.
+
     Args:
         val_dir: Directory containing TIF image / annotation pairs.
         model_path: Path to the model checkpoint or exported model file.
@@ -76,7 +86,7 @@ def gridsearch_watershed_params(
     Returns:
         Tuple ``(best_params, best_score)`` where *best_params* is a dict of
         parameter names to values and *best_score* is the mean
-        symmetric-best-Dice across all validation images.
+        symmetric-best-Dice across the validation images with annotated objects.
     """
     if grid_search_values is None:
         grid_search_values = DEFAULT_GRID_SEARCH_VALUES
@@ -97,9 +107,13 @@ def gridsearch_watershed_params(
 
     # records: list of dicts {param_key_0: v0, ..., "dice": score} per image per combo
     all_records = []
+    skipped = []
 
     for image_path, label_path in pairs:
         image_stem = os.path.splitext(os.path.basename(image_path))[0]
+        if not _has_objects(label_path):
+            skipped.append(image_stem)
+            continue
 
         if result_dir is not None:
             cache_path = os.path.join(result_dir, f"{image_stem}.json")
@@ -138,6 +152,11 @@ def gridsearch_watershed_params(
 
         all_records.extend(image_records)
 
+    if skipped:
+        print(f"Skipped {len(skipped)} image(s) without annotated objects: {', '.join(skipped)}")
+    if not all_records:
+        raise ValueError(f"No image in {val_dir!r} has annotated objects.")
+
     # Average dice over images for each parameter combination.
     combo_totals = {}
     combo_counts = {}
@@ -155,31 +174,73 @@ def gridsearch_watershed_params(
     return best_params, float(best_score)
 
 
+def load_gridsearch_results(result_dir, val_dir, annotation_suffix=_ANNOTATION_SUFFIX):
+    """Load the per-image results of :func:`gridsearch_watershed_params`.
+
+    The images of *val_dir* select the result files. The rule for images without
+    annotated objects is the same as in the gridsearch: they are left out.
+
+    Args:
+        result_dir: Directory with the per-image JSON result files.
+        val_dir: The validation directory of the gridsearch.
+        annotation_suffix: Suffix distinguishing label files from image files.
+
+    Returns:
+        A table with one row per image and parameter combination, with the
+        columns ``crop`` (the image stem), the parameter names and ``dice``.
+
+    Raises:
+        FileNotFoundError: If an image with annotated objects has no result file,
+            for example after an interrupted gridsearch.
+    """
+    rows, missing = [], []
+    for image_path, label_path in _find_image_label_pairs(val_dir, annotation_suffix):
+        image_stem = os.path.splitext(os.path.basename(image_path))[0]
+        if not _has_objects(label_path):
+            continue
+        result_path = os.path.join(result_dir, f"{image_stem}.json")
+        if not os.path.exists(result_path):
+            missing.append(image_stem)
+            continue
+        with open(result_path) as fh:
+            rows.extend({"crop": image_stem, **record} for record in json.load(fh))
+    if missing:
+        raise FileNotFoundError(f"{result_dir!r} has no result for {len(missing)} image(s): {', '.join(missing)}")
+    if not rows:
+        raise ValueError(f"No image in {val_dir!r} has annotated objects.")
+    return pd.DataFrame(rows)
+
+
 def get_or_compute_best_params(
     model_path,
     val_dir,
     annotation_suffix=_ANNOTATION_SUFFIX,
     grid_search_values=None,
+    params_path=None,
     **gridsearch_kwargs,
 ):
     """Return the cached best watershed parameters for *model_path*, running gridsearch if needed.
 
-    The result is stored as ``<model_path_without_extension>_best_params.json``
-    alongside the model file.  Subsequent calls skip the gridsearch and return
-    the cached values immediately.
+    The result is stored in *params_path*. Subsequent calls skip the gridsearch
+    and return the cached values immediately.
 
     Args:
-        model_path: Path to the model file (used as the cache key).
+        model_path: Path to the model file.
         val_dir: Directory containing TIF image / annotation pairs.
         annotation_suffix: Suffix distinguishing label files from image files.
         grid_search_values: Parameter sweep dict forwarded to :func:`gridsearch_watershed_params`.
+        params_path: The JSON file of the best parameters. Default:
+            ``<model_path_without_extension>_best_params.json`` next to the model.
+            The slurm-workflows deployment reads this default file of a model
+            folder (``best_best_params.json`` for ``best.pt``). Give another
+            path to search a model on another validation set.
         **gridsearch_kwargs: Additional keyword arguments forwarded to
             :func:`gridsearch_watershed_params` (e.g. ``block_shape``, ``halo``, ``min_size``).
 
     Returns:
         Tuple ``(best_params, best_score)``.
     """
-    cache_path = os.path.splitext(model_path)[0] + "_best_params.json"
+    cache_path = os.path.splitext(model_path)[0] + "_best_params.json" if params_path is None else params_path
 
     if os.path.exists(cache_path):
         with open(cache_path) as fh:
@@ -187,6 +248,8 @@ def get_or_compute_best_params(
         print(f"Loaded cached best params from {cache_path}")
         return data["params"], data["score"]
 
+    # Create the folder before the search, so that a long search does not fail at the end.
+    os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
     best_params, best_score = gridsearch_watershed_params(
         val_dir, model_path,
         annotation_suffix=annotation_suffix,
