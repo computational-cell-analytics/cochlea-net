@@ -332,10 +332,17 @@ def build_cochlea(output, cochlea, overwrite=False):
             "written": {scale: sorted(list(index) for index in changed[scale]) for scale in SCALES}}
     with open(os.path.join(output, f"build_{cochlea}.json"), "w") as f:
         json.dump(info, f)
-    summary = {key: value for key, value in info.items() if key not in ("written", "commit", "uncommitted")}
-    summary.update({f"written_{scale}": len(changed[scale]) for scale in SCALES})
-    summary.update({f"stored_{scale}": len(stored_chunks(base, scale)) for scale in SCALES})
+    summary = build_summary(output, info)
     print(summary)
+    return summary
+
+
+def build_summary(output, info):
+    """The row of a build in the results table: the build record without the chunk lists, with the chunk counts."""
+    summary = {key: value for key, value in info.items() if key not in ("written", "commit", "uncommitted")}
+    summary.update({f"written_{scale}": len(info["written"][scale]) for scale in SCALES})
+    base = base_folder(output, info["cochlea"])
+    summary.update({f"stored_{scale}": len(stored_chunks(base, scale)) for scale in SCALES})
     return summary
 
 
@@ -518,16 +525,15 @@ def run_command(command, confirm):
 
 def upload(output, cochlea_list, confirm):
     """The version to the bucket and its source in the S3 dataset.json; without --confirm, print the commands."""
-    endpoint = SERVICE_ENDPOINT.rstrip("/")
     for cochlea in cochlea_list:
         name = version_name(cochlea)
         remote = f"{RCLONE_REMOTE}/{cochlea}"
+        repair = repair_command(output, cochlea)
+        preflight(output, cochlea, name, repair, confirm)
         rclone = ["rclone", "--transfers=16", "--checkers=16"]
         run_command(rclone + ["copy", version_folder(output, cochlea), f"{remote}/images/ome-zarr/{name}.ome.zarr"],
                     confirm)
         run_command(rclone + ["copy", table_folder(output, cochlea), f"{remote}/tables/{name}"], confirm)
-        repair = ["slurm_wf.add_s3_dataset", "-p", os.path.join(output, "mobie"), "-r", RCLONE_REMOTE, "-d", cochlea,
-                  "--repair", "-e", endpoint]
         preview = os.path.join(output, f"dataset_{cochlea}.json")
         run_command(repair + ["-o", preview], confirm)
         if not confirm:
@@ -544,21 +550,50 @@ def upload(output, cochlea_list, confirm):
                   f"equal: {local_files == remote_files}")
 
 
+def repair_command(output, cochlea):
+    """The command that registers the unlisted data of a cochlea in the S3 dataset.json (add -o for a preview)."""
+    return ["slurm_wf.add_s3_dataset", "-p", os.path.join(output, "mobie"), "-r", RCLONE_REMOTE, "-d", cochlea,
+            "--repair", "-e", SERVICE_ENDPOINT.rstrip("/")]
+
+
+def repair_changes(remote_file, preview):
+    """The sources that the repaired dataset.json `preview` adds to the S3 file, whether it keeps every entry and
+    view of the S3 file, and the repaired content."""
+    before = json.loads(subprocess.run(["rclone", "cat", remote_file], capture_output=True, text=True,
+                                       check=True).stdout)
+    with open(preview) as f:
+        after = json.load(f)
+    added = set(after["sources"]) - set(before["sources"])
+    kept = all(after["sources"].get(key) == value for key, value in before["sources"].items())
+    kept = kept and all(after["views"].get(key) == value for key, value in before["views"].items())
+    return added, kept, after
+
+
+def preflight(output, cochlea, name, repair, confirm):
+    """Before the copy: a repair of the bucket as it is may register no source but `name`.
+
+    Other unlisted data would make `check_repair` refuse the registration after the copy. `name` itself is allowed,
+    so that an interrupted upload can resume.
+    """
+    preview = os.path.join(output, f"dataset_{cochlea}_{name}_before.json")
+    run_command(repair + ["-o", preview], confirm)
+    if not confirm:
+        return
+    added, kept, _ = repair_changes(f"{RCLONE_REMOTE}/{cochlea}/dataset.json", preview)
+    if not added <= {name} or not kept:
+        raise RuntimeError(f"{cochlea}: the repair of the bucket would register {sorted(added - {name})} or change "
+                           f"an entry. Nothing was copied.")
+
+
 def check_repair(remote_file, preview, name, source_type="segmentation"):
     """The repaired dataset.json adds only `name` and changes no entry.
 
     A segmentation needs its image data (local and S3) and a table; a spot source needs its table, its unit and its
     bounding box.
     """
-    before = json.loads(subprocess.run(["rclone", "cat", remote_file], capture_output=True, text=True,
-                                       check=True).stdout)
-    with open(preview) as f:
-        after = json.load(f)
+    added, kept, after = repair_changes(remote_file, preview)
     entry = after["sources"].get(name, {})
     print(json.dumps(entry, indent=1))
-    added = set(after["sources"]) - set(before["sources"])
-    kept = all(after["sources"].get(key) == value for key, value in before["sources"].items())
-    kept = kept and all(after["views"].get(key) == value for key, value in before["views"].items())
     data = entry.get(source_type, {})
     if source_type == "segmentation":
         complete = "tableData" in data and {"ome.zarr", "ome.zarr.s3"} <= set(data.get("imageData", {}))
@@ -573,13 +608,16 @@ def check_repair(remote_file, preview, name, source_type="segmentation"):
 
 # Step record.
 
-def record_cochlea(output, cochlea):
-    """The record of a version: base, method, settings, code commit and the counts."""
+def record_cochlea(output, cochlea, checks="step3_check.tsv"):
+    """The record of a version: base, method, settings, code commit and the counts.
+
+    `checks` is the results table with the checks of the build.
+    """
     with open(os.path.join(output, f"build_{cochlea}.json")) as f:
         info = json.load(f)
     if info["uncommitted"]:
         raise RuntimeError(f"The build of {cochlea} ran with uncommitted code; commit and build again.")
-    checks = pd.read_csv(os.path.join(RESULTS, "step3_check.tsv"), sep="\t")
+    checks = pd.read_csv(os.path.join(RESULTS, checks), sep="\t")
     checks = checks[checks["cochlea"] == cochlea]
     if len(checks) == 0 or not checks["pass"].all():
         raise RuntimeError(f"The version of {cochlea} has no passed check.")

@@ -29,7 +29,7 @@ from scipy.stats import spearmanr
 
 from flamingo_tools.postprocessing.ihc_cochlea_correction import version_patches
 from flamingo_tools.postprocessing.ihc_quality import ihc_row_quality
-from flamingo_tools.s3_utils import BUCKET_NAME, SERVICE_ENDPOINT, create_s3_target, get_s3_path, read_table
+from flamingo_tools.s3_utils import BUCKET_NAME, create_s3_target, get_s3_path, read_table
 from flamingo_tools.segmentation.synapse_detection import map_and_filter_detections
 
 from common import VOXEL_SIZE, model_version, production_path_components, production_row
@@ -39,7 +39,8 @@ from endpoints import MANY_SYNAPSES, SYNAPSE_DISTANCE
 from shape_files import tonotopic_path
 from version_source import (
     DEFAULT_OUTPUT, PILOT, RCLONE_REMOTE, RECORDS, RESULTS, base_folder, check_repair, chunk_files, code_commit,
-    correction_name, run_command, table_folder, update_results, version_folder, version_name,
+    correction_name, preflight, repair_command, run_command, table_folder, update_results, version_folder,
+    version_name,
 )
 
 SYNAPSE_MODEL = "synapse_v12"
@@ -400,13 +401,12 @@ def analyse(output, cochlea_list, prefix="step4"):
 
 def upload(output, cochlea_list, confirm):
     """The table folder to the bucket and the spot source in the S3 dataset.json; without --confirm, print only."""
-    endpoint = SERVICE_ENDPOINT.rstrip("/")
     for cochlea in cochlea_list:
         name = version_source(cochlea)
         remote = f"{RCLONE_REMOTE}/{cochlea}"
+        repair = repair_command(output, cochlea)
+        preflight(output, cochlea, name, repair, confirm)
         run_command(["rclone", "copy", synapse_folder(output, cochlea), f"{remote}/tables/{name}"], confirm)
-        repair = ["slurm_wf.add_s3_dataset", "-p", os.path.join(output, "mobie"), "-r", RCLONE_REMOTE, "-d", cochlea,
-                  "--repair", "-e", endpoint]
         preview = os.path.join(output, f"dataset_{cochlea}_{name}.json")
         run_command(repair + ["-o", preview], confirm)
         if not confirm:
@@ -425,9 +425,12 @@ def upload(output, cochlea_list, confirm):
 
 # Step readers.
 
-def readers(output, cochlea_list):
-    """`get_mapped_table` and `get_synapse_table` on the uploaded sources give the counts of `analyse`."""
-    cells = read_tsv(os.path.join(output, "step4_cells.tsv"))
+def readers(output, cochlea_list, cells="step4_cells.tsv", results="step4_readers.tsv"):
+    """`get_mapped_table` and `get_synapse_table` on the uploaded sources give the counts of `analyse`.
+
+    `cells` is the cell table of `analyse` in the output folder; `results` is the results table of this check.
+    """
+    cells = read_tsv(os.path.join(output, cells))
     s3 = create_s3_target()
     rows = []
     for cochlea in cochlea_list:
@@ -441,23 +444,24 @@ def readers(output, cochlea_list):
                      "synapses": len(synapses), "without_signal": int(synapses["signal"].isna().sum()),
                      "mean_mapped": mapped["syn_per_IHC"].mean(), "mean_local": local.mean()})
         print(rows[-1])
-    table = update_results("step4_readers.tsv", pd.DataFrame(rows))
+    table = update_results(results, pd.DataFrame(rows))
     if not (table["counts_equal"].all() and (table["without_signal"] == 0).all()):
         raise RuntimeError("The readers differ from the local counts.")
 
 
 # Step record.
 
-def record_cochlea(output, cochlea):
+def record_cochlea(output, cochlea, checks="step4_check.tsv", summary="step4_summary.tsv"):
+    """The record of a synapse version. `checks` and `summary` are the results tables of `check` and `analyse`."""
     with open(work_file(output, cochlea, "match.json")) as f:
         info = json.load(f)
     if info["uncommitted"]:
         raise RuntimeError(f"The match of {cochlea} ran with uncommitted code; commit and match again.")
-    checks = read_tsv(os.path.join(RESULTS, "step4_check.tsv"))
+    checks = read_tsv(os.path.join(RESULTS, checks))
     checks = checks[checks["cochlea"] == cochlea]
     if len(checks) == 0 or not checks["pass"].all():
         raise RuntimeError(f"The synapses of {cochlea} have no passed check.")
-    summary = read_tsv(os.path.join(RESULTS, "step4_summary.tsv"))
+    summary = read_tsv(os.path.join(RESULTS, summary))
     summary = summary[summary["cochlea"] == cochlea].set_index("variant")
     name = info["source"]
     record = {
