@@ -29,7 +29,7 @@ COHORTS = ["mwfls", "idisco"]
 SGN_VERSION = {"idisco": "SGN_v2", "mwfls": "SGN_v3"}
 # The synapse model of the main panels (--synapse_model): the synapse source and the IHC segmentation
 # that its synapses are matched to. "v3" gives the sources of SYNAPSE_DICT for the cochleae of COHORTS.
-# "v12_pp1" is "v12" on the post-processed IHC_v11b (scripts/ihc_postprocessing, README sections 18-21).
+# "v12_pp1" is "v12" on the post-processed IHC_v11b (doc/ihc_postprocessing.md, scripts/ihc_postprocessing).
 SYNAPSE_MODELS = {
     "v3": {"IHC": "IHC_v11", "synapse": "synapse_v3_ihc_v11"},
     "v12": {"IHC": "IHC_v11b", "synapse": "synapse_v12_ihc_v11b"},

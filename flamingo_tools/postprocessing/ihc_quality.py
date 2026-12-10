@@ -2,7 +2,8 @@
 
 `ihc_row_quality` compares each row instance with its neighbours along the row, and `find_crop_centers_quality`
 places crops at the parts of the row with a moderate number of flagged instances, for example as candidates for new
-training crops. scripts/ihc_postprocessing/row_quality.py validates the measure on the annotated training crops.
+training crops. The validation of the measure on the annotated training crops
+(scripts/ihc_postprocessing/row_quality.py) is at the tag ihc-count-postprocessing-record.
 """
 from typing import List, Optional, Sequence, Tuple
 
@@ -58,7 +59,8 @@ def ihc_row_quality(
     Each row instance is compared with its neighbours along the central path of the row (`linked_row_path`),
     because the size of the IHCs follows the tonotopy. The default ranges are the 1-99 percentiles of the
     complete annotated IHCs in the refined IHC_v11 training crops (`gt_objects.tsv` of
-    scripts/ihc_postprocessing/shape_analysis.py). The classes are, in this order:
+    scripts/ihc_postprocessing/shape_analysis.py at the tag ihc-count-postprocessing-record). The classes are, in
+    this order:
     - 'off_row': the center is more than `max_path_distance` from the path.
     - 'merged': the size is above `size_range`. It counts round(size) - 1 errors.
     - 'fragment': the size is below `size_range`.

@@ -28,9 +28,10 @@ TIP_COLUMNS = ["side", "z", "y", "x", "label_id", "cell"]
 # tips in the MWfLS test crops.
 TIP_DISTANCE = (0.25, 1.0)
 # The shape of a normal IHC instance, from the annotated IHCs of the IHC_v11 training crops (1st-99th percentile;
-# `correction_settings` in scripts/ihc_postprocessing/shape_analysis.py): the length along the long axis is at most
-# 1.18 times the reference length (the 0.7 lower limit is the rule for a short instance), and the elongation (main
-# semi-axis / second semi-axis) is 1.19-3.02.
+# `correction_settings` in scripts/ihc_postprocessing/shape_analysis.py at the tag
+# ihc-count-postprocessing-record): the length along the long axis is at most 1.18 times the reference length (the
+# 0.7 lower limit is the rule for a short instance), and the elongation (main semi-axis / second semi-axis) is
+# 1.19-3.02.
 MAX_LENGTH_AXIS = 1.18
 ELONGATION = (1.19, 3.02)
 # Half widths in micrometer of the path smoothing and of the path window for the local axis, see correct_ihc_row.

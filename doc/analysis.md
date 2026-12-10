@@ -143,9 +143,9 @@ objects, windows = ihc_row_quality(read_table(table_path, s3=True), components,
 # The crop size is in micrometer, in (x, y, z) order.
 crops = find_crop_centers_quality(objects, n_crops=6, crop_size=(97.28, 194.56, 194.56))
 ```
-`scripts/ihc_postprocessing/row_quality.py` validates the measure on the annotated training crops, and it extracts
-the crops of `find_crop_centers_quality` with an issue table for `flamingo_tools.correct_annotation` (section 12
-of its [README](../scripts/ihc_postprocessing/README.md)).
+`scripts/ihc_postprocessing/row_quality.py` at the tag `ihc-count-postprocessing-record` validates the measure on the annotated
+training crops, and it extracts the crops of `find_crop_centers_quality` with an issue table for
+`flamingo_tools.correct_annotation` (section 12 of the README of that folder, at the same tag).
 
 ## Tonotopic mapping
 
@@ -717,7 +717,7 @@ Thus the synapse values are not comparable with the SGN and IHC values.
 `--synapse_model` of `plot_mwfls.py` selects the synapse detections of the main panels:
 - `v3` (default): the sources of `SYNAPSE_DICT`, `synapse_v3_ihc_v11` on `IHC_v11`.
 - `v12`: the v12-ens detections `synapse_v12_ihc_v11b`. They count for the IHCs of `IHC_v11b`, so the IHC counts also come from `IHC_v11b`. The supplement then shows the v12 synapses as a third model generation.
-- `v12_pp1`: `v12` on the post-processed IHC segmentation `IHC_v11b_pp1`, with the synapses `synapse_v12_ihc_v11b_pp1`. The post-processing corrects merged and split IHCs in the row, see `scripts/ihc_postprocessing/README.md`, sections 18-21. The supplement is that of `v12`, because a post-processing is no model.
+- `v12_pp1`: `v12` on the post-processed IHC segmentation `IHC_v11b_pp1`, with the synapses `synapse_v12_ihc_v11b_pp1`. The post-processing corrects merged and split IHCs in the row, see [the IHC post-processing documentation](ihc_postprocessing.md#whole-cochleae-and-versioned-sources). The supplement is that of `v12`, because a post-processing is no model.
 
 `IHC_v11b` and `IHC_v11b_pp1` have no VGlut3 object measures on S3.
 Thus run `v12` and `v12_pp1` with `--intensity SGN synapse`.
