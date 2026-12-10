@@ -1331,8 +1331,8 @@ A name is never reused. A new method or new settings get a new suffix.
 
 | version | base | method | record | cochleae | date |
 |---|---|---|---|---|---|
-| `IHC_v11b_pp1` | `IHC_v11b` | C1 with the all-D settings (sections 16 and 18), reference report only | `reproducibility/postprocessing/<cochlea>_IHC_v11b_pp1.json` | M_AMD_000126_R (pilot, on S3) | 2026-12-09 |
-| `synapse_v12_ihc_v11b_pp1` | `synapse_v12_ihc_v11b` | the base detections matched again to `IHC_v11b_pp1` (section 19) | `reproducibility/postprocessing/<cochlea>_synapse_v12_ihc_v11b_pp1.json` | M_AMD_000126_R (pilot, on S3) | 2026-12-09 |
+| `IHC_v11b_pp1` | `IHC_v11b` | C1 with the all-D settings (sections 16 and 18), reference report only | `reproducibility/postprocessing/<cochlea>_IHC_v11b_pp1.json` | every cochlea with an IHC_v11b processing entry (29, on S3): M_AMD_000126_R (pilot, 2026-12-09), the other 28 in section 21 | 2026-12-09, 2026-12-10 |
+| `synapse_v12_ihc_v11b_pp1` | `synapse_v12_ihc_v11b` | the base detections matched again to `IHC_v11b_pp1` (section 19) | `reproducibility/postprocessing/<cochlea>_synapse_v12_ihc_v11b_pp1.json` | the 10 cochleae with `synapse_v12_ihc_v11b` (on S3): M_AMD_000126_R (pilot), the other 5 MWfLS cochleae and M_LR_000226/227 (section 21) | 2026-12-09, 2026-12-10 |
 
 ## 19. Step 4 of the IHC count post-processing: the synapses of IHC_v11b_pp1
 
@@ -1564,3 +1564,131 @@ Result in the amended measure (`fp_artifact`: C0 4, C1 4, among them 704 and 705
 - Description: plane bootstrap CI of the F1 delta [0.000, +0.017]; 3 planes better, 0 worse, 9 equal (sign test
   p = 0.25). Without the 16 overlap points: F1 0.908 -> 0.916.
 - Per cochlea, the adjusted bias of 226_L moves away from 0 (+3.4% -> +5.1%); the rule uses the pooled bias.
+
+## 21. Step 5 of the IHC count post-processing, part A: the application of IHC_v11b_pp1
+
+Martin's decisions (2026-12-10, after T):
+- Every cochlea with an IHC_v11b processing entry gets `IHC_v11b_pp1`: 28 cochleae besides the pilot. C1 runs on
+  the 3 rows without a correction (M_AMD_000117_L, M_AMD_N179_L, M_AMD_N179_R). The other rows use their C1 run of
+  step 3 (`correct`). G_LR_000234_R stays out (IHC_v10).
+- Synapse versions only where `synapse_v12_ihc_v11b` is on S3: the 5 other MWfLS cochleae and the 4 T cochleae.
+  M_AMD_000117_L and M_AMD_N179_L/R have only v11 and v3 tables (CTBP2 and Homer1). They get no synapse version.
+- The figure readers select the version with `plot_mwfls.py --synapse_model v12_pp1`. `SYNAPSE_DICT` does not
+  change.
+
+### Method
+
+`apply_version.py`, in the output folder of step 3:
+
+```
+python apply_version.py correct              # C1 on the rows without a correction; row counts, doubtful windows
+python apply_version.py build                # the versions and the 15 checks of step 3
+python apply_version.py synapses             # the synapse versions, the 7 checks of step 4, the step 4 analysis
+python apply_version.py upload [--confirm]   # per cochlea the version, then its synapse version
+python apply_version.py readers              # S3 tables = local tables; figure readers = local counts
+python apply_version.py record               # the record files
+```
+
+- The script calls the functions of `version_source.py` and `synapse_version.py` per cochlea. Its tables are
+  `results/step5_A_*.tsv`. The tables of steps 3, 4 and 5T do not change.
+- The versions of the 4 T cochleae (`frozen_test.py whole`, commit 9a0f650) are the tested versions. They get the
+  checks again, but no new build and no new match. The build code did not change after 9a0f650. A further check
+  confirms that their S3 base synapse tables did not change after the match.
+- The 5 MWfLS versions of step 4 ran with uncommitted code. They are built and matched again at a commit. Their
+  patches, `maxId` and written chunks equal the step 4 builds.
+- Upload pre-flight (new in `version_source.upload` and `synapse_version.upload`): before the copy, a repair preview
+  of the bucket may register no source but the version itself. Otherwise the upload stops before it copies
+  anything. Before this change, a refused registration (`check_repair`) left unregistered data in the bucket.
+- G_LR_000234_L has 3 data folders without a source: `tables/IHC_v5`, `tables/IHC_v6` and `tables/SGN_v2_DA`. Each
+  is a segmentation table without a volume in the bucket. The repair skips such a folder, because a MoBIE
+  segmentation needs image data. So the 3 folders stay unlisted, and the repair registers only `IHC_v11b_pp1`.
+
+### Result
+
+Builds and checks (`results/step5_A_{build,check}.tsv`): 24 builds at 5f338b4, the 4 T builds of 9a0f650. All 15
+checks pass in all 28 cochleae.
+
+Count (row + gap cells), `results/step5_A_{row_quality,doubtful}.tsv`:
+
+| cochlea | row | gap cells | count | change | flagged | removed | doubtful windows |
+|---|---|---|---|---|---|---|---|
+| G_EK_000233_L | 871 -> 831 | 57 -> 84 | 928 -> 915 | -1.4% | 179 -> 111 | 13 | 7 / 88, 7.5% |
+| G_LR_000234_L | 727 -> 701 | 20 -> 26 | 747 -> 727 | -2.7% | 59 -> 30 | 5 | 0 / 67 |
+| M_AMD_000088_R | 603 -> 564 | 9 -> 19 | 612 -> 583 | -4.7% | 243 -> 43 | 1 | 1 / 43, 1.3% |
+| M_AMD_000112_L | 507 -> 495 | 2 -> 13 | 509 -> 508 | -0.2% | 230 -> 54 | 1 | 3 / 38, 6.3% |
+| M_AMD_000117_L | 577 -> 548 | 12 -> 34 | 589 -> 582 | -1.2% | 270 -> 109 | 4 | 3 / 45, 7.8% |
+| M_AMD_000126_L | 589 -> 599 | 16 -> 27 | 605 -> 626 | +3.5% | 145 -> 41 | 2 | 1 / 46, 2.7% |
+| M_AMD_000127_L | 540 -> 542 | 8 -> 9 | 548 -> 551 | +0.5% | 175 -> 49 | 2 | 1 / 42, 3.9% |
+| M_AMD_000127_R | 527 -> 506 | 9 -> 21 | 536 -> 527 | -1.7% | 221 -> 78 | 2 | 2 / 38, 3.6% |
+| M_AMD_000137_L | 602 -> 640 | 14 -> 11 | 616 -> 651 | +5.7% | 158 -> 67 | 0 | 1 / 48, 1.7% |
+| M_AMD_000137_R | 626 -> 640 | 11 -> 27 | 637 -> 667 | +4.7% | 207 -> 85 | 7 | 2 / 51, 3.5% |
+| M_AMD_N140_L | 635 -> 642 | 4 -> 9 | 639 -> 651 | +1.9% | 65 -> 32 | 1 | 1 / 50, 2.7% |
+| M_AMD_N140_R | 643 -> 613 | 0 -> 9 | 643 -> 622 | -3.3% | 122 -> 29 | 0 | 0 / 46 |
+| M_AMD_N142_L | 561 -> 566 | 4 -> 9 | 565 -> 575 | +1.8% | 125 -> 22 | 0 | 0 / 43 |
+| M_AMD_N142_R | 610 -> 594 | 10 -> 17 | 620 -> 611 | -1.5% | 138 -> 46 | 3 | 3 / 50, 5.4% |
+| M_AMD_N153_L | 628 -> 661 | 14 -> 9 | 642 -> 670 | +4.4% | 108 -> 49 | 0 | 0 / 46 |
+| M_AMD_N179_L | 421 -> 428 | 69 -> 91 | 490 -> 519 | +5.9% | 275 -> 193 | 0 | 8 / 43, 15.2% |
+| M_AMD_N179_R | 567 -> 574 | 32 -> 39 | 599 -> 613 | +2.3% | 104 -> 44 | 2 | 0 / 50 |
+| M_AMD_N75_L | 580 -> 602 | 10 -> 11 | 590 -> 613 | +3.9% | 120 -> 50 | 0 | 0 / 45 |
+| M_AMD_N75_R | 508 -> 530 | 29 -> 35 | 537 -> 565 | +5.2% | 149 -> 64 | 1 | 1 / 42, 2.0% |
+| M_AMD_N89_L | 640 -> 638 | 27 -> 43 | 667 -> 681 | +2.1% | 258 -> 128 | 1 | 8 / 48, 13.6% |
+| M_AMD_N97_L | 620 -> 574 | 41 -> 54 | 661 -> 628 | -5.0% | 182 -> 56 | 8 | 5 / 50, 4.4% |
+| M_AMD_OTOF1_L | 596 -> 594 | 10 -> 15 | 606 -> 609 | +0.5% | 176 -> 134 | 1 | 3 / 46, 6.9% |
+| M_AMD_OTOF2_L | 634 -> 636 | 4 -> 9 | 638 -> 645 | +1.1% | 107 -> 97 | 0 | 1 / 48, 2.4% |
+| M_LR_000226_L | 623 -> 570 | 7 -> 31 | 630 -> 601 | -4.6% | 253 -> 50 | 3 | 2 / 43, 5.0% |
+| M_LR_000226_R | 633 -> 631 | 10 -> 13 | 643 -> 644 | +0.2% | 46 -> 23 | 0 | 0 / 49 |
+| M_LR_000227_L | 620 -> 640 | 0 -> 5 | 620 -> 645 | +4.0% | 63 -> 10 | 0 | 0 / 47 |
+| M_LR_000227_R | 636 -> 636 | 1 -> 1 | 637 -> 637 | +0.0% | 35 -> 5 | 0 | 0 / 48 |
+| M_LR_000249_R | 619 -> 620 | 13 -> 13 | 632 -> 633 | +0.2% | 112 -> 64 | 0 | 2 / 48, 3.4% |
+
+- 28 rows: count 17,386 -> 17,499 (row 16,943 -> 16,815, gap cells 443 -> 684). Per row, the median change is +0.5%
+  (-5.0% to +5.9%). Flagged instances (`ihc_row_quality`): 4,325 -> 1,763. Removed row labels: 57.
+- Doubtful windows: 55 of 1,348 in 19 rows, with 584 of the 16,943 row instances (3.4%). The largest fractions are
+  M_AMD_N179_L 15.2% (8 windows, 6 unreliable) and M_AMD_N89_L 13.6% (as in section 18).
+- The 3 new rows: M_AMD_000117_L 589 -> 582, M_AMD_N179_L 490 -> 519, M_AMD_N179_R 599 -> 613. M_AMD_N179_L has the
+  weakest base row (275 of 421 instances flagged, 69 gap cells), and 193 stay flagged.
+- The OTOF cochleae keep most of their flags (176 -> 134, 107 -> 97; 24% and 9% fewer). M_AMD_N179_L loses 30%,
+  G_EK_000233_L 38%, and the other 24 rows 43-86%.
+
+Synapses per IHC (`results/step5_A_synapse_{check,summary,bins,transitions}.tsv`; all 7 checks of step 4 pass in the
+9 cochleae; the step 4 and step 5T numbers repeat):
+
+| cochlea | cells | row synapses | mean | SD | no synapse | > 2x local | rho with n_rel |
+|---|---|---|---|---|---|---|---|
+| M_AMD_000126_L | 589 -> 599 | 6570 -> 6570 | 11.15 -> 10.97 | 6.8 -> 4.8 | 29 -> 6 | 20 -> 2 | 0.44 -> 0.23 |
+| M_AMD_000127_L | 540 -> 542 | 6809 -> 6804 | 12.61 -> 12.55 | 9.8 -> 7.9 | 52 -> 29 | 32 -> 17 | 0.37 -> 0.25 |
+| M_AMD_000127_R | 527 -> 506 | 4914 -> 4914 | 9.32 -> 9.71 | 6.6 -> 5.3 | 59 -> 25 | 31 -> 7 | 0.37 -> 0.22 |
+| M_AMD_000137_L | 602 -> 640 | 3642 -> 3642 | 6.05 -> 5.69 | 4.6 -> 3.8 | 65 -> 45 | 49 -> 22 | 0.29 -> 0.11 |
+| M_AMD_000137_R | 626 -> 640 | 8753 -> 8697 | 13.98 -> 13.59 | 10.1 -> 5.7 | 54 -> 14 | 34 -> 3 | 0.41 -> 0.22 |
+| M_LR_000226_L | 623 -> 570 | 8667 -> 8667 | 13.91 -> 15.21 | 10.1 -> 4.6 | 100 -> 5 | 37 -> 5 | 0.55 -> 0.46 |
+| M_LR_000226_R | 633 -> 631 | 8247 -> 8247 | 13.03 -> 13.07 | 4.9 -> 4.4 | 17 -> 10 | 8 -> 5 | 0.24 -> 0.19 |
+| M_LR_000227_L | 620 -> 640 | 8861 -> 8861 | 14.29 -> 13.85 | 5.7 -> 3.6 | 14 -> 0 | 2 -> 1 | 0.31 -> 0.24 |
+| M_LR_000227_R | 636 -> 636 | 8910 -> 8910 | 14.01 -> 14.01 | 4.9 -> 4.1 | 15 -> 5 | 6 -> 5 | 0.28 -> 0.21 |
+
+- 9 cochleae: cells 5,396 -> 5,404, row synapses 65,373 -> 65,312; cells without a synapse 405 -> 139; cells above
+  2 times the local median 219 -> 67. The mean of the 9 cochlea means is 12.04 -> 12.07. The SD is lower in all 9.
+
+Upload (2026-12-10, Martin's go; `results/step5_A_upload.tsv`):
+- 28 IHC versions (image data and table folder) and 9 synapse table folders: `rclone check` shows 0 differences in
+  all 65 folders (74,635 files).
+- Each S3 `dataset.json` gets only the expected sources (`IHC_v11b_pp1`, and `synapse_v12_ihc_v11b_pp1` for the 9
+  cochleae) and their views. No other entry changes. The pre-flight added nothing in any cochlea.
+
+Readers (`results/step5_A_readers.tsv`, `results/step5_A_synapse_readers.tsv`):
+- The S3 table of each of the 29 versions (pilot included) equals the local table.
+- `get_mapped_table` gives the C1 row in the 10 cochleae of the figure registry. These counts are the
+  `IHC_v11b_pp1` entries of `util.VALUE_DICT`: 126_L 599, 126_R 672, 127_L 542, 127_R 506, 137_L 640, 137_R 640,
+  226_L 570, 226_R 631, 227_L 640, 227_R 636.
+- `get_synapse_table` gives the local synapses per IHC in the 9 cochleae, and every counted synapse has a CTBP2
+  signal.
+- New reader entries:
+  - `util.COCHLEA_DICT`: `IHC_v11b_pp1` with the components of `IHC_v11b` (127_R: [1, 2, 3, 4, 5]);
+  - `plot_mwfls.SYNAPSE_MODELS["v12_pp1"]` (`--synapse_model v12_pp1`): `IHC_v11b_pp1` and
+    `synapse_v12_ihc_v11b_pp1`. The supplement keeps the model generations of `v12`, because a post-processing is
+    no model;
+  - `scripts/validation/IHCs/run_evaluation.py`: `IHC_v11b_pp1` for the 4 T cochleae.
+- The other 18 cochleae have no figure entry, so they get no reader entry.
+
+Records: `reproducibility/postprocessing/<cochlea>_IHC_v11b_pp1.json` (28) and
+`<cochlea>_synapse_v12_ihc_v11b_pp1.json` (9). The records of the T cochleae name the commit 9a0f650; the
+others name 5f338b4 (IHC) and 0c16ac2 (synapses).

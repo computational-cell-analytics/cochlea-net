@@ -22,6 +22,7 @@ VALUE_DICT = {
             "IHC_v4c": {"count": 712},
             "IHC_v11": {"count": 654},
             "IHC_v11b": {"count": 623},
+            "IHC_v11b_pp1": {"count": 570},
         },
         "SGN": {
             "SGN_v2": {"count": 11153},
@@ -33,6 +34,7 @@ VALUE_DICT = {
             "IHC_v4c": {"count": 710},
             "IHC_v11": {"count": 633},
             "IHC_v11b": {"count": 633},
+            "IHC_v11b_pp1": {"count": 631},
         },
         "SGN": {
             "SGN_v2": {"count": 11398},
@@ -44,6 +46,7 @@ VALUE_DICT = {
             "IHC_v4c": {"count": 721},
             "IHC_v11": {"count": 615},
             "IHC_v11b": {"count": 620},
+            "IHC_v11b_pp1": {"count": 640},
         },
         "SGN": {
             "SGN_v2": {"count": 10333},
@@ -55,6 +58,7 @@ VALUE_DICT = {
             "IHC_v4c": {"count": 675},
             "IHC_v11": {"count": 635},
             "IHC_v11b": {"count": 636},
+            "IHC_v11b_pp1": {"count": 636},
         },
         "SGN": {
             "SGN_v2": {"count": 11820},
@@ -67,6 +71,7 @@ VALUE_DICT = {
             "IHC_v9": {"count": 665},
             "IHC_v11": {"count": 584},
             "IHC_v11b": {"count": 589},
+            "IHC_v11b_pp1": {"count": 599},
         },
         "SGN": {
             "SGN_v2": {"count": 11360},
@@ -78,6 +83,7 @@ VALUE_DICT = {
             "IHC_v9": {"count": 669},
             "IHC_v11": {"count": 704},
             "IHC_v11b": {"count": 699},
+            "IHC_v11b_pp1": {"count": 672},
         },
         "SGN": {
             "SGN_v2": {"count": 10751},
@@ -89,6 +95,7 @@ VALUE_DICT = {
             "IHC_v9": {"count": 617},
             "IHC_v11": {"count": 511},
             "IHC_v11b": {"count": 540},
+            "IHC_v11b_pp1": {"count": 542},
         },
         "SGN": {
             "SGN_v2": {"count": 1494},
@@ -100,6 +107,7 @@ VALUE_DICT = {
             "IHC_v9": {"count": 647},
             "IHC_v11": {"count": 525},
             "IHC_v11b": {"count": 527},
+            "IHC_v11b_pp1": {"count": 506},
         },
         "SGN": {
             "SGN_v2": {"count": 7860},
@@ -110,6 +118,7 @@ VALUE_DICT = {
         "IHC": {
             "IHC_v11": {"count": 601},
             "IHC_v11b": {"count": 602},
+            "IHC_v11b_pp1": {"count": 640},
         },
         "SGN": {
             "SGN_v2": {"count": 10495},
@@ -120,6 +129,7 @@ VALUE_DICT = {
         "IHC": {
             "IHC_v11": {"count": 671},
             "IHC_v11b": {"count": 626},
+            "IHC_v11b_pp1": {"count": 640},
         },
         "SGN": {
             "SGN_v2": {"count": 10142},

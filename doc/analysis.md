@@ -717,9 +717,10 @@ Thus the synapse values are not comparable with the SGN and IHC values.
 `--synapse_model` of `plot_mwfls.py` selects the synapse detections of the main panels:
 - `v3` (default): the sources of `SYNAPSE_DICT`, `synapse_v3_ihc_v11` on `IHC_v11`.
 - `v12`: the v12-ens detections `synapse_v12_ihc_v11b`. They count for the IHCs of `IHC_v11b`, so the IHC counts also come from `IHC_v11b`. The supplement then shows the v12 synapses as a third model generation.
+- `v12_pp1`: `v12` on the post-processed IHC segmentation `IHC_v11b_pp1`, with the synapses `synapse_v12_ihc_v11b_pp1`. The post-processing corrects merged and split IHCs in the row, see `scripts/ihc_postprocessing/README.md`, sections 18-21. The supplement is that of `v12`, because a post-processing is no model.
 
-`IHC_v11b` has no VGlut3 object measures on S3.
-Thus run `v12` with `--intensity SGN synapse`.
+`IHC_v11b` and `IHC_v11b_pp1` have no VGlut3 object measures on S3.
+Thus run `v12` and `v12_pp1` with `--intensity SGN synapse`.
 The IHC intensity cells of Table 3 then stay empty.
 Write the output to a separate folder, so that it does not replace the v3 panels:
 ```bash

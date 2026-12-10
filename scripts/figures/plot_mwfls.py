@@ -29,9 +29,11 @@ COHORTS = ["mwfls", "idisco"]
 SGN_VERSION = {"idisco": "SGN_v2", "mwfls": "SGN_v3"}
 # The synapse model of the main panels (--synapse_model): the synapse source and the IHC segmentation
 # that its synapses are matched to. "v3" gives the sources of SYNAPSE_DICT for the cochleae of COHORTS.
+# "v12_pp1" is "v12" on the post-processed IHC_v11b (scripts/ihc_postprocessing, README sections 18-21).
 SYNAPSE_MODELS = {
     "v3": {"IHC": "IHC_v11", "synapse": "synapse_v3_ihc_v11"},
     "v12": {"IHC": "IHC_v11b", "synapse": "synapse_v12_ihc_v11b"},
+    "v12_pp1": {"IHC": "IHC_v11b_pp1", "synapse": "synapse_v12_ihc_v11b_pp1"},
 }
 # The model generations of the supplementary comparison: the source of each structure. The
 # synapse source names the IHC segmentation that its synapses are matched to. IHC_v11b has the
@@ -43,8 +45,12 @@ MODEL_VERSIONS = {
     "mwfls_v12": {"SGN": "SGN_v3", "IHC": "IHC_v11b", "synapse": "synapse_v12_ihc_v11b"},
 }
 MODEL_LABELS = {"cochleanet": "CochleaNet models", "mwfls": "MWfLS models", "mwfls_v12": "MWfLS models, synapses v12"}
-# The model generations of the supplement for each synapse model of the main panels.
-SUPPLEMENT_MODELS = {"v3": ["cochleanet", "mwfls"], "v12": ["cochleanet", "mwfls", "mwfls_v12"]}
+# The model generations of the supplement for each synapse model of the main panels. The supplement
+# compares models, and a post-processing is no model, so "v12_pp1" has the generations of "v12".
+SUPPLEMENT_MODELS = {
+    "v3": ["cochleanet", "mwfls"], "v12": ["cochleanet", "mwfls", "mwfls_v12"],
+    "v12_pp1": ["cochleanet", "mwfls", "mwfls_v12"],
+}
 # The tick label of each source: the version of its model.
 VERSION_LABELS = {
     "SGN_v2": "v2", "SGN_v3": "v3", "IHC_v11": "v11", "IHC_v11b": "v11b",
@@ -1038,7 +1044,8 @@ def main():
                              "comparison of the CochleaNet models with the MWfLS models.")
     parser.add_argument("--synapse_model", choices=list(SYNAPSE_MODELS), default="v3",
                         help="Synapse model of the main panels, see SYNAPSE_MODELS. It also selects the IHC "
-                             "segmentation, and 'v12' adds the v12 synapses to the supplement. Default: v3")
+                             "segmentation: 'v12_pp1' uses the post-processed IHC_v11b. 'v12' and 'v12_pp1' add "
+                             "the v12 synapses to the supplement. Default: v3")
     args = parser.parse_args()
 
     os.makedirs(args.figure_dir, exist_ok=True)
