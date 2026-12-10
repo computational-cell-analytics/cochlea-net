@@ -174,6 +174,25 @@ class TestIHCGridsearch(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gridsearch_watershed_params(val_dir, "nonexistent_model.pt", grid_search_values=self.GRID_SEARCH_VALUES)
 
+    def test_get_or_compute_best_params_params_path(self):
+        from flamingo_tools.segmentation.gridsearch import get_or_compute_best_params
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=1)
+            model_path = self._create_model(tmp_dir)
+            params_path = os.path.join(tmp_dir, "other_val_set", "best_params.json")
+
+            params, score = get_or_compute_best_params(
+                model_path, val_dir,
+                grid_search_values=self.GRID_SEARCH_VALUES,
+                params_path=params_path,
+                block_shape=(32, 64, 64), halo=(4, 8, 8),
+            )
+
+            self.assertTrue(os.path.exists(params_path))
+            self.assertFalse(os.path.exists(os.path.splitext(model_path)[0] + "_best_params.json"))
+            with open(params_path) as fh:
+                self.assertEqual(json.load(fh), {"params": params, "score": score})
+
 
 if __name__ == "__main__":
     unittest.main()

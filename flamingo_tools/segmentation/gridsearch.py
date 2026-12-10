@@ -178,26 +178,31 @@ def get_or_compute_best_params(
     val_dir,
     annotation_suffix=_ANNOTATION_SUFFIX,
     grid_search_values=None,
+    params_path=None,
     **gridsearch_kwargs,
 ):
     """Return the cached best watershed parameters for *model_path*, running gridsearch if needed.
 
-    The result is stored as ``<model_path_without_extension>_best_params.json``
-    alongside the model file.  Subsequent calls skip the gridsearch and return
-    the cached values immediately.
+    The result is stored in *params_path*. Subsequent calls skip the gridsearch
+    and return the cached values immediately.
 
     Args:
-        model_path: Path to the model file (used as the cache key).
+        model_path: Path to the model file.
         val_dir: Directory containing TIF image / annotation pairs.
         annotation_suffix: Suffix distinguishing label files from image files.
         grid_search_values: Parameter sweep dict forwarded to :func:`gridsearch_watershed_params`.
+        params_path: The JSON file of the best parameters. Default:
+            ``<model_path_without_extension>_best_params.json`` next to the model.
+            The slurm-workflows deployment reads this default file of a model
+            folder (``best_best_params.json`` for ``best.pt``). Give another
+            path to search a model on another validation set.
         **gridsearch_kwargs: Additional keyword arguments forwarded to
             :func:`gridsearch_watershed_params` (e.g. ``block_shape``, ``halo``, ``min_size``).
 
     Returns:
         Tuple ``(best_params, best_score)``.
     """
-    cache_path = os.path.splitext(model_path)[0] + "_best_params.json"
+    cache_path = os.path.splitext(model_path)[0] + "_best_params.json" if params_path is None else params_path
 
     if os.path.exists(cache_path):
         with open(cache_path) as fh:
@@ -205,6 +210,8 @@ def get_or_compute_best_params(
         print(f"Loaded cached best params from {cache_path}")
         return data["params"], data["score"]
 
+    # Create the folder before the search, so that a long search does not fail at the end.
+    os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
     best_params, best_score = gridsearch_watershed_params(
         val_dir, model_path,
         annotation_suffix=annotation_suffix,

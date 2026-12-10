@@ -9,7 +9,7 @@ def main():
                     "The parameters 'center_distance_threshold', 'boundary_distance_threshold', "
                     "and 'distance_smoothing' are optimized during the process. "
                     "Images whose annotation has no object are skipped. "
-                    "The best parameters are saved next to the model as '<model>_best_params.json'. "
+                    "The best parameters are saved to '--params_file'. "
                     "If this file exists, the script loads it and does not search again."
     )
     parser.add_argument("-i", "--input", required=True,
@@ -17,6 +17,12 @@ def main():
     parser.add_argument("-m", "--model", required=True)
     parser.add_argument("-o", "--output_folder", type=str, default=None,
                         help="The folder for the scores per image, which let an interrupted search resume.")
+    parser.add_argument("--params_file", type=str, default=None,
+                        help="The JSON file of the best parameters. Default: '<model>_best_params.json' next to "
+                             "the model, e.g. 'best_best_params.json' for 'best.pt'. The slurm-workflows deployment "
+                             "reads this default file. Give another path to search a model on another validation "
+                             "set, e.g. IHC_v11 on the IHC_v12 val crops. Without it, an existing default file "
+                             "stops the search.")
     parser.add_argument("-b", "--block_shape", default=None, type=int, nargs=3)
     parser.add_argument("--halo", default=None, type=int, nargs=3)
     parser.add_argument("--center_distance_threshold", nargs="+", default=None, type=float,
@@ -39,6 +45,7 @@ def main():
         args.model,
         args.input,
         grid_search_values=grid_search_values,
+        params_path=args.params_file,
         result_dir=args.output_folder,
         block_shape=None if args.block_shape is None else tuple(args.block_shape),
         halo=None if args.halo is None else tuple(args.halo),
