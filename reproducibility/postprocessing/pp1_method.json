@@ -1,0 +1,37 @@
+{
+  "name": "pp1",
+  "description": "The full-row 3D correction C1 of an IHC row (flamingo_tools.postprocessing.ihc_cochlea_correction.correct_ihc_cochlea). The settings come from all annotated cells of the development set D of the IHC count post-processing (fold all_D, step 2, 2026-12-08). A post-processed version <base>_pp1 uses these settings without a change.",
+  "windows": {
+    "block": 120.0,
+    "halo": 30.0
+  },
+  "correction": {
+    "max_cell_size": 1.3899365320985668,
+    "max_cell_width": 1.4486826690943435,
+    "max_length_axis": 1.183258653937267,
+    "elongation": [
+      1.1943066613663469,
+      3.114862549053288
+    ],
+    "max_radius_factor": 1.0234515320967166
+  },
+  "tips": {
+    "min_prominence": 1.0,
+    "min_spacing": 4.5,
+    "tip_distance": [
+      0.3072434632482511,
+      1.0
+    ]
+  },
+  "screen": {
+    "size_range": [
+      0.6494816100517733,
+      1.42438707912449
+    ],
+    "axis_range": [
+      0.7122367117423795,
+      1.242572519888988
+    ],
+    "min_elongation": 1.1943066613663469
+  }
+}

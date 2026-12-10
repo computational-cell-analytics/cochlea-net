@@ -150,6 +150,11 @@ def counted_synapses(synapses: pd.DataFrame, ihc_ids, max_distance: float = 3.0)
     return synapses[keep]
 
 
+def spot_intensity_name(stain: str, synapse_source: str) -> str:
+    """The file name of the spot-intensity table of a stain in the table folder of a synapse source."""
+    return f"{stain}_{synapse_source.replace('_', '-')}_spot-intensity.tsv"
+
+
 def get_synapse_table(
     s3, cochlea: str, synapse_source: str, ihc_ids, max_distance: float = 3.0, stain: Optional[str] = None,
 ) -> pd.DataFrame:
@@ -174,7 +179,7 @@ def get_synapse_table(
     if stain is None:
         return synapses
 
-    measure_name = f"{stain}_{synapse_source.replace('_', '-')}_spot-intensity.tsv"
+    measure_name = spot_intensity_name(stain, synapse_source)
     measures = read_source_table(s3, cochlea, synapse_source, measure_name)
     columns = {f"{stain}_{measure}": measure for measure in SPOT_MEASURES}
     synapses = synapses.drop(columns=list(SPOT_MEASURES), errors="ignore").merge(
@@ -231,7 +236,7 @@ def get_tonotopic_data(
     if cached is not None:
         return cached
 
-    ihc_version = source_name.split("_")[1]
+    ihc_version = source_name.split("_", 1)[1]
 
     s3 = create_s3_target()
     tonotopic_data = {}

@@ -28,9 +28,10 @@ TIP_COLUMNS = ["side", "z", "y", "x", "label_id", "cell"]
 # tips in the MWfLS test crops.
 TIP_DISTANCE = (0.25, 1.0)
 # The shape of a normal IHC instance, from the annotated IHCs of the IHC_v11 training crops (1st-99th percentile;
-# `correction_settings` in scripts/ihc_postprocessing/shape_analysis.py): the length along the long axis is at most
-# 1.18 times the reference length (the 0.7 lower limit is the rule for a short instance), and the elongation (main
-# semi-axis / second semi-axis) is 1.19-3.02.
+# `correction_settings` in scripts/ihc_postprocessing/shape_analysis.py at the tag
+# ihc-count-postprocessing-record): the length along the long axis is at most 1.18 times the reference length (the
+# 0.7 lower limit is the rule for a short instance), and the elongation (main semi-axis / second semi-axis) is
+# 1.19-3.02.
 MAX_LENGTH_AXIS = 1.18
 ELONGATION = (1.19, 3.02)
 # Half widths in micrometer of the path smoothing and of the path window for the local axis, see correct_ihc_row.
@@ -336,7 +337,8 @@ def _partition_along_path(
 
     The boundary between two neighbouring cells is at the minimum of the column length (the extent of the
     voxels along the axis at one foot point) in the middle half between their centers: the neck between two
-    IHCs. While more than one cell is left, a cell loses its center if:
+    IHCs. A path point without a foot point gets the column length interpolated from its neighbours. While more
+    than one cell is left, a cell loses its center if:
     - it is the smallest cell and has less than `min_size` voxels;
     - it is the smaller cell at the shallowest neck, the neck is less than `min_depth` below the longest
       column of both cells, and both cells together have `max_size` voxels or less. A false tip on a single
@@ -364,7 +366,10 @@ def _partition_along_path(
     top, bottom = np.full(index.max() + 1, -np.inf), np.full(index.max() + 1, np.inf)
     np.maximum.at(top, index, height)
     np.minimum.at(bottom, index, height)
-    extent = gaussian_filter1d(np.where(np.isfinite(top), top - bottom, 0.0), 1.0)
+    # A path point without a foot point is a gap of the path sampling, not a neck. With a point spacing below
+    # 1 pixel, a point halfway between two voxel planes gets no voxel.
+    present = np.flatnonzero(np.isfinite(top))
+    extent = gaussian_filter1d(np.interp(np.arange(len(top)), present, (top - bottom)[present]), 1.0)
     positions = sorted(np.clip(np.round(centers).astype(int) - start, 0, len(extent) - 1).tolist()) or [0]
     while True:
         bounds = [_neck(extent, a, b) for a, b in zip(positions[:-1], positions[1:])]
@@ -550,10 +555,20 @@ def _path_tips(
     reference: Dict[str, Any],
     shape: Tuple[int, ...],
     voxel_size: float,
+    tip_settings: Optional[Dict[str, Any]] = None,
 ) -> pd.DataFrame:
-    """Find the tips with `find_ihc_tips_path` and the tip distance `TIP_DISTANCE` of the reference IHC."""
-    tip_distance = (TIP_DISTANCE[0] * reference["length_axis"], TIP_DISTANCE[1] * reference["length_axis"])
-    return find_ihc_tips_path(voxels, labels, points, axes, shape, voxel_size, tip_distance=tip_distance)
+    """Find the tips with `find_ihc_tips_path`.
+
+    `tip_settings` can set 'min_prominence' and 'min_spacing' of `find_ihc_tips_path`, and 'tip_distance', the
+    range of the tip distance relative to the reference length (default `TIP_DISTANCE`).
+    """
+    settings = dict(tip_settings or {})
+    low, high = settings.pop("tip_distance", TIP_DISTANCE)
+    unknown = set(settings) - {"min_prominence", "min_spacing"}
+    if unknown:
+        raise ValueError(f"Unknown tip settings {sorted(unknown)}.")
+    tip_distance = (low * reference["length_axis"], high * reference["length_axis"])
+    return find_ihc_tips_path(voxels, labels, points, axes, shape, voxel_size, tip_distance=tip_distance, **settings)
 
 
 def row_frame(
@@ -606,6 +621,7 @@ def ihc_row_reference(
     path: np.ndarray,
     voxel_size: float = 0.38,
     max_row_distance: float = 15.0,
+    tip_settings: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Estimate the size and the long axis of a typical IHC in one crop.
 
@@ -627,10 +643,12 @@ def ihc_row_reference(
         path: Central path through the IHC row in pixels, in (z, y, x) order, ordered along the row.
         voxel_size: Isotropic voxel size in micrometer.
         max_row_distance: Maximal distance in micrometer between the center of a row IHC and the path.
+        tip_settings: Optional settings of the tip detection, see `correct_ihc_row`.
 
     Returns:
         The typical IHC: 'n_pixels', 'length_axis' and 'length_path' (extents in micrometer along the
-        long axis and along the path), and 'axis', the unit long axis in (z, y, x) order.
+        long axis and along the path), 'axis', the unit long axis in (z, y, x) order, and 'support', the number
+        of single cells. With less than 2 single cells, the estimate does not come from single cells.
     """
     row, member_voxels = [], []
     for segmentation in segmentations:
@@ -690,21 +708,23 @@ def ihc_row_reference(
         row_ids = [label_id for label_id, feature in features.items() if feature["row"]]
         if not row_ids:
             continue
-        tips = _path_tips(*row_voxels(coords, row_ids), points, axes, preliminary, segmentation.shape, voxel_size)
+        tips = _path_tips(*row_voxels(coords, row_ids), points, axes, preliminary, segmentation.shape, voxel_size,
+                          tip_settings)
         inner = {label_id for label_id in row_ids if not features[label_id]["border"]}
         volume += sum(features[label_id]["n_pixels"] for label_id in inner)
         n_cells += sum(set(labels) <= inner for _, labels in tips.groupby("cell")["label_id"])
         for label_id, own in tips.groupby("label_id"):
             if label_id in inner and sorted(own["side"]) == ["bottom", "top"] and own["cell"].nunique() == 1:
                 singles.append(features[label_id])
+    support = {"support": len(singles)}
     if len(singles) >= 2:
         return {**preliminary, "n_pixels": float(np.median([feature["n_pixels"] for feature in singles])),
-                "length_path": float(np.median([feature["length_path"] for feature in singles]))}
+                "length_path": float(np.median([feature["length_path"] for feature in singles])), **support}
     if n_cells == 0:
-        return preliminary
+        return {**preliminary, **support}
     n_pixels = volume / n_cells
     return {**preliminary, "n_pixels": float(n_pixels),
-            "length_path": preliminary["length_path"] * n_pixels / preliminary["n_pixels"]}
+            "length_path": preliminary["length_path"] * n_pixels / preliminary["n_pixels"], **support}
 
 
 def correct_ihc_row(
@@ -726,6 +746,7 @@ def correct_ihc_row(
     min_cell_width: float = 0.7,
     max_length_axis: float = MAX_LENGTH_AXIS,
     elongation: Tuple[float, float] = ELONGATION,
+    tip_settings: Optional[Dict[str, Any]] = None,
 ) -> Tuple[np.ndarray, pd.DataFrame, pd.DataFrame]:
     """Correct the instances of an IHC row with the morphology of the IHC row.
 
@@ -797,6 +818,9 @@ def correct_ihc_row(
             path has the full length, but half of the width.
         max_length_axis: Maximal length of a normal instance along the long axis, relative to the reference.
         elongation: Range of the elongation (main semi-axis / second semi-axis) of a normal instance.
+        tip_settings: Optional settings of the tip detection with `tip_method` 'path': 'min_prominence' and
+            'min_spacing' of `find_ihc_tips_path` (um), and 'tip_distance', the range of the distance between a
+            tip and the central line relative to the reference length (default `TIP_DISTANCE`).
 
     Returns:
         The corrected segmentation.
@@ -827,7 +851,7 @@ def correct_ihc_row(
     if row_ids:
         voxels, sources = row_voxels(coords, row_ids)
         if tip_method == "path":
-            tips = _path_tips(voxels, sources, points, axes, reference, segmentation.shape, voxel_size)
+            tips = _path_tips(voxels, sources, points, axes, reference, segmentation.shape, voxel_size, tip_settings)
         else:
             tips = find_ihc_tips_height(voxels, sources, reference["axis"], segmentation.shape, voxel_size)
     # The most tips on one side of an instance is the number of cells that it holds at least.

@@ -1,11 +1,11 @@
 """Build IHC_training_data_PELCOfHC, the IHC training crops of the PELCOfHC row-quality corrections.
 
 Martin corrected the row-quality crops of M_AMD_N140_L/R, M_AMD_N142_L/R and M_AMD_N75_L/R with
-flamingo_tools.correct_annotation (scripts/ihc_postprocessing/README.md, sections 12 and 13). The reference of a
-crop is the file that he saw last, in this order:
+flamingo_tools.correct_annotation (scripts/ihc_postprocessing/README.md, sections 12 and 13, at the tag
+ihc-count-postprocessing-record). The reference of a crop is the file that he saw last, in this order:
 - `_clean_final`: his hand edit of the cleaned copy (parent: `_clean`);
 - `_edit`: his hand edit of the tool output (parent: the tool output);
-- `_clean`: the cleaned copy of a round-1 session (annotation_feedback.py);
+- `_clean`: the cleaned copy of a round-1 session (annotation_feedback.py, at the same tag);
 - the tool output.
 
 Stages:

@@ -599,7 +599,9 @@ def ihc_row_path(centroids: np.ndarray) -> np.ndarray:
     return resample_path(centroids[nodes], 1.0)
 
 
-def linked_row_path(table: pd.DataFrame, component_list: List[int]) -> np.ndarray:
+def linked_row_path(
+    table: pd.DataFrame, component_list: List[int], return_components: bool = False,
+) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
     """Compute the central path of an IHC row with one or more components.
 
     Each listed component gets its own path (`ihc_row_path`). The paths are linked end to start in the order
@@ -611,9 +613,12 @@ def linked_row_path(table: pd.DataFrame, component_list: List[int]) -> np.ndarra
     Args:
         table: Segmentation table with a 'component_labels' column.
         component_list: The components that form the IHC row, in the order of the cochlea.
+        return_components: Also return the component of each path point. A gap between two components is a
+            break of the row, not a gap of missed cells.
 
     Returns:
         The path in micrometers, in (x, y, z) order, resampled at 1 micrometer.
+        With `return_components`, also the component label of each path point, 0 on the links.
 
     Raises:
         ValueError: If a listed component holds less than 2 instances.
@@ -625,7 +630,20 @@ def linked_row_path(table: pd.DataFrame, component_list: List[int]) -> np.ndarra
         if n_instances < 2:
             raise ValueError(f"Component {component} holds {n_instances} instances. A path needs at least 2.")
     paths = order_components([ihc_row_path(coords[labels == component]) for component in component_list])
-    return resample_path(np.concatenate(paths), 1.0)
+    path = resample_path(np.concatenate(paths), 1.0)
+    if not return_components:
+        return path
+    # resample_path places the samples evenly along the arc length of the joined polyline, so each sample
+    # belongs to the component whose stretch of that arc length holds it.
+    lengths = [arc_length(part)[-1] for part in paths]
+    links = [np.linalg.norm(paths[i + 1][0] - paths[i][-1]) for i in range(len(paths) - 1)] + [0.0]
+    total = sum(lengths) + sum(links)
+    position = np.linspace(0.0, total, len(path)) if len(path) > 1 else np.zeros(len(path))
+    components, start = np.zeros(len(path), dtype=int), 0.0
+    for component, length, link in zip(component_list, lengths, links):
+        components[(position >= start - 1e-6) & (position <= start + length + 1e-6)] = component
+        start += length + link
+    return path, components
 
 
 # The maximal distance in micrometers between a refined IHC row instance and the row path.

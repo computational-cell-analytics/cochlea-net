@@ -306,6 +306,21 @@ class TestPlotMwfls(unittest.TestCase):
         for models in plot_mwfls.SUPPLEMENT_MODELS.values():
             self.assertTrue(set(models) <= set(plot_mwfls.MODEL_VERSIONS))
 
+    def test_post_processed_versions_are_registered(self):
+        # A post-processed IHC segmentation keeps the components of its base, and load_tables checks its count.
+        plot_mwfls = self.plot_mwfls
+        versions = {name: entry["IHC"] for name, entry in plot_mwfls.COCHLEA_DICT.items() if "IHC" in entry}
+        post_processed = [(name, version) for name, ihc in versions.items() for version in ihc if "_pp" in version]
+        self.assertTrue(post_processed)
+        for name, version in post_processed:
+            base = version.rsplit("_pp", 1)[0]
+            self.assertEqual(versions[name][version]["component"], versions[name][base]["component"], name)
+            self.assertIn(version, plot_mwfls.VALUE_DICT[name]["IHC"], name)
+        for cohort in plot_mwfls.COHORTS:
+            for name in plot_mwfls.cohort_cochleae(cohort):
+                for models in plot_mwfls.SYNAPSE_MODELS.values():
+                    self.assertIn(models["IHC"], plot_mwfls.COCHLEA_DICT[name]["IHC"], name)
+
     def test_axis_models(self):
         plot_mwfls = self.plot_mwfls
         models = ["cochleanet", "mwfls", "mwfls_v12"]

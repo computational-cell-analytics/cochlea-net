@@ -63,6 +63,14 @@ COMPONENT_DICT = {
         "M_LR_000227_L": [1],
         "M_LR_000227_R": [1],
     },
+    # The post-processed IHC_v11b (doc/ihc_postprocessing.md, "Whole cochleae and versioned sources"). It keeps
+    # the components of its base.
+    "IHC_v11b_pp1": {
+        "M_LR_000226_L": [1],
+        "M_LR_000226_R": [1],
+        "M_LR_000227_L": [1],
+        "M_LR_000227_R": [1],
+    },
 }
 
 

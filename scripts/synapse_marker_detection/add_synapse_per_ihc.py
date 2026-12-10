@@ -27,7 +27,7 @@ def add_syn_per_ihc(args):
 
         print(f"Evaluating cochlea {cochlea}.")
 
-        ihc_version = seg_version.split("_")[1]
+        ihc_version = seg_version.split("_", 1)[1]
         syn_per_ihc_dir = f"{COCHLEA_DIR}/predictions/synapses/ihc_counts_{ihc_version}"
 
         if args.component_list is None:

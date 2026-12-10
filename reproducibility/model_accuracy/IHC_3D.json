@@ -608,5 +608,66 @@
 		"precision": 0.94,
 		"recall": 0.834,
 		"f1-score": 0.884
+	},
+	"v11b_pp1": {
+		"crops": [
+			"MLR226L_VGlut3_z1200_3turns_full",
+			"MLR226L_VGlut3_z2214_midmidiolarstyle_full",
+			"MLR226L_VGlut3_z485_1row_full",
+			"MLR226R_VGlut3_z2042_midmidiolarstyle_full",
+			"MLR226R_VGlut3_z2912_3turns_full",
+			"MLR226R_VGlut3_z859_1row_full",
+			"MLR227L_VGlut3_z1346_midmidiolarstyle_full",
+			"MLR227L_VGlut3_z2495_3turns_full",
+			"MLR227L_VGlut3_z772_2rows_full",
+			"MLR227R_VGlut3_z1178_3turns_full",
+			"MLR227R_VGlut3_z2459_midmidiolarstyle_full",
+			"MLR227R_VGlut3_z770_1row_full"
+		],
+		"tp": [
+			27,
+			4,
+			21,
+			7,
+			29,
+			32,
+			9,
+			28,
+			45,
+			33,
+			4,
+			32
+		],
+		"fp": [
+			3,
+			1,
+			6,
+			1,
+			0,
+			1,
+			0,
+			2,
+			0,
+			3,
+			0,
+			0
+		],
+		"fn": [
+			7,
+			3,
+			14,
+			2,
+			2,
+			1,
+			1,
+			10,
+			2,
+			4,
+			1,
+			2
+		],
+		"precision": 0.941,
+		"recall": 0.847,
+		"f1-score": 0.891
 	}
 }

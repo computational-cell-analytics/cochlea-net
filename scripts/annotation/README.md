@@ -333,9 +333,9 @@ of a model segmentation (4 um cuts: recall 0.81, excess 0.04), and a shape extra
 ## First round of the PELCOfHC row-quality crops (2026-12-02)
 
 Martin corrected 11 crops of M_AMD_N142_R (5) and M_AMD_N75_L (6) with an S3 base (IHC_v11b) and the
-`issues.tsv` of `row_quality.py -s extract`. The step `log` of
-[`scripts/ihc_postprocessing/annotation_feedback.py`](../ihc_postprocessing/annotation_feedback.py) reads the
-session logs; section 13 of [its README](../ihc_postprocessing/README.md) has the other results.
+`issues.tsv` of `row_quality.py -s extract`. The step `log` of `scripts/ihc_postprocessing/annotation_feedback.py`
+reads the session logs; section 13 of the README of that folder has the other results. Both are at the tag
+`ihc-count-postprocessing-record`.
 
 | | count |
 |---|---|

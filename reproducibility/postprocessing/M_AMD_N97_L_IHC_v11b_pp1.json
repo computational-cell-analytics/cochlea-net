@@ -1,0 +1,86 @@
+{
+  "dataset_name": "M_AMD_N97_L",
+  "segmentation_channel": "IHC_v11b_pp1",
+  "base_segmentation": "IHC_v11b",
+  "cell_type": "ihc",
+  "component_list": [
+    1
+  ],
+  "date": "2026-12-10",
+  "code_commit": "5f338b44896cfbc287e206a18ae2ff15b6bb6383",
+  "method": {
+    "name": "C1, the full-row 3D correction of the IHC row",
+    "function": "flamingo_tools.postprocessing.ihc_cochlea_correction.correct_ihc_cochlea",
+    "script": "scripts/ihc_postprocessing/version_source.py (steps correct, build)",
+    "windows_um": {
+      "block": 120.0,
+      "halo": 30.0,
+      "pad": 15.0
+    },
+    "settings_fold": "all_D",
+    "settings": {
+      "correction": {
+        "max_cell_size": 1.3899365320985668,
+        "max_cell_width": 1.4486826690943435,
+        "max_length_axis": 1.183258653937267,
+        "elongation": [
+          1.1943066613663469,
+          3.114862549053288
+        ],
+        "max_radius_factor": 1.0234515320967166
+      },
+      "tips": {
+        "min_prominence": 1.0,
+        "min_spacing": 4.5,
+        "tip_distance": [
+          0.3072434632482511,
+          1.0
+        ]
+      },
+      "screen": {
+        "size_range": [
+          0.6494816100517733,
+          1.42438707912449
+        ],
+        "axis_range": [
+          0.7122367117423795,
+          1.242572519888988
+        ],
+        "min_elongation": 1.1943066613663469
+      },
+      "tip_fraction": 0.8992628992628993
+    },
+    "removed_labels": "A row label that the correction removes keeps its voxels and its id, with component 0. The trimmed voxels of kept cells become background.",
+    "pyramid": "Only the changed s0 chunks are written. The levels s1-s6 are recomputed where they sample a changed chunk, with the order 0 rule of mobie.add_segmentation (downscale_indices)."
+  },
+  "reference_report": {
+    "function": "flamingo_tools.postprocessing.ihc_cochlea_correction.check_references",
+    "use": "report only; the correction does not use it",
+    "min_support": 5,
+    "ratio_range": [
+      0.8,
+      1.25
+    ],
+    "n_neighbours": 4,
+    "unreliable_distance_um": 300.0,
+    "doubtful": "unreliable, or the own n_pixels above ratio_range[1] times the neighbour median"
+  },
+  "tables": {
+    "default.tsv": "the MoBIE table of the version, with the columns of the base table",
+    "changes.tsv": "one row per row label of the base: window, class, action and output label ids",
+    "windows.tsv": "one row per window: core, reference report (doubtful), owned instances, length fractions"
+  },
+  "result": {
+    "row_base": 620,
+    "gap_cells_base": 41,
+    "count_base": 661,
+    "row": 574,
+    "gap_cells": 54,
+    "count": 628,
+    "removed_labels": 8,
+    "windows": 50,
+    "doubtful_windows": 5,
+    "row_instances_in_doubtful_windows": 27,
+    "doubtful_stretches_length_fraction": "0.21-0.23 (1 windows); 0.00-0.06 (4 windows)"
+  }
+}

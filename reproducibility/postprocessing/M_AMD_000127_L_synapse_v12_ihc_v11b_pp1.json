@@ -1,0 +1,31 @@
+{
+  "dataset_name": "M_AMD_000127_L",
+  "synapse_source": "synapse_v12_ihc_v11b_pp1",
+  "base_synapse_source": "synapse_v12_ihc_v11b",
+  "ihc_source": "IHC_v11b_pp1",
+  "ihc_record": "reproducibility/postprocessing/M_AMD_000127_L_IHC_v11b_pp1.json",
+  "date": "2026-12-10",
+  "code_commit": "0c16ac2eb53cb0f2efe911f9d13bfe7ea5123440",
+  "method": {
+    "detection": "none: the detections of the base synapse source",
+    "matching": "the base table matched again to the s0 labels of the IHC source",
+    "function": "flamingo_tools.segmentation.synapse_detection.map_and_filter_detections",
+    "script": "scripts/ihc_postprocessing/synapse_version.py (steps match, check)",
+    "max_distance_um": 3.0,
+    "voxel_size_um": 0.38,
+    "exact": "The foreground of the IHC source is a subset of the base foreground, so the base table holds every detection within max_distance of the IHC source.",
+    "spot_intensity": "the rows of the base spot-intensity table for the kept spots; the shell of a spot leaves out the cores of all base spots"
+  },
+  "result": {
+    "base_rows": 9853,
+    "rows": 9853,
+    "dropped": 0,
+    "id_changed": 818,
+    "row_cells_base": 540,
+    "row_cells": 542,
+    "row_synapses_base": 6809,
+    "row_synapses": 6804,
+    "synapses_per_ihc_base": 12.609,
+    "synapses_per_ihc": 12.554
+  }
+}

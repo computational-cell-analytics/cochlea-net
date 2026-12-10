@@ -53,8 +53,31 @@ class TestIhcRowQuality(unittest.TestCase):
         self.assertEqual(windows["n_row"].sum(), 56)
 
         # Without the ellipsoids, the shape errors are not found.
-        _, windows = ihc_row_quality(self.table, [1])
+        objects, windows = ihc_row_quality(self.table, [1])
         self.assertEqual(windows["shape"].sum(), 0)
+
+        # The default path is the linked row path.
+        from flamingo_tools.postprocessing.label_components import linked_row_path
+
+        explicit, _ = ihc_row_quality(self.table, [1], path=linked_row_path(self.table, [1]))
+        pd.testing.assert_frame_equal(explicit, objects)
+
+    def test_gap_between_components(self):
+        from flamingo_tools.postprocessing.ihc_quality import ihc_row_quality
+        from flamingo_tools.postprocessing.label_components import linked_row_path
+
+        # The gap of cells 20-22 separates two components: it is a break of the row, not 3 missed cells.
+        split = self.table.copy()
+        split.loc[split["component_labels"].eq(1) & split["label_id"].gt(20), "component_labels"] = 2
+        _, windows = ihc_row_quality(split, [1, 2])
+        self.assertEqual(windows["missed"].sum(), 0)
+        # A refined row that merged the two seed components into component 1 keeps the break, if the path
+        # components of the seed come with the path.
+        path, components = linked_row_path(split, [1, 2], return_components=True)
+        _, windows = ihc_row_quality(self.table, [1], path=path, path_components=components)
+        self.assertEqual(windows["missed"].sum(), 0)
+        _, windows = ihc_row_quality(self.table, [1], path=path)
+        self.assertEqual(windows["missed"].sum(), 3)
 
     def test_find_crop_centers_quality(self):
         from flamingo_tools.analysis.training_data_utils import check_overlapping_crops

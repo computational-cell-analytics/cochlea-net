@@ -2,7 +2,8 @@
 
 `ihc_row_quality` compares each row instance with its neighbours along the row, and `find_crop_centers_quality`
 places crops at the parts of the row with a moderate number of flagged instances, for example as candidates for new
-training crops. scripts/ihc_postprocessing/row_quality.py validates the measure on the annotated training crops.
+training crops. The validation of the measure on the annotated training crops
+(scripts/ihc_postprocessing/row_quality.py) is at the tag ihc-count-postprocessing-record.
 """
 from typing import List, Optional, Sequence, Tuple
 
@@ -50,13 +51,16 @@ def ihc_row_quality(
     max_axis_angle: float = 30.0,
     max_path_distance: float = 15.0,
     min_size: int = 1000,
+    path: Optional[np.ndarray] = None,
+    path_components: Optional[np.ndarray] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Estimate the segmentation errors of an IHC row from the segmentation table.
 
     Each row instance is compared with its neighbours along the central path of the row (`linked_row_path`),
     because the size of the IHCs follows the tonotopy. The default ranges are the 1-99 percentiles of the
     complete annotated IHCs in the refined IHC_v11 training crops (`gt_objects.tsv` of
-    scripts/ihc_postprocessing/shape_analysis.py). The classes are, in this order:
+    scripts/ihc_postprocessing/shape_analysis.py at the tag ihc-count-postprocessing-record). The classes are, in
+    this order:
     - 'off_row': the center is more than `max_path_distance` from the path.
     - 'merged': the size is above `size_range`. It counts round(size) - 1 errors.
     - 'fragment': the size is below `size_range`.
@@ -65,7 +69,9 @@ def ihc_row_quality(
     - 'extra': an instance outside the row, with at least `min_size` pixels and within `max_path_distance`
       of the path. It is an artifact, a fragment or a cell that is missing from the row.
     A gap between two row instances counts the cells that fit in it as missed. The cell spacing is the
-    median gap between normal neighbours. Cells that are missing at the ends of the row are not found.
+    median gap between normal neighbours. Cells that are missing at the ends of the row are not found. A gap
+    between two components (table components, or components of the path) is a break of the row and counts no
+    missed cells.
 
     Args:
         table: Segmentation table with a 'component_labels' column.
@@ -80,12 +86,19 @@ def ihc_row_quality(
             3 row neighbours on each side.
         max_path_distance: Maximal distance in micrometers between the center of a row instance and the path.
         min_size: Minimal number of pixels of an extra instance.
+        path: The central path of the row in micrometers, in (x, y, z) order, sampled at 1 micrometer.
+            By default, `linked_row_path` of the table and the component list.
+        path_components: The component of each point of `path`, 0 on the links between components, from
+            `linked_row_path(..., return_components=True)`. Pass it with a linked path, for example the path
+            of the seed components of a refined row. By default, the components of the default path, or one
+            component for a given path.
 
     Returns:
         One row per row instance and per extra instance, with 'label_id', 'n_pixels', 'anchor_x', 'anchor_y',
-        'anchor_z', 's' (position along the path in micrometers), 'distance' (to the path in micrometers), 'n_rel'
-        (relative size), 'n_cells', 'class' and 'missed' (the missed cells in the gap to the next row instance
-        along the path).
+        'anchor_z', 's' (position along the path in micrometers), 'distance' (to the path in micrometers),
+        'path_component' (the component of the nearest path point), 'table_component' (the component label),
+        'n_rel' (relative size), 'n_cells', 'class' and 'missed' (the missed cells in the gap to the next row
+        instance along the path).
         With ellipsoids also 'a_rel', 'elongation' and 'axis_angle'.
         One row per window along the path, with 'start' and 'stop' (in micrometers along the path), 'x', 'y' and
         'z' (the path point at the center), 'length_fraction' (median of the row instances, if the table has
@@ -97,11 +110,15 @@ def ihc_row_quality(
             normal.
     """
     in_row = table["component_labels"].isin(component_list).values
-    path = linked_row_path(table, component_list)
+    if path is None:
+        path, path_components = linked_row_path(table, component_list, return_components=True)
+    if path_components is None:
+        path_components = np.ones(len(path), dtype=int)
     arc = arc_length(path)
     distances, index = cKDTree(path).query(table[ANCHORS].values)
     keep = ["label_id", "n_pixels"] + ANCHORS + (["length_fraction"] if "length_fraction" in table else [])
-    objects = table[keep].assign(s=arc[index], distance=distances)
+    objects = table[keep].assign(s=arc[index], distance=distances, path_component=path_components[index],
+                                 table_component=table["component_labels"].values)
 
     row = objects[in_row].sort_values("s", kind="stable").reset_index(drop=True)
     row["n_rel"] = row["n_pixels"] / _rolling_median(row["n_pixels"])
@@ -125,11 +142,15 @@ def ihc_row_quality(
     on_path = row[row["class"] != "off_row"]
     s, n_cells, normal = on_path["s"].values, on_path["n_cells"].values, (on_path["class"] == "normal").values
     gaps = np.diff(s)
-    normal_pairs = normal[1:] & normal[:-1]
+    path_component, table_component = on_path["path_component"].values, on_path["table_component"].values
+    same_component = ((path_component[1:] == path_component[:-1]) & (path_component[1:] != 0)
+                      & (table_component[1:] == table_component[:-1]))
+    normal_pairs = normal[1:] & normal[:-1] & same_component
     if not normal_pairs.any():
         raise ValueError("The row has no two neighbouring normal instances, so the cell spacing is not defined.")
     spacing = np.median(gaps[normal_pairs])
     missed = np.maximum(0, np.floor(gaps / spacing - (n_cells[1:] + n_cells[:-1]) / 2 + 0.5))
+    missed[~same_component] = 0
     row["missed"] = 0
     row.loc[on_path.index[:-1], "missed"] = missed.astype(int)
 
