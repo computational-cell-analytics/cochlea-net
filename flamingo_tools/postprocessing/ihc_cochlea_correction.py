@@ -12,8 +12,7 @@ a box of the volume.
 
 Each window estimates its own reference IHC. Where most instances of a window are halves or merges, the
 reference can be a half or a merged cell. `check_references` compares each reference with the median of the
-nearest supported windows. By default this is a report: its 'doubtful' windows mark row stretches with a doubtful
-count. `correct_ihc_cochlea(..., reference_check=True)` also uses the median in place of a failed reference.
+nearest supported windows. It is a report only: its 'doubtful' windows mark row stretches with a doubtful count.
 
 A corrected segmentation can be written as a new version of the base: `version_patches` gives its changed voxels,
 `write_label_patches` and `update_pyramid` write them into a copy of the base OME-Zarr pyramid, and
@@ -21,7 +20,9 @@ A corrected segmentation can be written as a new version of the base: `version_p
 """
 import itertools
 import time
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import bioimage_cpp as bic
@@ -62,7 +63,6 @@ class Window:
     stop: np.ndarray
     path_start: int
     path_stop: int
-    flagged: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype="int64"))
 
 
 @dataclass
@@ -94,8 +94,7 @@ class CochleaCorrection:
       'anchor_y', 'anchor_z'), 'component_labels' and 'base_ids'.
     - reports: the report rows of all labels of all windows, also of the labels that a window does not own.
     - tips: the tips of the owned labels, in pixels of the volume.
-    - references: the check of the window references, one row per window (`check_references`). The
-      correction uses the checked references only with `reference_check`.
+    - references: the report of the window references, one row per window (`check_references`).
     """
     changes: pd.DataFrame
     patches: pd.DataFrame
@@ -111,32 +110,10 @@ def path_positions(table: pd.DataFrame, path: np.ndarray) -> pd.Series:
     return pd.Series(arc_length(path)[index], index=table["label_id"].values.astype("int64"))
 
 
-def _cores(s: np.ndarray, flagged_s: Optional[np.ndarray], block: float, halo: float, pad: float):
-    if flagged_s is None:
-        # The last core must hold s.max() also if it is a multiple of the block.
-        edges = block * np.arange(int(s.max() // block) + 2)
-        return [(a, b) for a, b in zip(edges[:-1], edges[1:]) if ((s >= a) & (s < b)).any()]
-    cores = []
-    for value in np.sort(flagged_s):
-        low, high = value - pad, value + pad
-        # Windows whose halos overlap read the same voxels; one window reads them once.
-        if cores and low - cores[-1][1] < 2 * halo:
-            cores[-1] = (cores[-1][0], max(cores[-1][1], high))
-        else:
-            cores.append((low, high))
-    split = []
-    for low, high in cores:
-        stack = [(low, high)]
-        while stack:
-            a, b = stack.pop()
-            inside = np.sort(s[(s > a) & (s < b)])
-            if b - a <= block or len(inside) < 2:
-                split.append((a, b))
-                continue
-            gaps = np.diff(inside)
-            cut = (inside[np.argmax(gaps)] + inside[np.argmax(gaps) + 1]) / 2
-            stack += [(cut, b), (a, cut)]
-    return sorted(split)
+def _cores(s: np.ndarray, block: float):
+    # The last core must hold s.max() also if it is a multiple of the block.
+    edges = block * np.arange(int(s.max() // block) + 2)
+    return [(a, b) for a, b in zip(edges[:-1], edges[1:]) if ((s >= a) & (s < b)).any()]
 
 
 def plan_windows(
@@ -145,19 +122,15 @@ def plan_windows(
     path: np.ndarray,
     shape: Sequence[int],
     voxel_size: float = 0.38,
-    screen: Optional[Sequence[int]] = None,
     block: float = 120.0,
     halo: float = 30.0,
-    pad: float = 15.0,
     margin: float = 5.0,
     path_margin: float = 60.0,
 ) -> List[Window]:
     """Plan the windows of the row correction.
 
-    Full mode (`screen` None): the cores are consecutive stretches of `block` micrometers along the path, from
-    the path start. Screened mode: a core is the stretch of `pad` micrometers around each flagged instance, so
-    that its touching neighbours are owned too. Cores whose halos overlap are merged, and a core longer than
-    `block` is split in the middle of its largest gap between row instances.
+    The cores are consecutive stretches of `block` micrometers along the path, from the path start. A core
+    without a row instance gets no window.
 
     Args:
         table: The segmentation table, with 'label_id', 'anchor_x', 'anchor_y', 'anchor_z' and the bounding box
@@ -166,35 +139,23 @@ def plan_windows(
         path: The row path in micrometers, in (x, y, z) order, sampled at about 1 micrometer.
         shape: The shape of the volume in pixels, in (z, y, x) order.
         voxel_size: Isotropic voxel size in micrometer.
-        screen: The flagged row instances, or None for the whole row.
-        block: Maximal core length in micrometers.
+        block: Core length in micrometers.
         halo: Length of the halo on both sides of a core in micrometers, about one cell length.
-        pad: Core margin around a flagged instance in micrometers (screened mode).
         margin: Margin of the window box around the bounding boxes of its instances in micrometers.
         path_margin: Length of the path beyond the halo in micrometers.
 
     Returns:
-        The windows in the order of the path. Each row instance is owned by exactly one window in full mode,
-        and each flagged instance in screened mode.
+        The windows in the order of the path. Each row instance is owned by exactly one window.
     """
     row_ids = np.asarray(row_ids, dtype="int64")
     rows = table[table["label_id"].astype("int64").isin(row_ids)]
     s = path_positions(rows, path)
-    flagged_s = None
-    if screen is not None:
-        screen = np.asarray(screen, dtype="int64")
-        unknown = np.setdiff1d(screen, s.index.values)
-        if len(unknown):
-            raise ValueError(f"{len(unknown)} flagged instances are not in the row, for example {unknown[:5]}.")
-        flagged_s = s.loc[screen].values
     arc = arc_length(path)
     boxes = rows.set_index(rows["label_id"].astype("int64"))
     shape = np.asarray(shape)
     windows = []
-    for low, high in _cores(s.values, flagged_s, block, halo, pad):
+    for low, high in _cores(s.values, block):
         owned = s.index.values[(s.values >= low) & (s.values < high)]
-        if len(owned) == 0:
-            continue
         context = s.index.values[(s.values >= low - halo) & (s.values < high + halo)]
         start = np.floor(boxes.loc[context, BB_MIN].values.min(axis=0) / voxel_size - margin / voxel_size)
         stop = np.ceil(boxes.loc[context, BB_MAX].values.max(axis=0) / voxel_size + margin / voxel_size) + 1
@@ -203,7 +164,6 @@ def plan_windows(
             index=len(windows), core=(float(low), float(high)), owned=np.sort(owned), context=np.sort(context),
             start=np.maximum(start.astype(int), 0), stop=np.minimum(stop.astype(int), shape),
             path_start=int(path_index[0]), path_stop=int(path_index[-1]) + 1,
-            flagged=np.intersect1d(owned, screen) if screen is not None else np.zeros(0, dtype="int64"),
         ))
     return windows
 
@@ -223,21 +183,6 @@ def _window_input(segmentation, window, path, voxel_size):
     return data, local.astype("uint32"), inverse, local_path, read_time
 
 
-def window_reference(
-    segmentation: Any,
-    window: Window,
-    path: np.ndarray,
-    voxel_size: float = 0.38,
-    tip_settings: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
-    """The reference IHC of a window: `ihc_row_reference` of its context instances, with its 'support'.
-
-    Args: see `correct_window`.
-    """
-    _, local, _, local_path, _ = _window_input(segmentation, window, path, voxel_size)
-    return ihc_row_reference([local], local_path, voxel_size, tip_settings=tip_settings)
-
-
 def check_references(
     windows: Sequence[Window],
     references: Sequence[Dict[str, Any]],
@@ -245,20 +190,17 @@ def check_references(
     ratio_range: Tuple[float, float] = REFERENCE_RANGE,
     n_neighbours: int = N_NEIGHBOURS,
     unreliable_distance: float = UNRELIABLE_DISTANCE,
-) -> Tuple[List[Dict[str, Any]], pd.DataFrame]:
-    """Check the reference IHC of each window against the nearest supported windows along the path.
+) -> pd.DataFrame:
+    """Report the reference IHC of each window against the nearest supported windows along the path.
 
     The IHC size changes slowly along the row, but a window with mostly halves or merges can have the reference
     of a half or of a merged cell. A window is supported if its reference comes from `min_support` or more single
-    cells. The reference of a window is replaced by the median of the `n_neighbours` nearest other supported
-    windows (by the distance of the core centers) if:
-    - the window is not supported, or
-    - one of 'n_pixels', 'length_axis' and 'length_path' is outside `ratio_range` times that median.
-    The replacement takes all three values from the median. The axis stays the one of the window.
+    cells. The neighbour median is the median of the `n_neighbours` nearest other supported windows, by the
+    distance of the core centers. The correction does not use the report.
 
     Args:
         windows: The windows, from `plan_windows`.
-        references: The reference of each window, from `window_reference`.
+        references: The reference of each window, from `correct_window`.
         min_support: Minimal number of single cells of a supported window.
         ratio_range: Range of the ratio between a reference value and the neighbour median.
         n_neighbours: Number of supported windows for the median.
@@ -266,39 +208,35 @@ def check_references(
             in micrometers is unreliable.
 
     Returns:
-        The reference of each window after the check.
-        A table with one row per window: 'window', 'core_low', 'core_high', 'support', the own values, the
-        neighbour medians ('median_n_pixels', ...), 'replaced', 'distance' (to the nearest other supported
-        window, um), 'unreliable' and 'doubtful'. Without a supported window, no reference is replaced.
-        'doubtful' marks a window with a doubtful count: it is unreliable, or its own 'n_pixels' is above the
-        upper ratio times the median. On the annotated crops (review of 2026-12-09), a larger own reference
-        was mostly a merged pair, and a smaller one was mostly a real local change of the cell size.
+        One row per window: 'window', 'core_low', 'core_high', 'support', the own values of REFERENCE_KEYS, the
+        neighbour medians ('median_n_pixels', ...), 'distance' (to the nearest other supported window, um),
+        'unreliable' and 'doubtful'. 'doubtful' marks a window with a doubtful count: it is unreliable, or its
+        own 'n_pixels' is above the upper ratio times the median. On the annotated crops (review of 2026-12-09),
+        a larger own reference was mostly a merged pair, and a smaller one was mostly a real local change of the
+        cell size.
     """
     centers = np.array([np.mean(window.core) for window in windows])
     values = np.array([[reference[key] for key in REFERENCE_KEYS] for reference in references], dtype=float)
     support = np.array([reference.get("support", 0) for reference in references])
     supported = np.flatnonzero(support >= min_support)
-    checked, rows = [], []
-    for i, (window, reference) in enumerate(zip(windows, references)):
+    size = REFERENCE_KEYS.index("n_pixels")
+    rows = []
+    for i, window in enumerate(windows):
         others = supported[supported != i]
-        median, replace, distance = np.full(len(REFERENCE_KEYS), np.nan), False, np.inf
+        median, distance = np.full(len(REFERENCE_KEYS), np.nan), np.inf
         if len(others):
             distances = np.abs(centers[others] - centers[i])
             median = np.median(values[others[np.argsort(distances, kind="stable")[:n_neighbours]]], axis=0)
-            ratio = values[i] / median
-            replace = bool(support[i] < min_support or np.any((ratio < ratio_range[0]) | (ratio > ratio_range[1])))
             distance = float(distances.min())
         unreliable = bool(support[i] < min_support and distance > unreliable_distance)
-        size = REFERENCE_KEYS.index("n_pixels")
         larger = bool(values[i][size] > ratio_range[1] * median[size])
         rows.append({
             "window": window.index, "core_low": window.core[0], "core_high": window.core[1],
             "support": int(support[i]), **dict(zip(REFERENCE_KEYS, values[i])),
             **{f"median_{key}": value for key, value in zip(REFERENCE_KEYS, median)},
-            "replaced": replace, "distance": distance, "unreliable": unreliable, "doubtful": unreliable or larger,
+            "distance": distance, "unreliable": unreliable, "doubtful": unreliable or larger,
         })
-        checked.append({**reference, **dict(zip(REFERENCE_KEYS, median.tolist()))} if replace else reference)
-    return checked, pd.DataFrame(rows)
+    return pd.DataFrame(rows)
 
 
 def correct_window(
@@ -319,8 +257,7 @@ def correct_window(
         path: The row path in micrometers, in (x, y, z) order.
         voxel_size: Isotropic voxel size in micrometer.
         tip_settings: Settings of the tip detection, for `ihc_row_reference` and `correct_ihc_row`.
-        reference: The reference IHC of the window, for example from `check_references`. By default,
-            `ihc_row_reference` of the window.
+        reference: The reference IHC of the window. By default, `ihc_row_reference` of the window.
         settings: Further keyword arguments of `correct_ihc_row`.
 
     Returns:
@@ -464,8 +401,9 @@ def stitch_windows(
         results: The results of `correct_window`, one per window, in the order of the windows.
         table: The segmentation table with 'label_id', 'n_pixels', the anchors in micrometers and
             'component_labels'. The anchor is taken as the centroid of a base label that no window owns and that
-            gets voxels from a window (screened mode only; in full mode every row label has an owner). A MoBIE
-            anchor is not the centroid where the centroid falls outside the label (`measure_label`).
+            gets voxels from a window (only if some of the windows run; in a run of all windows every row label
+            has an owner). A MoBIE anchor is not the centroid where the centroid falls outside the label
+            (`measure_label`).
         voxel_size: Isotropic voxel size in micrometer.
 
     Returns:
@@ -623,45 +561,39 @@ def correct_ihc_cochlea(
     row_ids: Sequence[int],
     path: np.ndarray,
     voxel_size: float = 0.38,
-    screen: Optional[Sequence[int]] = None,
     window_settings: Optional[Dict[str, float]] = None,
     tip_settings: Optional[Dict[str, Any]] = None,
-    reference_check: bool = False,
+    n_workers: int = 1,
     **settings: Any,
 ) -> Tuple[CochleaCorrection, List[Window]]:
     """Correct the IHC row of a whole cochlea: `plan_windows`, `correct_window` per window, `stitch_windows`.
 
-    `check_references` checks the reference of each window; its table is `correction.references`. By default
-    this is a report, and each window uses its own reference. With `reference_check`, a first pass estimates the
-    reference of each window (`window_reference`), and the correction uses the checked references. The
-    segmentation is then read twice.
+    `correction.references` is the report of the window references (`check_references`).
 
     Args:
-        segmentation: The IHC segmentation of the volume in (z, y, x) order, for example a zarr array.
+        segmentation: The IHC segmentation of the volume in (z, y, x) order, for example a zarr array. With
+            `n_workers` > 1, it must be picklable.
         table: The segmentation table, see `plan_windows` and `stitch_windows`.
         row_ids: The label ids of the IHC row.
         path: The row path in micrometers, in (x, y, z) order, sampled at about 1 micrometer.
         voxel_size: Isotropic voxel size in micrometer.
-        screen: The flagged row instances, or None for the whole row.
-        window_settings: Keyword arguments of `plan_windows` ('block', 'halo', 'pad', 'margin', 'path_margin').
+        window_settings: Keyword arguments of `plan_windows` ('block', 'halo', 'margin', 'path_margin').
         tip_settings: Settings of the tip detection.
-        reference_check: Check the reference of each window against the nearest supported windows.
+        n_workers: Number of worker processes for the windows.
         settings: Further keyword arguments of `correct_ihc_row`.
 
     Returns:
         The correction and the windows.
     """
-    windows = plan_windows(table, row_ids, path, segmentation.shape, voxel_size, screen, **(window_settings or {}))
-    references = [None] * len(windows)
-    if reference_check:
-        own = [window_reference(segmentation, window, path, voxel_size, tip_settings) for window in windows]
-        references, checked = check_references(windows, own)
-    results = [correct_window(segmentation, window, path, voxel_size, tip_settings, reference, **settings)
-               for window, reference in zip(windows, references)]
-    if not reference_check:
-        _, checked = check_references(windows, [result.reference for result in results])
+    windows = plan_windows(table, row_ids, path, segmentation.shape, voxel_size, **(window_settings or {}))
+    correct = partial(correct_window, path=path, voxel_size=voxel_size, tip_settings=tip_settings, **settings)
+    if n_workers > 1:
+        with ProcessPoolExecutor(n_workers) as executor:
+            results = list(executor.map(correct, [segmentation] * len(windows), windows))
+    else:
+        results = [correct(segmentation, window) for window in windows]
     correction = stitch_windows(results, table, voxel_size)
-    correction.references = checked
+    correction.references = check_references(windows, [result.reference for result in results])
     return correction, windows
 
 
@@ -754,8 +686,14 @@ def downscale_indices(n_in: int, n_out: int, block: int) -> np.ndarray:
     return np.minimum(np.concatenate(indices), n_in - 1)
 
 
-def _chunk_slice(index: Sequence[int], chunks: Sequence[int], shape: Sequence[int]) -> Tuple[slice, ...]:
+def chunk_slice(index: Sequence[int], chunks: Sequence[int], shape: Sequence[int]) -> Tuple[slice, ...]:
+    """The box of the chunk `index` of an array, clipped to its shape."""
     return tuple(slice(i * c, min((i + 1) * c, n)) for i, c, n in zip(index, chunks, shape))
+
+
+def pyramid_scales(group: Any) -> List[str]:
+    """The level names of an OME-Zarr group, finest first, from its 'multiscales' metadata."""
+    return [dataset["path"] for dataset in group.attrs["multiscales"][0]["datasets"]]
 
 
 def write_label_patches(array: Any, patches: pd.DataFrame) -> Set[ChunkIndex]:
@@ -780,7 +718,7 @@ def write_label_patches(array: Any, patches: pd.DataFrame) -> Set[ChunkIndex]:
     written = set()
     for start, stop in zip(starts, np.r_[starts[1:], len(keys)]):
         index = tuple(int(i) for i in keys[start])
-        box = _chunk_slice(index, chunks, array.shape)
+        box = chunk_slice(index, chunks, array.shape)
         data = np.asarray(array[box])
         local = coords[start:stop] - [b.start for b in box]
         corrected = data.copy()
@@ -800,7 +738,7 @@ def update_pyramid(group: Any, written: Set[ChunkIndex], scales: Sequence[str]) 
     Args:
         group: The OME-Zarr group, writable.
         written: The changed chunks of the finest level, from `write_label_patches`.
-        scales: The names of the levels, finest first, for example ['s0', 's1', ..., 's6'].
+        scales: The names of the levels, finest first (`pyramid_scales`).
 
     Returns:
         The written chunks of each level.
@@ -811,7 +749,7 @@ def update_pyramid(group: Any, written: Set[ChunkIndex], scales: Sequence[str]) 
         changed[coarse_name] = set()
         for index in sorted(coarse_chunks(fine, coarse, changed[fine_name])):
             resampled = downscale_chunk(fine, coarse, index)
-            box = _chunk_slice(index, coarse.chunks, coarse.shape)
+            box = chunk_slice(index, coarse.chunks, coarse.shape)
             if not np.array_equal(resampled, np.asarray(coarse[box])):
                 coarse[box] = resampled
                 changed[coarse_name].add(index)
@@ -834,7 +772,7 @@ def coarse_chunks(fine: Any, coarse: Any, chunks: Set[ChunkIndex]) -> Set[ChunkI
 
 def downscale_chunk(fine: Any, coarse: Any, index: ChunkIndex) -> np.ndarray:
     """One chunk of the coarser level, sampled from the finer level with `downscale_indices`."""
-    box = _chunk_slice(index, coarse.chunks, coarse.shape)
+    box = chunk_slice(index, coarse.chunks, coarse.shape)
     source = [downscale_indices(n_in, n_out, block)[b]
               for n_in, n_out, block, b in zip(fine.shape, coarse.shape, coarse.chunks, box)]
     low = [int(s.min()) for s in source]

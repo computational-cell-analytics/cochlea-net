@@ -79,26 +79,6 @@ class TestIhcCochleaCorrection(unittest.TestCase):
             self.assertTrue((window.start >= 0).all() and (window.stop <= self.segmentation.shape).all())
             self.assertNotIn(200, window.context)
 
-        # Screened: the flagged instances are owned, nearby flags share a window, and the window is small.
-        windows = plan_windows(self.table, self.row_ids, self.path, self.segmentation.shape, voxel_size=1.0,
-                               screen=[12, 16])
-        self.assertEqual(len(windows), 1)
-        self.assertTrue(np.isin([12, 16], windows[0].owned).all())
-        self.assertLess(len(windows[0].owned), len(self.row_ids))
-        np.testing.assert_array_equal(windows[0].flagged, [12, 16])
-        # Flags at 115 and 237 um: the halos do not overlap.
-        windows = plan_windows(self.table, self.row_ids, self.path, self.segmentation.shape, voxel_size=1.0,
-                               screen=[12, 26, 100])
-        self.assertEqual(len(windows), 2)
-        np.testing.assert_array_equal(windows[1].flagged, [26, 100])
-        # A core longer than the block is split at its largest gap.
-        windows = plan_windows(self.table, self.row_ids, self.path, self.segmentation.shape, voxel_size=1.0,
-                               screen=self.row_ids, block=100.0)
-        self.assertTrue(all(w.core[1] - w.core[0] <= 100.0 for w in windows))
-        np.testing.assert_array_equal(np.sort(np.concatenate([w.owned for w in windows])), self.row_ids)
-        with self.assertRaises(ValueError):
-            plan_windows(self.table, self.row_ids, self.path, self.segmentation.shape, voxel_size=1.0, screen=[200])
-
         # The last instance at a multiple of the block (cell 13 at y = 120 um) has an owner.
         row_ids = np.arange(1, 14)
         windows = plan_windows(_table(self.cells, row_ids), row_ids, self.path, self.cells.shape, voxel_size=1.0)
@@ -223,37 +203,29 @@ class TestIhcCochleaCorrection(unittest.TestCase):
         references = [{"n_pixels": float(n), "length_axis": 20.0, "length_path": 9.0, "axis": np.eye(3)[i % 3],
                        "support": s} for i, (n, s) in enumerate(zip(sizes, support))]
         windows = [window(i, float(low)) for i, low in enumerate(lows)]
-        checked, table = check_references(windows, references)
-        np.testing.assert_array_equal(table["replaced"], [False, False, False, True, False, True, True, True, True])
+        table = check_references(windows, references)
         np.testing.assert_array_equal(table["unreliable"], [False] * 7 + [True, True])
         # A larger own reference (windows 3 and 5) and an unreliable window give a doubtful count, a smaller one
         # (window 6) does not.
         np.testing.assert_array_equal(table["doubtful"], [False, False, False, True, False, True, False, True, True])
-        # Window 3 takes the median of the 4 nearest supported windows 2, 4, 1 and 0 (window 5 is not supported;
-        # of the equal distances of windows 0 and 6, the first window counts) and keeps its axis.
-        self.assertEqual(checked[3]["n_pixels"], np.median([96, 100, 104, 100]))
-        np.testing.assert_array_equal(checked[3]["axis"], references[3]["axis"])
-        self.assertIs(checked[0], references[0])
-        # Without a supported window, nothing is replaced.
-        checked, table = check_references(windows[7:], references[7:])
-        self.assertFalse(table["replaced"].any())
+        # The median of window 3 comes from the 4 nearest supported windows 2, 4, 1 and 0 (window 5 is not
+        # supported; of the equal distances of windows 0 and 6, the first window counts).
+        self.assertEqual(table.loc[3, "median_n_pixels"], np.median([96, 100, 104, 100]))
+        # Without a supported window, there is no median.
+        table = check_references(windows[7:], references[7:])
+        self.assertTrue(table["median_n_pixels"].isna().all())
         self.assertTrue(table["unreliable"].all())
 
-    def test_reference_check(self):
-        from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches
-
+    def test_n_workers(self):
         from flamingo_tools.postprocessing.ihc_cochlea_correction import correct_ihc_cochlea
 
-        correction, windows = self._correct()
-        checked, _ = correct_ihc_cochlea(self.segmentation, self.table, self.row_ids, self.path, voxel_size=1.0,
-                                         reference_check=True)
-        # The last window holds 4 single cells: it takes the median of the other windows, which is the same here.
-        self.assertEqual(len(checked.references), len(windows))
-        np.testing.assert_array_equal(checked.references["replaced"], [False, False, False, True])
-        # Without the check, the same table is a report of the references that the windows used.
-        pd.testing.assert_frame_equal(correction.references, checked.references)
-        np.testing.assert_array_equal(apply_patches(self.segmentation, (0, 0, 0), correction.patches),
-                                      apply_patches(self.segmentation, (0, 0, 0), checked.patches))
+        serial, windows = self._correct()
+        parallel, _ = correct_ihc_cochlea(self.segmentation, self.table, self.row_ids, self.path, voxel_size=1.0,
+                                          n_workers=2)
+        self.assertEqual(len(serial.references), len(windows))
+        pd.testing.assert_frame_equal(serial.patches, parallel.patches)
+        pd.testing.assert_frame_equal(serial.changes, parallel.changes)
+        pd.testing.assert_frame_equal(serial.references, parallel.references)
 
     def test_window_border(self):
         from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches
@@ -391,6 +363,7 @@ class TestVersionedSegmentation(unittest.TestCase):
             array = group.create_array(name, shape=level.shape, chunks=(16, 16, 16), dtype="uint64", fill_value=0,
                                        chunk_key_encoding={"name": "v2", "separator": "/"})
             array[:] = level
+        group.attrs["multiscales"] = [{"datasets": [{"path": name} for name in self.scales]}]
         self.group = group
 
     def tearDown(self):
@@ -398,7 +371,7 @@ class TestVersionedSegmentation(unittest.TestCase):
 
     def test_write_label_patches(self):
         from flamingo_tools.postprocessing.ihc_cochlea_correction import (
-            apply_patches, update_pyramid, write_label_patches,
+            apply_patches, pyramid_scales, update_pyramid, write_label_patches,
         )
 
         before = _chunk_files(self.folder)
@@ -412,7 +385,8 @@ class TestVersionedSegmentation(unittest.TestCase):
         written = write_label_patches(self.group["s0"], patches)
         expected = apply_patches(self.segmentation, (0, 0, 0), patches)
         np.testing.assert_array_equal(self.group["s0"][:], expected)
-        changed = update_pyramid(self.group, written, self.scales)
+        self.assertEqual(pyramid_scales(self.group), self.scales)
+        changed = update_pyramid(self.group, written, pyramid_scales(self.group))
         for name, level in zip(self.scales, _pyramid(expected, 3)):
             np.testing.assert_array_equal(self.group[name][:], level)
 
