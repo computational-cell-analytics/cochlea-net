@@ -158,6 +158,17 @@ class TestPartitionAlongPath(unittest.TestCase):
         cells = _partition_along_path(index, height, np.array([2.0, 7.0]), 1000, 10, 400, 1600, 1.0)
         self.assertEqual(np.bincount(cells).tolist(), [1000])
 
+    def test_empty_path_point(self):
+        from flamingo_tools.postprocessing.ihc_morphology import _partition_along_path
+
+        # Two cells with a neck at path point 10. The voxels of path point 7 have their foot point at 6, as for a
+        # path point halfway between two voxel planes. The empty path point 7 is no neck.
+        index, height = self.index[:2000].copy(), self.height[:2000].copy()
+        height[index == 10] /= 2
+        index[index == 7] = 6
+        cells = _partition_along_path(index, height, np.array([5.0, 15.0]), 1000, 10, 400, 1600, 1.0)
+        self.assertEqual(np.bincount(cells).tolist(), [1000, 1000])
+
     def test_size_fallback(self):
         from flamingo_tools.postprocessing.ihc_morphology import _partition_along_path
 

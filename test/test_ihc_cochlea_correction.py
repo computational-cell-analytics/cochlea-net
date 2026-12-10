@@ -51,7 +51,7 @@ class TestIhcCochleaCorrection(unittest.TestCase):
         # into an upper and a lower half (labels 26 and 100). Label 200 is a blob outside the row.
         self.cells, self.path = _row()
         segmentation = self.cells.copy()
-        segmentation[segmentation == 11] = 12
+        segmentation[segmentation == 13] = 12
         z = np.indices(segmentation.shape)[0]
         segmentation[(segmentation == 26) & (z > 30)] = 100
         segmentation[5:10, 50:55, 2:7] = 200
@@ -96,7 +96,7 @@ class TestIhcCochleaCorrection(unittest.TestCase):
         changed = corrected != self.segmentation
         self.assertEqual(int(changed.sum()), len(correction.patches))
         # The merged pair across the core border is split, and the halves of cell 25 are one cell again.
-        for cell in (11, 12, 26):
+        for cell in (12, 13, 26):
             ids, counts = np.unique(corrected[self.cells == cell], return_counts=True)
             self.assertGreater(counts.max(), 0.9 * counts.sum())
             others = corrected[(self.cells != cell) & (self.cells > 0)]

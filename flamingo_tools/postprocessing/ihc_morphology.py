@@ -337,7 +337,8 @@ def _partition_along_path(
 
     The boundary between two neighbouring cells is at the minimum of the column length (the extent of the
     voxels along the axis at one foot point) in the middle half between their centers: the neck between two
-    IHCs. While more than one cell is left, a cell loses its center if:
+    IHCs. A path point without a foot point gets the column length interpolated from its neighbours. While more
+    than one cell is left, a cell loses its center if:
     - it is the smallest cell and has less than `min_size` voxels;
     - it is the smaller cell at the shallowest neck, the neck is less than `min_depth` below the longest
       column of both cells, and both cells together have `max_size` voxels or less. A false tip on a single
@@ -365,7 +366,10 @@ def _partition_along_path(
     top, bottom = np.full(index.max() + 1, -np.inf), np.full(index.max() + 1, np.inf)
     np.maximum.at(top, index, height)
     np.minimum.at(bottom, index, height)
-    extent = gaussian_filter1d(np.where(np.isfinite(top), top - bottom, 0.0), 1.0)
+    # A path point without a foot point is a gap of the path sampling, not a neck. With a point spacing below
+    # 1 pixel, a point halfway between two voxel planes gets no voxel.
+    present = np.flatnonzero(np.isfinite(top))
+    extent = gaussian_filter1d(np.interp(np.arange(len(top)), present, (top - bottom)[present]), 1.0)
     positions = sorted(np.clip(np.round(centers).astype(int) - start, 0, len(extent) - 1).tolist()) or [0]
     while True:
         bounds = [_neck(extent, a, b) for a, b in zip(positions[:-1], positions[1:])]

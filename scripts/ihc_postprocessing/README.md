@@ -32,6 +32,10 @@ Run the scripts from this folder, in the `cochlea-net` environment.
   This is exact, because the foreground of the version is a subset of the base foreground (check 2 of
   `synapse_version.check_cochlea`).
 - A name is never reused. A new method or new settings get a new suffix and a new method file.
+- Code fix of 2026-12-10, after the C1 runs of steps 2-5: `_partition_along_path` interpolates the column length
+  at a path point without a foot point. Before, such a point had the column length 0, which is a false neck. The
+  fix does not change the result: C1 on the windows of the D and V crops (IHC_v11b, 333 windows of 16 cochleae)
+  gives the same voxels. Only 5 of 569 partitions had an empty path point. So the name stays pp1.
 
 ## Results of steps 0-5 (IHC_v11b)
 
