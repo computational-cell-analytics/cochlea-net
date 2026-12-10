@@ -1,7 +1,5 @@
-"""The endpoints and the decision rules of the IHC count post-processing, frozen in step 0 (2026-12-07).
-
-The definitions are in the to-do file of the post-processing and in README.md, section 14. Steps 1, 2 and 5
-score their variants with these functions.
+"""The endpoints and the decision rules of the IHC count post-processing on the annotated crops, frozen in step 0
+(2026-12-07). The validation on V (`correct_cochlea.py validate`) uses them.
 
 Count convention: the reference cell centroids and the output anchors are projected onto the row path. Both are
 counted in the count interval of the crop (`common.path_interval`).
@@ -18,8 +16,6 @@ from common import MIN_IHC_SIZE, N_BOOTSTRAP, VOXEL_SIZE
 
 # A label covers a cell if it holds this fraction of the cell.
 COVER_FRACTION = 0.3
-# A cell is unchanged by a correction if an output label matches it with this IoU (identity control).
-CORRECT_IOU = 0.9
 # The production rule of the synapse assignment: the nearest voxel of a row cell within this distance in um.
 SYNAPSE_DISTANCE = 3.0
 # The measure of the synapse outliers: cells with more synapses.
@@ -353,9 +349,3 @@ def stratum_deltas(variant, comparator, strata=("origin", "species", "model_vers
         row["exceeds"] = exceeds
         rows.append(row)
     return pd.DataFrame(rows)
-
-
-def best_ious(labels, gt, cells):
-    """The largest IoU of each annotated cell with an output label."""
-    overlaps = overlap_table(labels, gt)
-    return overlaps.groupby("cell")["iou"].max().reindex(cells).fillna(0.0).values

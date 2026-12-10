@@ -1,59 +1,61 @@
-"""Step 5 of the IHC count post-processing, part T: the frozen test of C1 on IHC_v11b (README section 20).
+"""The frozen test T of C1 on the IHC evaluation planes (README, "Step 6").
 
-T runs once, with the code and the rule of the commit before the run. The rule (`decide`, frozen 2026-12-09):
-- unit: the plane (12 consensus planes of `run_evaluation.py`, 2 animals, so no animal CI);
+The data are the 12 consensus planes of scripts/validation/IHCs/run_evaluation.py, in the test cochleae
+M_LR_000226/227 (2 animals). The planes are scored like run_evaluation.py: all consensus rows, matching tolerance
+MATCHING_TOLERANCE pixels. The variants are the base row (C0, `common.production_row`) and C1 (the local version
+<base>_pp1 of `apply_version.py`).
+
+The rule (`decide`, frozen 2026-12-09):
+- unit: the plane; 2 animals, so no animal CI;
 - primary: the pooled F1 at the plane points (summed TP/FP/FN), C1 - C0;
 - model misses: points without a C0 row object within the matching tolerance; C1 cannot reach them;
 - adjusted count bias: sum(n_objects - (n_points - misses_C0)) / sum(n_points - misses_C0);
-- T passes if the F1 delta is > 0, |adjusted bias C1| <= |adjusted bias C0| + MARGIN_BIAS, and the F1 of no
-  cochlea (pooled over its planes) drops by more than MARGIN_F1.
+- T passes if the F1 delta is > 0, |adjusted bias C1| <= |adjusted bias C0| + endpoints.MARGIN['abs_bias'], and the
+  F1 of no cochlea (pooled over its planes) drops by more than -endpoints.MARGIN['f1'].
 Amendment (Martin, 2026-12-09, after the first result): the rule decides on the 'amended' measure, in which an
 unmatched object below ARTIFACT_SIZE pixels in the plane is an artifact. The 'frozen' measure stays in the record.
 
 Steps:
-- whole: C1 on the rows of the test cochleae, the local versions IHC_v11b_pp1 and their synapse tables, with the
-  code and the checks of steps 3 and 4 (output folder of step 3). Local only, no upload.
-- planes: C0 (the production row) and C1 in the planes. Two gates stop the step: C0 must give the published key
-  'v11b' of IHC_3D.json, and the C1 planes from the patches must equal the planes of the local version.
-- crops: the frozen crop endpoints of steps 0-2 in the 3 crops of set T (description only).
-- synapses: synapses per IHC of the whole test rows, base against version (the step 4 analysis).
-- decide: the frozen rule, and the description (plane bootstrap, sign test, overlap sensitivity).
-- key: the C1 scores as the key 'v11b_pp1' of IHC_3D.json.
+- planes: C0 and C1 in the planes. Two gates stop the step: C0 must give the published key of the base in
+  IHC_3D.json (--key), and the C1 planes from the patches must equal the planes of the local version.
+- decide: the rule, and the description (plane bootstrap, sign test, overlap sensitivity).
+- key: the C1 scores as the key <key>_pp1 of IHC_3D.json.
 """
 import argparse
 import json
 import os
+from glob import glob
 
 import numpy as np
 import pandas as pd
 import tifffile
 import zarr
-from scipy.ndimage import center_of_mass
+from scipy.ndimage import center_of_mass, distance_transform_edt
 from scipy.spatial import cKDTree
 from scipy.stats import binomtest
 from skimage.segmentation import relabel_sequential
 
 from flamingo_tools.json_utils import check_new_key, update_json
 from flamingo_tools.postprocessing.cochlea_mapping import arc_length
-from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches
-from flamingo_tools.validation import compute_matches_for_annotated_slice, compute_scores_from_counts
+from flamingo_tools.postprocessing.ihc_cochlea_correction import apply_patches, pyramid_scales
+from flamingo_tools.validation import (
+    compute_matches_for_annotated_slice, compute_scores_from_counts, parse_annotation_path,
+)
 
-import synapse_version as sv
 import version_source as vs
-from common import N_BOOTSTRAP, SPLIT_FILE, TEST_COCHLEAE, VOXEL_SIZE, gt_crops, model_version, production_row, \
-    read_volume
-from correct_cochlea import load_correction, row_components, score_crop
-from evaluate_planes import ACCURACY, ANNOTATIONS, MATCHING_TOLERANCE, evaluation_planes, score
+from common import (
+    N_BOOTSTRAP, REPOSITORY, RESULTS, SPLIT_FILE, SUFFIX, TEST_COCHLEAE, VOXEL_SIZE, production_row, read_volume,
+    version_name, write_results,
+)
+from correct_cochlea import load_correction, row_components
+from endpoints import MARGIN
+from export_evaluation_data import ALIASES
 
-RESULTS = os.path.dirname(SPLIT_FILE)
-DEFAULT_OUTPUT = os.path.expanduser("~/Documents/lightsheet-cochlea/ihc_postprocessing/step5_2026-12")
-PREFIX = "step5_T"
+ANNOTATIONS = os.path.expanduser(
+    "~/Documents/lightsheet-cochlea/final_submission/evaluation_data_standardized/IHC_evaluation/consensus")
+ACCURACY = os.path.join(REPOSITORY, "reproducibility", "model_accuracy", "IHC_3D.json")
+MATCHING_TOLERANCE = 5
 COCHLEAE = sorted(TEST_COCHLEAE)
-BASE_KEY = "v11b"
-VERSION_KEY = f"{BASE_KEY}_{vs.SUFFIX}"
-# The frozen margins of the rule (endpoints.MARGIN: 'abs_bias' and 'f1').
-MARGIN_BIAS = 0.02
-MARGIN_F1 = 0.01
 # Amendment (Martin, 2026-12-09, after the first T result): an object with fewer pixels in the plane that matches no
 # point is an artifact, not an FP. The plane only cuts the end of such an object: labels 704 and 705 of
 # M_LR_000227_R z1178 have 4 and 12 pixels in the plane and 19,480 and 26,043 voxels in 3D. The unmatched objects of
@@ -63,45 +65,27 @@ ARTIFACT_SIZE = 50
 MEASURES = ("frozen", "amended")
 
 
-def write(output, name, table):
-    for folder in (output, RESULTS):
-        table.to_csv(os.path.join(folder, f"{PREFIX}_{name}.tsv"), sep="\t", index=False)
+def results_name(base, name):
+    return f"T_{version_name(base)}_{name}.tsv"
 
 
-# Step whole.
+# Planes.
 
-def whole(output):
-    step3 = vs.DEFAULT_OUTPUT
-    tables = {"build": [], "check": [], "match": [], "synapse_check": [], "row_quality": [], "windows": []}
-    for cochlea in COCHLEAE:
-        vs.correct_row(step3, cochlea)
-        tables["build"].append(vs.build_cochlea(step3, cochlea, overwrite=True))
-        tables["check"] += vs.check_cochlea(step3, cochlea)
-        tables["match"].append(sv.match_cochlea(step3, cochlea))
-        tables["synapse_check"] += sv.check_cochlea(step3, cochlea)
-        for name in ("row_quality", "windows"):
-            file_name = "quality" if name == "row_quality" else name
-            tables[name].append(pd.read_csv(os.path.join(step3, "correct", f"{cochlea}_{file_name}.tsv"), sep="\t"))
-    tables = {name: pd.DataFrame(rows) if name in ("build", "check", "match", "synapse_check") else pd.concat(rows)
-              for name, rows in tables.items()}
-    tables["build"] = tables["build"].drop(columns="removed")
-    tables["match"] = tables["match"].drop(columns=["commit", "uncommitted"])
-    tables["doubtful"] = vs.doubtful_stretches(tables.pop("windows"))
-    for name, table in tables.items():
-        write(output, name, table)
-    with pd.option_context("display.width", 250, "display.max_columns", 30):
-        for name in ("row_quality", "doubtful", "build", "match"):
-            print(tables[name].round(3).to_string(index=False))
-    checks = pd.concat([tables["check"], tables["synapse_check"]])
-    print(checks[["cochlea", "check", "pass"]].to_string(index=False))
-    if not checks["pass"].all():
-        raise RuntimeError("A check of step 3 or 4 failed; stop and report.")
+def evaluation_planes(folder=ANNOTATIONS):
+    """The annotated planes, with the original name of run_evaluation.py, the cochlea and the plane index."""
+    original = {alias: cochlea_id for cochlea_id, alias in ALIASES.items()}
+    planes = []
+    for path in sorted(glob(os.path.join(folder, "*.csv"))):
+        stem = os.path.splitext(os.path.basename(path))[0]
+        alias, rest = stem[:5], stem[6:]
+        name = f"{original[alias]}_{rest}"
+        cochlea, z = parse_annotation_path(f"{name}.csv")
+        planes.append({"name": name, "path": path, "cochlea": cochlea, "z": z})
+    return planes
 
-
-# Step planes.
 
 def crop_boxes():
-    """The (y, x) boxes of the T crops per cochlea and plane z, in pixels: the overlap with the training crops."""
+    """The boxes of the T crops in pixels, (z, y, x) order: the overlap with the training crops."""
     split = pd.read_csv(SPLIT_FILE, sep="\t")
     split = split[split["set"] == "T"]
     return [(row.cochlea, row.crop, np.array([row.start_z, row.start_y, row.start_x], dtype=int),
@@ -131,10 +115,10 @@ def check_overlap(name, drop_points):
         raise RuntimeError(f"{name}: the crop-box points differ from plane_overlap.tsv.")
 
 
-def doubtful_points(cochlea, points, z):
+def doubtful_points(versions, cochlea, base, points, z):
     """The number of points whose path position lies in the core of a doubtful window of the version."""
-    _, _, path = production_row(cochlea)
-    windows = pd.read_csv(os.path.join(vs.table_folder(vs.DEFAULT_OUTPUT, cochlea), "windows.tsv"), sep="\t")
+    _, _, path = production_row(cochlea, base)
+    windows = pd.read_csv(os.path.join(vs.table_folder(versions, cochlea, base), "windows.tsv"), sep="\t")
     positions_um = np.column_stack([points[:, 1], points[:, 0], np.full(len(points), z)]) * VOXEL_SIZE
     s = arc_length(path)[cKDTree(path).query(positions_um)[1]]
     doubtful = windows[windows["doubtful"]]
@@ -142,56 +126,64 @@ def doubtful_points(cochlea, points, z):
     return int(inside.any(axis=1).sum())
 
 
-def version_plane(cochlea, z):
+def version_plane(versions, cochlea, base, z):
     """The plane of the local version, masked to its row (the component list of the base)."""
-    table = pd.read_csv(os.path.join(vs.table_folder(vs.DEFAULT_OUTPUT, cochlea), "default.tsv"), sep="\t")
-    row_ids = table.loc[table["component_labels"].isin(row_components(cochlea)), "label_id"].values.astype("int64")
-    plane = np.asarray(zarr.open_group(vs.version_folder(vs.DEFAULT_OUTPUT, cochlea), mode="r")["s0"][z])
-    return np.where(np.isin(plane, row_ids), plane, 0).astype("int64")
+    table = pd.read_csv(os.path.join(vs.table_folder(versions, cochlea, base), "default.tsv"), sep="\t")
+    row_ids = table.loc[table["component_labels"].isin(row_components(cochlea, base)), "label_id"].values
+    group = zarr.open_group(vs.version_folder(versions, cochlea, base), mode="r")
+    plane = np.asarray(group[pyramid_scales(group)[0]][z])
+    return np.where(np.isin(plane, row_ids.astype("int64")), plane, 0).astype("int64")
 
 
-def plane_labels(cochlea, z, cache):
+def plane_labels(versions, cochlea, base, z, cache):
     """The row labels of C0 and C1 in a plane, and the gate of C1 against the local version."""
-    base_name = model_version(cochlea)
-    table, row_ids, _ = production_row(cochlea)
-    plane = read_volume(cochlea, base_name, z, os.path.join(cache, f"{cochlea}_{base_name}_z{z}.tif"))
-    correction, _ = load_correction(vs.DEFAULT_OUTPUT, vs.correction_name(cochlea))
+    _, row_ids, _ = production_row(cochlea, base)
+    plane = read_volume(cochlea, base, z, os.path.join(cache, f"{cochlea}_{base}_z{z}.tif"))
+    correction, _ = load_correction(versions, vs.correction_name(cochlea))
     in_row = np.isin(plane, row_ids)
     c0 = np.where(in_row, plane, 0).astype("int64")
     c1 = np.where(in_row, apply_patches(plane[None], (z, 0, 0), correction.patches)[0], 0)
-    if not np.array_equal(c1, version_plane(cochlea, z)):
+    if not np.array_equal(c1, version_plane(versions, cochlea, base, z)):
         raise RuntimeError(f"{cochlea} z{z}: the C1 plane from the patches differs from the local version.")
     return {"C0": c0, "C1": c1}
 
 
 def score_plane(labels, annotations):
-    """`evaluate_planes.score`, and 'fp_artifact': the unmatched objects below ARTIFACT_SIZE pixels."""
-    scores = score(labels, annotations)
+    """The scores of a plane like run_evaluation.py, the causes of the misses and the artifacts.
+
+    A missed point (FN) is a model miss ('fn_miss') if no row object is within the matching tolerance. Else the
+    nearest object matched another point, and the point is part of a merge ('fn_merge'). 'fp_artifact': the
+    unmatched objects below ARTIFACT_SIZE pixels.
+    """
     labels = relabel_sequential(labels)[0]
-    ids, sizes = np.unique(labels[labels > 0], return_counts=True)
     matches = compute_matches_for_annotated_slice(labels, annotations, matching_tolerance=MATCHING_TOLERANCE)
-    small = ids[sizes < ARTIFACT_SIZE]
-    return {**scores, "fp_artifact": int(np.isin(matches["fp"], small).sum())}
+    points = np.round(annotations[["axis-1", "axis-2"]].values[matches["fn"]]).astype(int)
+    near = distance_transform_edt(labels == 0)[tuple(points.T)] <= MATCHING_TOLERANCE
+    ids, sizes = np.unique(labels[labels > 0], return_counts=True)
+    return {"tp": len(matches["tp_objects"]), "fp": len(matches["fp"]), "fn": len(matches["fn"]),
+            "fn_miss": int((~near).sum()), "fn_merge": int(near.sum()), "n_objects": len(ids),
+            "n_points": len(annotations), "fp_artifact": int(np.isin(matches["fp"], ids[sizes < ARTIFACT_SIZE]).sum())}
 
 
-def planes(output):
+def planes(output, base, key):
+    versions = vs.version_output(base)
     cache = os.path.join(output, "cache")
-    tif_folder = os.path.join(output, f"planes_{model_version(COCHLEAE[0])}_{vs.SUFFIX}")
+    tif_folder = os.path.join(output, f"planes_{version_name(base)}")
     os.makedirs(cache, exist_ok=True)
     os.makedirs(tif_folder, exist_ok=True)
     with open(ACCURACY) as f:
-        published = json.load(f)[BASE_KEY]
-    published = pd.DataFrame({key: published[key] for key in ("tp", "fp", "fn")}, index=published["crops"])
+        published = json.load(f)[key]
+    published = pd.DataFrame({name: published[name] for name in ("tp", "fp", "fn")}, index=published["crops"])
     rows = []
-    for plane_info in evaluation_planes(ANNOTATIONS):
+    for plane_info in evaluation_planes():
         name, cochlea, z = plane_info["name"], plane_info["cochlea"], plane_info["z"]
         annotations = pd.read_csv(plane_info["path"]).drop(columns=["index", "axis-0"], errors="ignore")
         points = annotations[["axis-1", "axis-2"]].values
-        labels = plane_labels(cochlea, z, cache)
+        labels = plane_labels(versions, cochlea, base, z, cache)
         drop_points, _ = overlap_mask(cochlea, z, labels["C0"], points)
         check_overlap(name, drop_points)
         info = {"name": name, "cochlea": cochlea, "animal": cochlea[:-2], "z": z,
-                "doubtful_points": doubtful_points(cochlea, points, z)}
+                "doubtful_points": doubtful_points(versions, cochlea, base, points, z)}
         for variant, plane in labels.items():
             tifffile.imwrite(os.path.join(tif_folder, f"{name}_{variant}.tif"), plane.astype("uint32"),
                              compression="zlib")
@@ -204,7 +196,7 @@ def planes(output):
         c0 = next(r for r in rows if r["name"] == name and r["variant"] == "C0" and r["subset"] == "all")
         expected = published.loc[name]
         if (c0["tp"], c0["fp"], c0["fn"]) != (expected["tp"], expected["fp"], expected["fn"]):
-            raise RuntimeError(f"{name}: C0 gives {c0['tp']}/{c0['fp']}/{c0['fn']}, IHC_3D.json '{BASE_KEY}' "
+            raise RuntimeError(f"{name}: C0 gives {c0['tp']}/{c0['fp']}/{c0['fn']}, IHC_3D.json '{key}' "
                                f"{expected['tp']}/{expected['fp']}/{expected['fn']}.")
         print(pd.DataFrame([r for r in rows if r["name"] == name]).drop(columns=["name", "animal"]).to_string(
             index=False))
@@ -215,14 +207,14 @@ def planes(output):
     table = pd.concat([table, missing.assign(subset="no_overlap")], ignore_index=True)
     misses = table[table["variant"] == "C0"].set_index(["name", "subset"])["fn_miss"].rename("misses_C0")
     table = table.join(misses, on=["name", "subset"])
-    print(f"C0 gives the scores of IHC_3D.json '{BASE_KEY}' in all planes; C1 equals the local versions.")
-    write(output, "planes", table)
+    print(f"C0 gives the scores of IHC_3D.json '{key}' in all planes; C1 equals the local versions.")
+    write_results(results_name(base, "planes"), table, output)
 
 
-# Step decide.
+# Decide.
 
 def pooled(table):
-    tp, fp, fn = (int(table[key].sum()) for key in ("tp", "fp", "fn"))
+    tp, fp, fn = (int(table[column].sum()) for column in ("tp", "fp", "fn"))
     reachable = table["n_points"] - table["misses_C0"]
     return {"planes": len(table), "points": int(table["n_points"].sum()), "objects": int(table["n_objects"].sum()),
             "tp": tp, "fp": fp, "fn": fn, "f1": 2 * tp / (2 * tp + fp + fn),
@@ -281,11 +273,12 @@ def apply_rule(planes_table):
                      for cochlea in COCHLEAE}
     bias = {variant: value("all", "all", variant, "bias_adjusted") for variant in ("C0", "C1")}
     description = describe(all_planes)
+    margin_bias, margin_f1 = MARGIN["abs_bias"], MARGIN["f1"]
     rules = [
         ("1 pooled F1 delta > 0", description["f1_delta"] > 0, description["f1_delta"]),
-        ("2 |adjusted bias C1| <= |adjusted bias C0| + 0.02", abs(bias["C1"]) <= abs(bias["C0"]) + MARGIN_BIAS,
-         abs(bias["C1"]) - abs(bias["C0"])),
-        ("3 no cochlea loses more than 0.01 F1", min(cochlea_drops.values()) >= -MARGIN_F1,
+        (f"2 |adjusted bias C1| <= |adjusted bias C0| + {margin_bias}",
+         abs(bias["C1"]) <= abs(bias["C0"]) + margin_bias, abs(bias["C1"]) - abs(bias["C0"])),
+        (f"3 no cochlea loses more than {-margin_f1} F1", min(cochlea_drops.values()) >= margin_f1,
          min(cochlea_drops.values())),
     ]
     decision = pd.DataFrame([{"rule": rule, "pass": bool(passed), "value": float(number)}
@@ -297,8 +290,8 @@ def apply_rule(planes_table):
     return summary, decision, details
 
 
-def decide(output):
-    planes_table = pd.read_csv(os.path.join(RESULTS, f"{PREFIX}_planes.tsv"), sep="\t")
+def decide(output, base):
+    planes_table = pd.read_csv(os.path.join(RESULTS, results_name(base, "planes")), sep="\t")
     summaries, decisions, details = [], [], {}
     for measure in MEASURES:
         summary, decision, details[measure] = apply_rule(measured(planes_table, measure))
@@ -307,75 +300,53 @@ def decide(output):
     summary = pd.concat(summaries, ignore_index=True)
     decision = pd.concat(decisions, ignore_index=True)
     columns = ["measure"]
-    write(output, "summary", summary[columns + [c for c in summary if c not in columns]])
-    write(output, "decision", decision[columns + [c for c in decision if c not in columns]])
+    write_results(results_name(base, "summary"), summary[columns + [c for c in summary if c not in columns]], output)
+    write_results(results_name(base, "decision"), decision[columns + [c for c in decision if c not in columns]],
+                  output)
     choice = {"passed": details["amended"]["passed"], "passed_frozen": details["frozen"]["passed"],
               "artifact_size": ARTIFACT_SIZE, **details}
-    with open(os.path.join(RESULTS, f"{PREFIX}_choice.json"), "w") as f:
+    with open(os.path.join(output, f"T_{version_name(base)}_choice.json"), "w") as f:
         json.dump(choice, f, indent=2)
         f.write("\n")
     with pd.option_context("display.width", 250, "display.max_columns", 30):
         print(summary.round(3).to_string(index=False))
         print(decision.to_string(index=False))
-    print(json.dumps({measure: {key: details[measure][key] for key in ("passed", "description")}
+    print(json.dumps({measure: {name: details[measure][name] for name in ("passed", "description")}
                       for measure in MEASURES}, indent=2))
 
 
-# Step crops.
+# Key.
 
-def crops(output):
-    cache = os.path.join(output, "cache_crops")
-    os.makedirs(cache, exist_ok=True)
-    rows = []
-    for crop in gt_crops(sets=("T",)):
-        correction, _ = load_correction(vs.DEFAULT_OUTPUT, vs.correction_name(crop["cochlea"]))
-        for variant, patches in (("C0", None), ("C1", correction)):
-            scores, _ = score_crop(crop, patches, cache)
-            rows.append({**scores, "variant": variant})
-    table = pd.DataFrame(rows)
-    write(output, "crops", table)
-    columns = ["crop", "variant", "n_ref", "n_out_interval", "count_error", "n_gt", "n_out", "tp", "fp", "fn", "f1",
-               "merges", "splits", "n_eligible", "syn_ref_mean", "syn_out_mean", "synapse_error"]
-    print(table[[c for c in columns if c in table]].round(3).to_string(index=False))
-
-
-# Step key.
-
-def key(overwrite):
-    planes_table = pd.read_csv(os.path.join(RESULTS, f"{PREFIX}_planes.tsv"), sep="\t")
-    check_new_key(ACCURACY, VERSION_KEY, overwrite)
+def add_key(base, key, overwrite):
+    planes_table = pd.read_csv(os.path.join(RESULTS, results_name(base, "planes")), sep="\t")
+    version_key = f"{key}_{SUFFIX}"
+    check_new_key(ACCURACY, version_key, overwrite)
     with open(ACCURACY) as f:
-        names = json.load(f)[BASE_KEY]["crops"]
+        names = json.load(f)[key]["crops"]
     c1 = planes_table[(planes_table["variant"] == "C1") & (planes_table["subset"] == "all")].set_index("name")
     c1 = c1.loc[names]
     scores = compute_scores_from_counts(int(c1["tp"].sum()), int(c1["fp"].sum()), int(c1["fn"].sum()))
     counts = {column: [int(v) for v in c1[column]] for column in ("tp", "fp", "fn")}
-    update_json({VERSION_KEY: {"crops": names, **counts, **scores}}, ACCURACY)
-    print(VERSION_KEY, scores)
-
-
-STEPS = ["whole", "planes", "crops", "synapses", "decide", "key"]
+    update_json({version_key: {"crops": names, **counts, **scores}}, ACCURACY)
+    print(version_key, scores)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=STEPS)
-    parser.add_argument("-o", "--output", default=DEFAULT_OUTPUT, help="Output folder.")
+    parser.add_argument("step", choices=["planes", "decide", "key"])
+    parser.add_argument("--base", required=True, help="The base segmentation, for example IHC_v12.")
+    parser.add_argument("--key", required=True,
+                        help="The key of the base in IHC_3D.json, for example v12 (the gate of C0).")
+    parser.add_argument("-o", "--output", required=True, help="Output folder.")
     parser.add_argument("--overwrite", action="store_true", help="key: replace an existing key of IHC_3D.json.")
     args = parser.parse_args()
     os.makedirs(args.output, exist_ok=True)
-    if args.step == "whole":
-        whole(args.output)
-    elif args.step == "planes":
-        planes(args.output)
-    elif args.step == "crops":
-        crops(args.output)
-    elif args.step == "synapses":
-        sv.analyse(vs.DEFAULT_OUTPUT, COCHLEAE, prefix=f"{PREFIX}_synapse")
+    if args.step == "planes":
+        planes(args.output, args.base, args.key)
     elif args.step == "decide":
-        decide(args.output)
-    elif args.step == "key":
-        key(args.overwrite)
+        decide(args.output, args.base)
+    else:
+        add_key(args.base, args.key, args.overwrite)
 
 
 if __name__ == "__main__":

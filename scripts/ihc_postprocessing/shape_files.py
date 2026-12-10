@@ -1,16 +1,19 @@
-"""Write the files for a later analysis of the IHC shape along the tonotopic axis (to-do step 7).
+"""Write the files for a later analysis of the IHC shape along the tonotopic axis (README, "Shape files").
 
 Output folder (default `OUTPUT`; the folder has a README):
-- reference_cells.tsv: one row per annotated cell (>= MIN_IHC_SIZE pixels) of the crops of the sets D, V and T
-  (`common.gt_crops`). 'border' marks the cells that the crop cuts; only the other cells have the tip and path
-  frame columns. The position columns come from the tonotopic mapping of the production row of the cochlea.
-- cochleae.tsv: one row per cochlea of these crops.
+- reference_cells.tsv (step `reference`): one row per annotated cell (>= MIN_IHC_SIZE pixels) of the crops of the
+  sets D, V and T (`common.gt_crops`). 'border' marks the cells that the crop cuts; only the other cells have the
+  tip and path frame columns. The position columns come from the tonotopic mapping of the production row.
+- cochleae.tsv (step `reference`, extended by step `rows`): one row per cochlea of the crops and of the row files.
+- row_cells_<cochlea>_<segmentation>.tsv (step `rows`): one row per row instance of the base segmentation, with the
+  C1 correction of IHC_v11b_pp1 (the saved corrections of `version_source.correct_row`).
 
 Units: um, um^3, degree, kHz. Coordinates are in (x, y, z) order.
 """
 import argparse
 import json
 import os
+from glob import glob
 
 import numpy as np
 import pandas as pd
@@ -18,14 +21,19 @@ import tifffile
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from flamingo_tools.postprocessing.cochlea_mapping import tonotopic_mapping
-from flamingo_tools.postprocessing.ihc_morphology import row_frame
+from flamingo_tools.annotation.issues import annotation_row_path, cell_voxels
+from flamingo_tools.postprocessing.ihc_morphology import (
+    TIP_DISTANCE, find_ihc_tips_path, foot_points, ihc_row_reference, row_frame, row_voxels,
+)
+from flamingo_tools.postprocessing.label_components import compute_table_on_the_fly
+from flamingo_tools.postprocessing.measurements import compute_object_measures_impl
 
 from common import (
-    COLUMNS, REPOSITORY, VOXEL_SIZE, annotation_cells, crop_info, gt_crops, model_version, processing_entries,
-    production_row,
+    COLUMNS, REPOSITORY, VOXEL_SIZE, annotation_cells, crop_info, crop_start, gt_crops, model_version, production_row,
+    tonotopic_path,
 )
-from shape_analysis import _angle, cell_geometry, find_tips, gt_row, load_gt
+from correct_cochlea import ellipsoid_table, load_correction, row_classes
+from version_source import correction_name, version_output
 
 OUTPUT = os.path.expanduser("~/Documents/lightsheet-cochlea/ihc_shape_tonotopy")
 COHORTS = os.path.join(REPOSITORY, "reproducibility", "cohorts.json")
@@ -33,32 +41,88 @@ COHORTS = os.path.join(REPOSITORY, "reproducibility", "cohorts.json")
 COMPLETE_ROW = 0.9
 
 
-def tonotopic_path(cochlea):
-    """The central path of the tonotopic mapping of the production row, densified to 1 um.
+# The annotated cells.
 
-    Returns the path points in um, (x, y, z) order, and the distance from the apex in um, the length fraction and
-    the frequency at each point. OTOF cochleae use the OTOF map.
+def load_gt(crop):
+    """Measure the annotated IHCs of a crop. Positions are in um in the volume, in (x, y, z) order."""
+    annotation = annotation_cells(crop)
+    shape = np.array(annotation.shape)
+    start = crop_start(crop, shape)
+    table = compute_table_on_the_fly(annotation, VOXEL_SIZE)
+    border = (np.isclose(table[["bb_min_z", "bb_min_y", "bb_min_x"]].values / VOXEL_SIZE, 0) |
+              np.isclose(table[["bb_max_z", "bb_max_y", "bb_max_x"]].values / VOXEL_SIZE, shape)).any(axis=1)
+    ellipsoids = compute_object_measures_impl(
+        annotation, annotation, n_threads=8, voxel_size=(VOXEL_SIZE,) * 3, table=table, feature_set="ellipsoid",
+    )
+    gt = table.merge(ellipsoids, on="label_id").assign(border=border)
+    gt[COLUMNS] += start[::-1] * VOXEL_SIZE
+    return gt
+
+
+def _angle(axis, reference):
+    return np.degrees(np.arccos(min(1.0, abs(axis @ reference))))
+
+
+def gt_row(crop):
+    """The annotated IHCs of a crop (`annotation_cells`), the path through them and the reference IHC.
+
+    The path is in pixels in (z, y, x) order. It goes 20 um beyond the outer IHCs, so their tips are not at the
+    path end.
     """
-    table, _, _ = production_row(cochlea)
-    version = model_version(cochlea)
-    entry = next(e for e in processing_entries(cochlea) if e["segmentation_channel"] == version)
-    _, path = tonotopic_mapping(table, component_label=entry.get("component_list", [1]), cell_type="ihc",
-                                animal="gerbil" if cochlea.startswith("G") else "mouse", otof="OTOF" in cochlea)
-    path = path.sort_values("length[µm]")
-    points = path[["x", "y", "z"]].values.astype(float)
-    values = path[["length[µm]", "length_fraction", "frequency[kHz]"]].values
-    steps = np.maximum(np.ceil(np.linalg.norm(np.diff(points, axis=0), axis=1)).astype(int), 1)
-    fractions = np.concatenate([np.arange(n) / n for n in steps] + [np.zeros(1)])
-    index = np.concatenate([np.full(n, i) for i, n in enumerate(steps)] + [np.array([len(points) - 1])])
-    after = np.minimum(index + 1, len(points) - 1)
-    dense_points = points[index] + fractions[:, None] * (points[after] - points[index])
-    dense_values = values[index] + fractions[:, None] * (values[after] - values[index])
-    return dense_points, dense_values
+    gt = annotation_cells(crop)
+    path = annotation_row_path(gt, cell_voxels(gt), VOXEL_SIZE)
+    if path is None:
+        return None
+    return gt, path, ihc_row_reference([gt], path, VOXEL_SIZE)
+
+
+def path_tips(gt, frame, reference):
+    """The tips of the annotated IHCs (`find_ihc_tips_path` with the module defaults)."""
+    features, coords, points, axes = frame
+    voxels, labels = row_voxels(coords, list(features))
+    tip_distance = tuple(np.array(TIP_DISTANCE) * reference["length_axis"])
+    return find_ihc_tips_path(voxels, labels, points, axes, gt.shape, VOXEL_SIZE, tip_distance=tip_distance)
+
+
+def cell_geometry(gt, frame, reference, tips):
+    """The tips and the shape of each complete annotated IHC in the path frame.
+
+    The tips are the extreme voxels along the local axis. The offsets along the path ('ds') are between the
+    foot points of the tip and of the cell center. 'radius_p98' is the 98th percentile of the voxel distances
+    from the cell center in the plane perpendicular to the local axis, relative to the reference path length
+    (the trim of `correct_ihc_row`).
+    """
+    features, coords, points, axes = frame
+    detected = tips.groupby(["label_id", "side"]).size()
+    rows = []
+    for label_id, feature in features.items():
+        if feature["border"]:
+            continue
+        index, offset, height = foot_points(coords[label_id].astype(float), points, axes)
+        projection = coords[label_id] @ np.linalg.svd(axes[feature["index"]][None])[2][1:].T
+        radius = np.linalg.norm(projection - np.median(projection, axis=0), axis=1) * VOXEL_SIZE
+        row = {"label_id": label_id, "n_rel": feature["n_rel"], "volume": feature["n_pixels"] * VOXEL_SIZE ** 3,
+               "length": (height.max() - height.min()) * VOXEL_SIZE,
+               "length_axis_rel": feature["length_axis"] / reference["length_axis"],
+               "path_width_rel": feature["length_path"] / reference["length_path"],
+               "elongation": feature["elongation"], "axis_angle": _angle(feature["axis"], axes[feature["index"]]),
+               "radius_p98": np.percentile(radius, 98) / reference["length_path"]}
+        for side, tip in (("top", np.argmax(height)), ("bottom", np.argmin(height))):
+            sign = 1 if side == "top" else -1
+            row[f"{side}_distance"] = sign * height[tip] * VOXEL_SIZE
+            row[f"{side}_distance_rel"] = sign * height[tip] * VOXEL_SIZE / reference["length_axis"]
+            cosine = sign * height[tip] / np.linalg.norm(offset[tip])
+            row[f"{side}_angle"] = np.degrees(np.arccos(np.clip(cosine, -1, 1)))
+            row[f"{side}_ds"] = (index[tip] - feature["index"]) * VOXEL_SIZE
+            row[f"{side}_detected"] = int(detected.get((label_id, side), 0))
+        row["pair_ds"] = abs(row["top_ds"] - row["bottom_ds"])
+        rows.append(row)
+    return rows
 
 
 def crop_cells(crop, path_points, path_values):
     """The rows of reference_cells.tsv for one crop."""
-    gt, _ = load_gt(crop)
+    gt = load_gt(crop)
     label_ids = gt["label_id"].values.astype(int)
     medians = dict(zip(label_ids, ndimage.median(tifffile.imread(crop["image_path"]), annotation_cells(crop),
                                                  label_ids)))
@@ -93,7 +157,7 @@ def crop_cells(crop, path_points, path_values):
         return cells
     gt_labels, path, reference = loaded
     frame = row_frame(gt_labels, path, reference, VOXEL_SIZE)
-    geometry = pd.DataFrame(cell_geometry(gt_labels, frame, reference, find_tips("path", gt_labels, frame, reference)))
+    geometry = pd.DataFrame(cell_geometry(gt_labels, frame, reference, path_tips(gt_labels, frame, reference)))
     if geometry.empty:
         return cells
     features = frame[0]
@@ -127,16 +191,68 @@ def cochlea_table(paths, cells):
     return table
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("-o", "--output", default=OUTPUT, help="Output folder.")
-    parser.add_argument("--crops", nargs="+", default=None, help="Only these crops, for a pilot run.")
-    args = parser.parse_args()
+# The row instances.
 
-    os.makedirs(args.output, exist_ok=True)
+def row_cells(output, cochlea, base, corrections):
+    """The shape file row_cells_<cochlea>_<base>.tsv of the base row, from the saved C1 correction.
+
+    One row per row instance: ellipsoid, class of `ihc_row_quality` (the screen ranges of the method), path position,
+    length fraction and frequency, and from the C1 correction its class, action and tips. 'typical': the class
+    'normal' of `correct_ihc_row` and one top and one bottom tip.
+    """
+    correction, _ = load_correction(corrections, correction_name(cochlea))
+    cells = row_classes(cochlea, base).merge(ellipsoid_table(cochlea, base), on="label_id", how="left")
+    points, values = tonotopic_path(cochlea, base)
+    index = cKDTree(points).query(cells[COLUMNS].values)[1]
+    cells["path_position"], cells["length_fraction"], cells["frequency"] = values[index].T
+    cells["row_length"] = values[-1, 0]
+    changes = correction.changes.set_index("label_id")
+    for column in ("class", "action", "n_rel", "tips", "output_ids"):
+        cells[f"correction_{column}"] = changes[column].reindex(cells["label_id"]).values
+    tips = correction.tips
+    for side in ("top", "bottom"):
+        count = tips[tips["side"] == side].groupby("label_id").size() if len(tips) else pd.Series(dtype=int)
+        cells[f"{side}_tips"] = count.reindex(cells["label_id"]).fillna(0).astype(int).values
+    cells["typical"] = (cells["correction_class"] == "normal") & (cells["top_tips"] == 1) & (cells["bottom_tips"] == 1)
+    cells.insert(0, "cochlea", cochlea)
+    cells.insert(1, "version", base)
+    cells.to_csv(row_file(output, cochlea, base), sep="\t", index=False)
+    return cells
+
+
+def row_file(output, cochlea, base):
+    return os.path.join(output, f"row_cells_{cochlea}_{base}.tsv")
+
+
+def corrected_cochleae(corrections):
+    """The cochleae with a saved C1 correction in a folder (`version_source.correct_row`)."""
+    prefix, suffix = correction_name("|").split("|")
+    suffix += "_changes.tsv"
+    names = glob(os.path.join(corrections, "corrections", f"{prefix}*{suffix}"))
+    return sorted(os.path.basename(name)[len(prefix):-len(suffix)] for name in names)
+
+
+def extend_cochleae(output):
+    """cochleae.tsv of step `reference`, extended to the cochleae of the row files in the output folder."""
+    path = os.path.join(output, "cochleae.tsv")
+    cells = pd.read_csv(os.path.join(output, "reference_cells.tsv"), sep="\t", usecols=["cochlea", "set"])
+    names = set(pd.read_csv(path, sep="\t")["cochlea"]) if os.path.exists(path) else set(cells["cochlea"])
+    names |= set(names_with_rows(output))
+    table = cochlea_table({cochlea: tonotopic_path(cochlea) for cochlea in sorted(names)}, cells)
+    table["row_cells"] = [os.path.exists(row_file(output, c, model_version(c))) for c in table["cochlea"]]
+    table.to_csv(path, sep="\t", index=False)
+    return table
+
+
+def names_with_rows(output):
+    files = glob(os.path.join(output, "row_cells_*.tsv"))
+    return [pd.read_csv(f, sep="\t", usecols=["cochlea"], nrows=1)["cochlea"].iloc[0] for f in files]
+
+
+def reference(output, crop_names=None):
     crops = gt_crops(sets=("D", "V", "T"))
-    if args.crops is not None:
-        crops = [crop for crop in crops if crop["name"] in args.crops]
+    if crop_names is not None:
+        crops = [crop for crop in crops if crop["name"] in crop_names]
     paths, tables = {}, []
     for crop in crops:
         if crop["cochlea"] not in paths:
@@ -144,11 +260,41 @@ def main():
         print(f"{crop['name']}: {crop['set']}")
         tables.append(crop_cells(crop, *paths[crop["cochlea"]]))
     cells = pd.concat(tables, ignore_index=True)
-    cells.to_csv(os.path.join(args.output, "reference_cells.tsv"), sep="\t", index=False)
+    cells.to_csv(os.path.join(output, "reference_cells.tsv"), sep="\t", index=False)
     cochleae = cochlea_table(paths, cells)
-    cochleae.to_csv(os.path.join(args.output, "cochleae.tsv"), sep="\t", index=False)
+    cochleae.to_csv(os.path.join(output, "cochleae.tsv"), sep="\t", index=False)
     print(f"{len(cells)} cells ({int((~cells['border']).sum())} complete) in {cells['crop'].nunique()} crops")
     print(cochleae.round(2).to_string(index=False))
+
+
+def rows(output, cochlea_list, overwrite):
+    """The row files of the cochleae with a C1 correction of IHC_v11b_pp1; an existing file stays without
+    `overwrite`."""
+    corrections = version_output("IHC_v11b")
+    for cochlea in cochlea_list or corrected_cochleae(corrections):
+        base = model_version(cochlea)
+        if os.path.exists(row_file(output, cochlea, base)) and not overwrite:
+            print(f"{cochlea}: the row file exists")
+            continue
+        cells = row_cells(output, cochlea, base, corrections)
+        print(f"{cochlea} {base}: {len(cells)} row instances, {int(cells['typical'].sum())} typical")
+    print(extend_cochleae(output).round(2).to_string(index=False))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("step", choices=["reference", "rows"])
+    parser.add_argument("-o", "--output", default=OUTPUT, help="Output folder.")
+    parser.add_argument("--crops", nargs="+", default=None, help="reference: only these crops, for a pilot run.")
+    parser.add_argument("--cochleae", nargs="+", default=None,
+                        help="rows: the cochleae. Default: every cochlea with a C1 correction of IHC_v11b_pp1.")
+    parser.add_argument("--overwrite", action="store_true", help="rows: replace the existing row files.")
+    args = parser.parse_args()
+    os.makedirs(args.output, exist_ok=True)
+    if args.step == "reference":
+        reference(args.output, args.crops)
+    else:
+        rows(args.output, args.cochleae, args.overwrite)
 
 
 if __name__ == "__main__":
