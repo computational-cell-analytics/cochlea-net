@@ -750,6 +750,30 @@ The new-spot SNR needs the CtBP2 spot-intensity tables of `synapse_v12_ihc_v11b`
 python plot_synapse_models.py -f <plots_synapse_v12>
 ```
 
+### IHC post-processing comparison
+
+`scripts/figures/plot_ihc_postprocessing.py` compares the IHC rows and the synapses per IHC before and after the IHC post-processing pp1 on the whole MWfLS and iDISCO cochleae.
+The base is `IHC_v11b` with the v12 synapses, and the post-processed row is `IHC_v11b_pp1` with the same v12 detections, matched again.
+The CochleaNet models (`IHC_v11`, synapses v3) are the third generation of the count panel.
+A whole cochlea has no ground truth, so the comparison shows differences and plausibility.
+The accuracy on the IHC test planes is in `supp_01b` of `plot_mwfls.py --synapse_model v12_pp1`.
+
+| Output file | Content |
+|---|---|
+| `ihc_pp1_counts_by_version` | IHC count of v11, v11b and `+pp1` (`IHC_v11b_pp1`) and synapses per IHC of v3, v12 and `+pp1` (`synapse_v12_ihc_v11b_pp1`), with a gray line per cochlea. The open symbols are the counts of the post-processing records: the row plus the gap cells, for v11b and `+pp1`. `_outlier` marks the cochleae of `OUTLIER_DICT`. |
+| `ihc_pp1_size_classes` | The share of the row IHCs with the size of a merge (`merged`) and of a fragment (`fragment`), from `ihc_row_quality` with its default ranges and row path. |
+| `ihc_pp1_synapse_spread` | The sample SD of the synapses per IHC, the share of IHCs without a synapse, and the share of IHCs with more than 2 times the median of the 21 nearest IHCs by length fraction. |
+| `ihc_pp1_synapse_coverage` | One axis per cochlea: the rolling mean of the synapses per IHC (11 IHCs) along the cochlea, v11b in gray and v11b-pp1 in the cohort color, see `synapse_coverage`. |
+| `ihc_pp1_corrections` | The action of the correction for each base row IHC (`changes.tsv`), and the share of the base row IHCs in doubtful windows (`windows.tsv`), with the number of doubtful windows. |
+| `ihc_pp1_comparison.tsv` | One row per cochlea with all values of the panels and the counts of the records. |
+
+The gap cells are model misses: they are in the count of a cochlea, but not in the denominator of the synapses per IHC.
+The count panels of `plot_mwfls.py` use the row IHCs of every version.
+
+```bash
+python plot_ihc_postprocessing.py -f <plots_ihc_pp1>
+```
+
 ## Synapse crops
 
 `reproducibility/block_extraction` has crops for the stains CTBP2, Homer1 and Vglut3 and the IHC segmentation.

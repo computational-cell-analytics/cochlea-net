@@ -148,3 +148,6 @@ Post-processed versions on S3 (a name is never reused; a new method or new setti
 
 The record files name the code commit of the build. Master merges by squash, so these commits are reachable
 through the tag `ihc-count-postprocessing-record`.
+
+The [IHC post-processing comparison](analysis.md#ihc-post-processing-comparison) shows the effect of `IHC_v11b_pp1` on
+the whole MWfLS and iDISCO cochleae.
