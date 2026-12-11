@@ -216,7 +216,7 @@ def _rolling_profile(ihcs: pd.DataFrame, window: int):
 @style()
 def plot_synapse_coverage(
     tables_by_model: dict, save_path: str, reference: str = REFERENCE, new: str = NEW,
-    window: int = ROLLING_WINDOW, plot: bool = False,
+    window: int = ROLLING_WINDOW, plot: bool = False, labels: dict = None,
 ):
     """Plot the synapses per IHC along the cochlea for the reference and the new model, one axis per cochlea.
 
@@ -231,7 +231,10 @@ def plot_synapse_coverage(
         new: Key of the new model.
         window: Number of IHCs of the rolling mean.
         plot: Show interactive plot.
+        labels: Mapping of the reference and the new model to their labels in the key. Default: the version
+            labels of their synapse models, see model_label.
     """
+    labels = labels or {model: model_label(model) for model in (reference, new)}
     n_columns = max(len(cohort_cochleae(cohort)) for cohort in COHORTS)
     # The x axes are not shared, so that an axis without an axis below it keeps its tick labels.
     fig, axes = new_panel(*PANEL_SIZES["coverage"], nrows=len(COHORTS), ncols=n_columns, sharey=True, squeeze=False)
@@ -263,10 +266,8 @@ def plot_synapse_coverage(
     for row in axes:
         row[0].set_ylabel("Synapses per IHC")
     fig.supxlabel("Length fraction", fontsize=FONT_SIZE, fontweight="bold")
-    entries = [(model_label(reference), COLORS["gray"])]
-    entries += [
-        (f"{model_label(new)} {COHORT_DICT[cohort]['label']}", COHORT_DICT[cohort]["color"]) for cohort in COHORTS
-    ]
+    entries = [(labels[reference], COLORS["gray"])]
+    entries += [(f"{labels[new]} {COHORT_DICT[cohort]['label']}", COHORT_DICT[cohort]["color"]) for cohort in COHORTS]
     # The key sits in the last axis of the last row, which has no cochlea.
     text_key(axes[-1, -1], entries, loc="center")
     save_panel(fig, save_path, plot)
