@@ -508,6 +508,12 @@ def _model_positions(models) -> dict:
     }
 
 
+def _model_xspan(models) -> float:
+    """Return the length of the x range of _set_model_xaxis for the positions of the models."""
+    positions = _model_positions(models).values()
+    return max(positions) - min(positions) + 1.2
+
+
 def _set_model_xaxis(ax, positions: dict, structure: str):
     """Label each position with the model version, and each cohort below its positions."""
     ax.set_xlim(min(positions.values()) - 0.6, max(positions.values()) + 0.6)
@@ -558,43 +564,107 @@ def plot_counts_by_model(
         structures: Keys of COUNT_PANELS, one axis each.
     """
     size = PANEL_SIZES["model_counts" if len(structures) > 1 else "model_counts_single"]
-    fig, axes = new_panel(*size, ncols=len(structures), squeeze=False)
+    # The width of an axis follows its x range, so that the version labels of every axis have the same space.
+    widths = [_model_xspan(_axis_models(tables_by_model, structure)) for structure in structures]
+    fig, axes = new_panel(*size, ncols=len(structures), squeeze=False, gridspec_kw={"width_ratios": widths})
     axes = axes[0]
     for ax, structure in zip(axes, structures):
-        title, ylim, y_ticks = COUNT_PANELS[structure]
-        positions = _model_positions(_axis_models(tables_by_model, structure))
-        _set_model_xaxis(ax, positions, structure)
-        literature = literature_reference_values(structure)
-        groups = {
-            (cohort, model): _cohort_values_by_name(tables_by_model[model], structure, cohort, remove_outliers)
-            for cohort, model in positions
-        }
-        if structure == "SGN":
-            # The SGN axis starts at 0, because SGN_v2 finds only 1494 SGNs in M_AMD_000127_L.
-            outlier_values = [value for _, outliers in groups.values() for value in outliers.values()]
-            _set_cohort_ylim(ax, [list(values.values()) for values, _ in groups.values()],
-                             min_upper=max([literature[1], *outlier_values]))
-        else:
-            ax.set_yticks(list(y_ticks))
-            ax.set_ylim(*ylim)
-        ax.set_title(title)
-
-        points = {}
-        for (cohort, model), position in positions.items():
-            values, outliers = groups[(cohort, model)]
-            _, _, x, x_outliers = _draw_cohort_points(
-                ax, list(values.values()), position, cohort, list(outliers.values()),
-            )
-            for (name, y_point), x_point in zip({**values, **outliers}.items(), [*x, *x_outliers]):
-                points.setdefault(name, []).append((x_point, y_point))
-        for cochlea_points in points.values():
-            x_line, y_line = zip(*cochlea_points)
-            ax.plot(x_line, y_line, color=COLORS["gray"], linewidth=0.5, zorder=1, gid="cochlea_pair")
-        reference_band(ax, *literature, label="literature" if structure == "SGN" else None)
+        draw_counts_by_model(ax, tables_by_model, structure, remove_outliers)
 
     _set_count_ylabels(axes, structures)
     _cohort_legend(fig, COHORTS, [len(cohort_cochleae(cohort)) for cohort in COHORTS])
     save_panel(fig, save_path, plot)
+
+
+def draw_paired_groups(ax, groups: dict, positions: dict) -> dict:
+    """Draw one dot plot per position and a gray line through the values of each cochlea.
+
+    Set the axis limits first, see _draw_cohort_points.
+
+    Args:
+        ax: The axis.
+        groups: Mapping of a (cohort, key) pair to two mappings of cochlea name to value: the values of
+            the cochleae and the values of the outliers, as _cohort_values_by_name returns them.
+        positions: Mapping of the same (cohort, key) pairs to the x position.
+
+    Returns:
+        Mapping of the (cohort, key) pair to a mapping of cochlea name to the (x, y) of its point.
+    """
+    points = {}
+    for (cohort, key), position in positions.items():
+        values, outliers = groups[(cohort, key)]
+        _, _, x, x_outliers = _draw_cohort_points(ax, list(values.values()), position, cohort, list(outliers.values()))
+        points[(cohort, key)] = {
+            name: (x_point, y_point)
+            for (name, y_point), x_point in zip({**values, **outliers}.items(), [*x, *x_outliers])
+        }
+    lines = {}
+    for group_points in points.values():
+        for name, point in group_points.items():
+            lines.setdefault(name, []).append(point)
+    for cochlea_points in lines.values():
+        x_line, y_line = zip(*cochlea_points)
+        ax.plot(x_line, y_line, color=COLORS["gray"], linewidth=0.5, zorder=1, gid="cochlea_pair")
+    return points
+
+
+def draw_counts_by_model(ax, tables_by_model: dict, structure: str, remove_outliers: bool = False) -> dict:
+    """Draw one axis of plot_counts_by_model: the values of one structure for each model generation.
+
+    Args:
+        ax: The axis.
+        tables_by_model: Mapping of a key of MODEL_VERSIONS to the output of load_tables with its versions.
+        structure: Key of COUNT_PANELS.
+        remove_outliers: Draw the cochleae of OUTLIER_DICT as an outlier cross and leave them out of the
+            mean and the SD.
+
+    Returns:
+        The output of draw_paired_groups, with the (cohort, model) pairs of the positions.
+    """
+    title, ylim, y_ticks = COUNT_PANELS[structure]
+    positions = _model_positions(_axis_models(tables_by_model, structure))
+    _set_model_xaxis(ax, positions, structure)
+    literature = literature_reference_values(structure)
+    groups = {
+        (cohort, model): _cohort_values_by_name(tables_by_model[model], structure, cohort, remove_outliers)
+        for cohort, model in positions
+    }
+    if structure == "SGN":
+        # The SGN axis starts at 0, because SGN_v2 finds only 1494 SGNs in M_AMD_000127_L.
+        outlier_values = [value for _, outliers in groups.values() for value in outliers.values()]
+        _set_cohort_ylim(ax, [list(values.values()) for values, _ in groups.values()],
+                         min_upper=max([literature[1], *outlier_values]))
+    else:
+        ax.set_yticks(list(y_ticks))
+        ax.set_ylim(*ylim)
+    ax.set_title(title)
+    points = draw_paired_groups(ax, groups, positions)
+    reference_band(ax, *literature, label="literature" if structure == "SGN" else None)
+    return points
+
+
+def draw_values_by_model(ax, values_by_model: dict, structure: str) -> dict:
+    """Draw one value per cochlea for each model generation, with the layout of draw_counts_by_model.
+
+    The y axis starts at 0, see _set_cohort_ylim. No cochlea is an outlier.
+
+    Args:
+        ax: The axis.
+        values_by_model: Mapping of a key of MODEL_VERSIONS to a mapping of cochlea name to value. The order of
+            the mapping is the order on the x axis.
+        structure: The structure whose source versions label the positions, e.g. "IHC".
+
+    Returns:
+        The output of draw_paired_groups, with the (cohort, model) pairs of the positions.
+    """
+    positions = _model_positions(list(values_by_model))
+    _set_model_xaxis(ax, positions, structure)
+    groups = {
+        (cohort, model): ({name: values_by_model[model][name] for name in cohort_cochleae(cohort)}, {})
+        for cohort, model in positions
+    }
+    _set_cohort_ylim(ax, [list(values.values()) for values, _ in groups.values()])
+    return draw_paired_groups(ax, groups, positions)
 
 
 def model_accuracy(

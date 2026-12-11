@@ -439,6 +439,9 @@ class TestPlotMwfls(unittest.TestCase):
                     self.assertTrue(all(len(line.get_xdata()) == len(axis_models) for line in lines))
                 self.assertEqual(axes[0].get_ylabel(), "Count per cochlea" if len(structures) > 1 else
                                  "Mean per cochlea")
+                # The axis widths follow the x ranges, so the version labels of all axes have the same space.
+                spacing = [np.diff(ax.transData.transform([(1, 0), (2, 0)])[:, 0])[0] for ax in axes]
+                np.testing.assert_allclose(spacing, spacing[0], rtol=0.02)
                 legend, = fig.legends
                 self.assertEqual(len(legend.get_texts()), len(plot_mwfls.COHORTS))
                 plt.close(fig)
