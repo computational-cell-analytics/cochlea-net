@@ -38,34 +38,48 @@ SYNAPSE_MODELS = {
 # The model generations of the supplementary comparison: the source of each structure. The
 # synapse source names the IHC segmentation that its synapses are matched to. IHC_v11b has the
 # weights of IHC_v11. It differs in the mask rule, the halo and the row refinement. "mwfls_v12"
-# differs from "mwfls" only in the synapse model, v12-ens.
+# differs from "mwfls" only in the synapse model, v12-ens. "mwfls_v12_pp1" is "mwfls_v12" with the
+# post-processed IHC row: the same v12 detections, matched again to IHC_v11b_pp1.
 MODEL_VERSIONS = {
     "cochleanet": {"SGN": "SGN_v2", "IHC": "IHC_v11", "synapse": "synapse_v3_ihc_v11"},
     "mwfls": {"SGN": "SGN_v3", "IHC": "IHC_v11b", "synapse": "synapse_v11_ihc_v11b"},
     "mwfls_v12": {"SGN": "SGN_v3", "IHC": "IHC_v11b", "synapse": "synapse_v12_ihc_v11b"},
+    "mwfls_v12_pp1": {"SGN": "SGN_v3", "IHC": "IHC_v11b_pp1", "synapse": "synapse_v12_ihc_v11b_pp1"},
 }
-MODEL_LABELS = {"cochleanet": "CochleaNet models", "mwfls": "MWfLS models", "mwfls_v12": "MWfLS models, synapses v12"}
-# The model generations of the supplement for each synapse model of the main panels. The supplement
-# compares models, and a post-processing is no model, so "v12_pp1" has the generations of "v12".
+MODEL_LABELS = {
+    "cochleanet": "CochleaNet models", "mwfls": "MWfLS models", "mwfls_v12": "MWfLS models, synapses v12",
+    "mwfls_v12_pp1": "MWfLS models, synapses v12, IHC post-processing pp1",
+}
+# The model generations of the supplement for each synapse model of the main panels. The supplement of
+# "v12_pp1" shows the post-processed IHC row and its synapses next to their base, "mwfls_v12".
 SUPPLEMENT_MODELS = {
     "v3": ["cochleanet", "mwfls"], "v12": ["cochleanet", "mwfls", "mwfls_v12"],
-    "v12_pp1": ["cochleanet", "mwfls", "mwfls_v12"],
+    "v12_pp1": ["cochleanet", "mwfls", "mwfls_v12", "mwfls_v12_pp1"],
 }
-# The tick label of each source: the version of its model.
+# The tick label of each source: the version of its model. "+pp1" is the post-processing pp1 of the IHC row of
+# the position before it: IHC_v11b_pp1, and the v12 synapses matched again to it. A longer label does not fit
+# between the ticks.
 VERSION_LABELS = {
-    "SGN_v2": "v2", "SGN_v3": "v3", "IHC_v11": "v11", "IHC_v11b": "v11b",
+    "SGN_v2": "v2", "SGN_v3": "v3", "IHC_v11": "v11", "IHC_v11b": "v11b", "IHC_v11b_pp1": "+pp1",
     "synapse_v3_ihc_v11": "v3", "synapse_v11_ihc_v11b": "v11", "synapse_v12_ihc_v11b": "v12",
+    "synapse_v12_ihc_v11b_pp1": "+pp1",
 }
 # The test-set accuracy of each structure: the accuracy file and the key of each model generation.
 # A generation without a key for a structure shares the model of an earlier generation.
 # Each model is at its production setting. The synapse keys differ in the threshold and in
 # min_distance, the minimal distance in voxels between two detected peaks: v3 (0.5, 2), v11 (0.5, 1)
 # and v12-ens (0.15, 1). They are scored on the 4 test crops that were not v11 validation crops.
+# The IHC key "v11b_pp1" scores the post-processed rows on the 12 IHC test planes. The key None
+# marks a source without a test score: the synapses of "mwfls_v12_pp1" are the v12 detections, and the
+# synapse test crops do not test the IHC post-processing.
 ACCURACY_ENTRIES = {
     "SGN": ("SGN_3D.json", {"cochleanet": "v2", "mwfls": "v3"}),
-    "IHC": ("IHC_3D.json", {"cochleanet": "v11", "mwfls": "v11b"}),
+    "IHC": ("IHC_3D.json", {"cochleanet": "v11", "mwfls": "v11b", "mwfls_v12_pp1": "v11b_pp1"}),
     "synapse": (
-        "synapses.json", {"cochleanet": "v3-ihc11-md2", "mwfls": "v11-2-latest-md1", "mwfls_v12": "v12-ens-t015-md1"},
+        "synapses.json", {
+            "cochleanet": "v3-ihc11-md2", "mwfls": "v11-2-latest-md1", "mwfls_v12": "v12-ens-t015-md1",
+            "mwfls_v12_pp1": None,
+        },
     ),
 }
 ACCURACY_DIR = os.path.normpath(
@@ -680,7 +694,7 @@ def model_accuracy(
         structure: Key of ACCURACY_ENTRIES.
         data_dir: Folder of the accuracy files.
         models: Keys of MODEL_VERSIONS. A generation that shares the model of an earlier generation is
-            left out, see _axis_models.
+            left out, see _axis_models. A generation with the key None has no test score and is left out.
 
     Returns:
         One row per model generation, with the columns 'structure', 'model', 'key', 'n_crops', 'tp', 'fp',
@@ -697,7 +711,7 @@ def model_accuracy(
     missing = [model for model in axis_models if model not in all_keys]
     if missing:
         raise KeyError(f"ACCURACY_ENTRIES has no {structure} key for the models {missing}.")
-    keys = {model: all_keys[model] for model in axis_models}
+    keys = {model: all_keys[model] for model in axis_models if all_keys[model] is not None}
     entries = {model: read_accuracy_entry(data_dir, file_name, key) for model, key in keys.items()}
 
     crops = sorted(next(iter(entries.values()))["crops"])
@@ -1114,8 +1128,9 @@ def main():
                              "comparison of the CochleaNet models with the MWfLS models.")
     parser.add_argument("--synapse_model", choices=list(SYNAPSE_MODELS), default="v3",
                         help="Synapse model of the main panels, see SYNAPSE_MODELS. It also selects the IHC "
-                             "segmentation: 'v12_pp1' uses the post-processed IHC_v11b. 'v12' and 'v12_pp1' add "
-                             "the v12 synapses to the supplement. Default: v3")
+                             "segmentation: 'v12_pp1' uses the post-processed IHC_v11b. 'v12' adds the v12 "
+                             "synapses to the supplement, and 'v12_pp1' adds them and the post-processed IHC "
+                             "row with its synapses. Default: v3")
     args = parser.parse_args()
 
     os.makedirs(args.figure_dir, exist_ok=True)

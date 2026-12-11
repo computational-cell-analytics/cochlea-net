@@ -328,6 +328,11 @@ class TestPlotMwfls(unittest.TestCase):
         self.assertEqual(plot_mwfls._axis_models(models, "IHC"), ["cochleanet", "mwfls"])
         self.assertEqual(plot_mwfls._axis_models(models, "synapse"), models)
         self.assertEqual(plot_mwfls._axis_models(["mwfls_v12", "mwfls"], "SGN"), ["mwfls_v12"])
+        # The post-processed generation adds an IHC and a synapse source, but no SGN source.
+        models = plot_mwfls.SUPPLEMENT_MODELS["v12_pp1"]
+        self.assertEqual(plot_mwfls._axis_models(models, "SGN"), ["cochleanet", "mwfls"])
+        self.assertEqual(plot_mwfls._axis_models(models, "IHC"), ["cochleanet", "mwfls", "mwfls_v12_pp1"])
+        self.assertEqual(plot_mwfls._axis_models(models, "synapse"), models)
 
     def test_model_versions_are_registered(self):
         # load_tables checks each count against VALUE_DICT and reads the components from COCHLEA_DICT.
@@ -349,7 +354,7 @@ class TestPlotMwfls(unittest.TestCase):
         counts = {"tp": [8, 10], "fp": [2, 0], "fn": [0, 5]}
         for file_name, keys in self.plot_mwfls.ACCURACY_ENTRIES.values():
             entries = {}
-            for index, key in enumerate(keys.values()):
+            for index, key in enumerate(key for key in keys.values() if key is not None):
                 crops = crops_b if index == 1 and crops_b is not None else ["a", "b"]
                 entries[key] = {
                     "crops": crops, **counts, "precision": 0.9, "recall": round(18 / 23, 3),
@@ -375,6 +380,13 @@ class TestPlotMwfls(unittest.TestCase):
             self.assertEqual(plot_mwfls.model_accuracy("synapse", tmp, models)["model"].tolist(), models)
             with self.assertRaisesRegex(KeyError, "ACCURACY_ENTRIES has no SGN key"):
                 plot_mwfls.model_accuracy("SGN", tmp, ["cochleanet", "mwfls_v12"])
+
+            # The post-processed generation has an IHC score, but its synapses (key None) have none.
+            models = plot_mwfls.SUPPLEMENT_MODELS["v12_pp1"]
+            self.assertEqual(plot_mwfls.model_accuracy("IHC", tmp, models)["model"].tolist(),
+                             ["cochleanet", "mwfls", "mwfls_v12_pp1"])
+            self.assertEqual(plot_mwfls.model_accuracy("synapse", tmp, models)["model"].tolist(),
+                             ["cochleanet", "mwfls", "mwfls_v12"])
 
             self._write_accuracy(tmp, crops_b=["a", "c"])
             with self.assertRaises(ValueError):
@@ -402,12 +414,17 @@ class TestPlotMwfls(unittest.TestCase):
         # The accuracy files of the repository hold the keys of ACCURACY_ENTRIES on the same crops.
         plot_mwfls = self.plot_mwfls
         for models in plot_mwfls.SUPPLEMENT_MODELS.values():
-            for structure in plot_mwfls.ACCURACY_ENTRIES:
+            for structure, (_, keys) in plot_mwfls.ACCURACY_ENTRIES.items():
                 table = plot_mwfls.model_accuracy(structure, models=models)
-                self.assertEqual(table["model"].tolist(), plot_mwfls._axis_models(models, structure))
+                scored = [model for model in plot_mwfls._axis_models(models, structure) if keys[model] is not None]
+                self.assertEqual(table["model"].tolist(), scored)
         # v12-ens at (0.15, 1) on the test v11 crops, see doc/synapse_models.md "The ensemble result".
         table = plot_mwfls.model_accuracy("synapse", models=plot_mwfls.SUPPLEMENT_MODELS["v12"])
         self.assertEqual(table.set_index("model").loc["mwfls_v12", "f1-score"], 0.912)
+        # The post-processed IHC rows on the 12 test planes, see doc/ihc_postprocessing.md.
+        table = plot_mwfls.model_accuracy("IHC", models=plot_mwfls.SUPPLEMENT_MODELS["v12_pp1"])
+        self.assertEqual(table.set_index("model")["f1-score"].to_dict(),
+                         {"cochleanet": 0.874, "mwfls": 0.884, "mwfls_v12_pp1": 0.891})
 
     def test_plot_counts_by_model(self):
         import matplotlib.pyplot as plt
