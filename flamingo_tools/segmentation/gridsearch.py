@@ -23,10 +23,14 @@ from tqdm import tqdm
 
 from flamingo_tools.segmentation.unet_prediction import distance_watershed_implementation, prediction_impl
 
+# The IHC grid of 2026-12-13 (288 combinations), validated on the 19 IHC_v12 val crops with min_size 1000: the best
+# combinations of IHC_v11 and of the v11 and v12 ensembles are inside it. The step 0.05 resolves the narrow
+# optimum of the boundary threshold. Center 0.1 and 0.15 gave a Dice of 0.73 or less for all 3 models, so 0.2 is
+# the lower guard; boundary 0.4 and smoothing below 0.6 were never best in the earlier grids.
 DEFAULT_GRID_SEARCH_VALUES = {
-    "center_distance_threshold": [0.4, 0.5, 0.6, 0.7],
-    "boundary_distance_threshold": [0.4, 0.5, 0.6, 0.7],
-    "distance_smoothing": [0.0, 0.2, 0.4, 0.6, 0.8, 1.0],
+    "center_distance_threshold": [0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7],
+    "boundary_distance_threshold": [0.5, 0.55, 0.6, 0.65, 0.7, 0.8],
+    "distance_smoothing": [0.6, 0.8, 1.0, 1.25, 1.5, 2.0],
 }
 
 PARAMETERS = tuple(DEFAULT_GRID_SEARCH_VALUES)
