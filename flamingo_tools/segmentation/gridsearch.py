@@ -5,7 +5,9 @@ step is then swept over all combinations of ``center_distance_threshold``,
 ``boundary_distance_threshold``, and ``distance_smoothing``.  Per-image
 results are written as JSON so that interrupted runs can be resumed cheaply.
 A later run with more parameter values computes only the combinations that
-the JSON file does not have.
+the JSON file does not have. Each record names the ``min_size`` and
+``fg_threshold`` of its search, so that results of different settings are
+never mixed.
 """
 import itertools
 import json
@@ -26,6 +28,13 @@ DEFAULT_GRID_SEARCH_VALUES = {
     "boundary_distance_threshold": [0.4, 0.5, 0.6, 0.7],
     "distance_smoothing": [0.0, 0.2, 0.4, 0.6, 0.8, 1.0],
 }
+
+PARAMETERS = tuple(DEFAULT_GRID_SEARCH_VALUES)
+# The min_size of the production IHC segment jobs. The search scores the segmentation that production writes.
+DEFAULT_MIN_SIZE = 1000
+DEFAULT_FG_THRESHOLD = 0.5
+# The setting of all searches before 2026-12-13. Their records do not name it.
+_LEGACY_SETTING = {"min_size": 0, "fg_threshold": 0.5}
 
 _ANNOTATION_SUFFIX = "_annotations"
 # Parameter values are compared after rounding to this number of decimals.
@@ -53,6 +62,64 @@ def _has_objects(label_path):
 
 def _combination_key(values):
     return tuple(round(float(value), _DECIMALS) for value in values)
+
+
+def _setting(min_size, fg_threshold):
+    return {"min_size": int(min_size), "fg_threshold": round(float(fg_threshold), _DECIMALS)}
+
+
+def _record_setting(record):
+    return _setting(*(record.get(key, value) for key, value in _LEGACY_SETTING.items()))
+
+
+def search_setting(table):
+    """The ``min_size`` and ``fg_threshold`` of the searches in a result table.
+
+    A table without these columns comes from searches before 2026-12-13 (min_size 0, fg_threshold 0.5).
+
+    Args:
+        table: Search results, for example of :func:`load_gridsearch_results`.
+
+    Returns:
+        The setting, for example ``{"min_size": 1000, "fg_threshold": 0.5}``.
+
+    Raises:
+        ValueError: If the rows come from searches with different settings.
+    """
+    columns = {key: table[key] if key in table else pd.Series(value, index=table.index)
+               for key, value in _LEGACY_SETTING.items()}
+    settings = {tuple(_setting(*values).values()) for values in zip(*columns.values())}
+    if len(settings) != 1:
+        raise ValueError(f"The results come from {len(settings)} search settings (min_size, fg_threshold): "
+                         f"{sorted(settings)}. Compare only results of one setting.")
+    return dict(zip(_LEGACY_SETTING, settings.pop()))
+
+
+def best_combination(table, parameters=PARAMETERS):
+    """The parameter combination with the highest mean Dice over the images of a result table, and that mean.
+
+    Args:
+        table: Search results with a column per parameter and ``dice``, one row per combination and image.
+        parameters: The parameter columns.
+
+    Returns:
+        Tuple ``(combination, mean_dice)``.
+    """
+    means = table.groupby(list(parameters))["dice"].mean()
+    best = means.idxmax()
+    best = best if isinstance(best, tuple) else (best,)
+    return {name: float(value) for name, value in zip(parameters, best)}, float(means.max())
+
+
+def scores_at(table, combination):
+    """The Dice per image (column ``crop``) at one parameter combination."""
+    selected = np.logical_and.reduce([np.isclose(table[name], value) for name, value in combination.items()])
+    scores = table[selected].set_index("crop")["dice"]
+    if scores.empty:
+        raise ValueError(f"The combination {combination} is not in the grid.")
+    if scores.index.has_duplicates:
+        raise ValueError(f"The combination {combination} occurs more than once for a crop.")
+    return scores
 
 
 def grid_edges(table, combination):
@@ -94,8 +161,8 @@ def gridsearch_watershed_params(
     grid_search_values=None,
     block_shape=None,
     halo=None,
-    min_size=0,
-    fg_threshold=0.5,
+    min_size=DEFAULT_MIN_SIZE,
+    fg_threshold=DEFAULT_FG_THRESHOLD,
 ):
     """Find watershed parameters that maximise symmetric best-Dice on a validation set.
 
@@ -106,9 +173,10 @@ def gridsearch_watershed_params(
     written to ``<result_dir>/<image_stem>.json``.  An existing JSON file is
     re-used: only the combinations that it does not have are computed and
     added. Thus an interrupted search resumes, and a search with more
-    parameter values computes only the new combinations. The JSON file does
-    not record ``fg_threshold``, ``min_size`` or the model: use one result
-    folder for one model and one setting.
+    parameter values computes only the new combinations. Each record names
+    ``min_size`` and ``fg_threshold``; a JSON file of another setting raises a
+    ``ValueError``. The JSON file does not record the model: use one result
+    folder for one model.
 
     Each record also holds ``f1``, the instance F1 score at IoU 0.5
     (:func:`elf.evaluation.matching.matching`), for an analysis of the object
@@ -132,7 +200,8 @@ def gridsearch_watershed_params(
             sweep.  Defaults to :data:`DEFAULT_GRID_SEARCH_VALUES`.
         block_shape: Block shape for tiled prediction (auto-detected when None).
         halo: Halo for tiled prediction (auto-detected when None).
-        min_size: Minimum object size passed to the watershed (default 0).
+        min_size: Minimum object size passed to the watershed. The default is the
+            min_size of the production IHC segment jobs.
         fg_threshold: Foreground threshold for the watershed mask.
 
     Returns:
@@ -157,7 +226,8 @@ def gridsearch_watershed_params(
         f"= {len(combos) * len(pairs)} evaluations"
     )
 
-    # records: list of dicts {param_key_0: v0, ..., "dice": score} per image per combo
+    setting = _setting(min_size, fg_threshold)
+    requested = {_combination_key(combo) for combo in combos}
     all_records = []
     skipped = []
 
@@ -172,6 +242,10 @@ def gridsearch_watershed_params(
         if cache_path is not None and os.path.exists(cache_path):
             with open(cache_path) as fh:
                 records = json.load(fh)
+            other = {tuple(_record_setting(record).items()) for record in records} - {tuple(setting.items())}
+            if other:
+                raise ValueError(f"{cache_path} holds results of another setting {[dict(s) for s in other]}, not "
+                                 f"{setting}. Use another result folder.")
         done = {_combination_key(record[k] for k in param_names) for record in records}
         missing = [combo for combo in combos if _combination_key(combo) not in done]
 
@@ -194,7 +268,7 @@ def gridsearch_watershed_params(
                 )
                 score = symmetric_best_dice_score(seg, gt)
                 f1 = matching(seg, gt, threshold=0.5)["f1"]
-                records.append({**params, "dice": float(score), "f1": float(f1)})
+                records.append({**params, **setting, "dice": float(score), "f1": float(f1)})
             if cache_path is not None:
                 # The temporary file keeps a killed job from leaving a truncated JSON file.
                 with open(cache_path + ".tmp", "w") as fh:
@@ -203,7 +277,6 @@ def gridsearch_watershed_params(
         else:
             print(f"  {image_stem}: all {len(combos)} combinations are in {cache_path}")
 
-        requested = {_combination_key(combo) for combo in combos}
         all_records.extend(
             record for record in records if _combination_key(record[k] for k in param_names) in requested
         )
@@ -213,23 +286,14 @@ def gridsearch_watershed_params(
     if not all_records:
         raise ValueError(f"No image in {val_dir!r} has annotated objects.")
 
-    # Average dice over images for each parameter combination.
-    combo_totals = {}
-    combo_counts = {}
-    for record in all_records:
-        key = tuple(record[k] for k in param_names)
-        combo_totals[key] = combo_totals.get(key, 0.0) + record["dice"]
-        combo_counts[key] = combo_counts.get(key, 0) + 1
-
-    best_key = max(combo_totals, key=lambda k: combo_totals[k] / combo_counts[k])
-    best_params = dict(zip(param_names, best_key))
-    best_score = combo_totals[best_key] / combo_counts[best_key]
+    table = pd.DataFrame(all_records)
+    best_params, best_score = best_combination(table, param_names)
 
     print(f"\nBest parameters: {best_params}")
     print(f"Mean symmetric best-Dice: {best_score:.4f}")
-    for note in grid_edges(pd.DataFrame(all_records), best_params):
+    for note in grid_edges(table, best_params):
         print(f"Warning: {note}. Search beyond this value; the result folder keeps the computed combinations.")
-    return best_params, float(best_score)
+    return best_params, best_score
 
 
 def load_gridsearch_results(result_dir, val_dir, annotation_suffix=_ANNOTATION_SUFFIX):
@@ -237,6 +301,8 @@ def load_gridsearch_results(result_dir, val_dir, annotation_suffix=_ANNOTATION_S
 
     The images of *val_dir* select the result files. The rule for images without
     annotated objects is the same as in the gridsearch: they are left out.
+    Records without ``min_size`` and ``fg_threshold`` get the setting of the
+    searches before 2026-12-13 (0 and 0.5).
 
     Args:
         result_dir: Directory with the per-image JSON result files.
@@ -245,11 +311,16 @@ def load_gridsearch_results(result_dir, val_dir, annotation_suffix=_ANNOTATION_S
 
     Returns:
         A table with one row per image and parameter combination, with the
-        columns ``crop`` (the image stem), the parameter names and ``dice``.
+        columns ``crop`` (the image stem), the parameter names, ``min_size``,
+        ``fg_threshold``, ``dice`` and, for searches from 2026-12-13 on, ``f1``.
 
     Raises:
         FileNotFoundError: If an image with annotated objects has no result file,
             for example after an interrupted gridsearch.
+        ValueError: If a combination is missing for some images: an extension of
+            the folder stopped before all images. Run the search with the same
+            values again to complete it. Also if the files come from different
+            settings (:func:`search_setting`).
     """
     rows, missing = [], []
     for image_path, label_path in _find_image_label_pairs(val_dir, annotation_suffix):
@@ -261,12 +332,21 @@ def load_gridsearch_results(result_dir, val_dir, annotation_suffix=_ANNOTATION_S
             missing.append(image_stem)
             continue
         with open(result_path) as fh:
-            rows.extend({"crop": image_stem, **record} for record in json.load(fh))
+            rows.extend({"crop": image_stem, **_LEGACY_SETTING, **record} for record in json.load(fh))
     if missing:
         raise FileNotFoundError(f"{result_dir!r} has no result for {len(missing)} image(s): {', '.join(missing)}")
     if not rows:
         raise ValueError(f"No image in {val_dir!r} has annotated objects.")
-    return pd.DataFrame(rows)
+    table = pd.DataFrame(rows)
+    search_setting(table)
+    parameters = [name for name in PARAMETERS if name in table]
+    images = table.groupby([table[name].round(_DECIMALS) for name in parameters])["crop"].nunique()
+    incomplete = images[images < table["crop"].nunique()]
+    if len(incomplete):
+        raise ValueError(f"{result_dir!r}: {len(incomplete)} parameter combinations have results for only some images, "
+                         f"for example {dict(zip(parameters, incomplete.index[0]))}. An extension of the folder "
+                         f"stopped; run the search with the same values again to complete it.")
+    return table
 
 
 def get_or_compute_best_params(
@@ -275,12 +355,17 @@ def get_or_compute_best_params(
     annotation_suffix=_ANNOTATION_SUFFIX,
     grid_search_values=None,
     params_path=None,
+    min_size=DEFAULT_MIN_SIZE,
+    fg_threshold=DEFAULT_FG_THRESHOLD,
     **gridsearch_kwargs,
 ):
     """Return the cached best watershed parameters for *model_path*, running gridsearch if needed.
 
-    The result is stored in *params_path*. Subsequent calls skip the gridsearch
-    and return the cached values immediately.
+    The result is stored in *params_path*, with the grid, ``min_size`` and
+    ``fg_threshold`` of the search. A later call with the same search returns
+    the stored values without a search. A call with another search raises a
+    ``ValueError``, so that a stored best is never taken for another grid. A
+    file without the stored search (before 2026-12-13) is returned as it is.
 
     Args:
         model_path: Path to the model file.
@@ -292,17 +377,28 @@ def get_or_compute_best_params(
             The slurm-workflows deployment reads this default file of a model
             folder (``best_best_params.json`` for ``best.pt``). Give another
             path to search a model on another validation set.
+        min_size: Forwarded to :func:`gridsearch_watershed_params`.
+        fg_threshold: Forwarded to :func:`gridsearch_watershed_params`.
         **gridsearch_kwargs: Additional keyword arguments forwarded to
-            :func:`gridsearch_watershed_params` (e.g. ``block_shape``, ``halo``, ``min_size``).
+            :func:`gridsearch_watershed_params` (e.g. ``block_shape``, ``halo``, ``result_dir``).
 
     Returns:
         Tuple ``(best_params, best_score)``.
     """
     cache_path = os.path.splitext(model_path)[0] + "_best_params.json" if params_path is None else params_path
+    if grid_search_values is None:
+        grid_search_values = DEFAULT_GRID_SEARCH_VALUES
+    search = {"grid_search_values": {name: [round(float(value), _DECIMALS) for value in values]
+                                     for name, values in grid_search_values.items()},
+              **_setting(min_size, fg_threshold)}
 
     if os.path.exists(cache_path):
         with open(cache_path) as fh:
             data = json.load(fh)
+        stored = {key: data[key] for key in search if key in data}
+        if stored and stored != {key: search[key] for key in stored}:
+            raise ValueError(f"{cache_path} holds the best parameters of another search: {stored}. Requested: "
+                             f"{search}. Pass another params file.")
         print(f"Loaded cached best params from {cache_path}")
         return data["params"], data["score"]
 
@@ -312,10 +408,12 @@ def get_or_compute_best_params(
         val_dir, model_path,
         annotation_suffix=annotation_suffix,
         grid_search_values=grid_search_values,
+        min_size=min_size,
+        fg_threshold=fg_threshold,
         **gridsearch_kwargs,
     )
 
     with open(cache_path, "w") as fh:
-        json.dump({"params": best_params, "score": best_score}, fh, indent=2)
+        json.dump({"params": best_params, "score": best_score, **search}, fh, indent=2)
     print(f"Best params saved to {cache_path}")
     return best_params, best_score

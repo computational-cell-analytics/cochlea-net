@@ -75,9 +75,23 @@ class TestGridsearchTables(unittest.TestCase):
             table = table.sort_values("center_distance_threshold")
             self.assertEqual(table["center_distance_threshold"].tolist(), [0.3, 0.4, 0.5])
             self.assertEqual(table["crop"].unique().tolist(), ["c1"])
-            self.assertEqual(set(table.columns), {"crop", *cu.PARAMETERS, "dice", "f1"})
+            self.assertEqual(set(table.columns), {"crop", *cu.PARAMETERS, "min_size", "fg_threshold", "dice", "f1"})
             # The repeat at 0.4 takes the F1 of block 'b'; 0.3 has no F1.
             np.testing.assert_allclose(table["f1"].to_numpy(), [np.nan, 0.5, 0.6])
+
+            # A block of another setting (min_size 1000) is never merged with the blocks of min_size 0.
+            os.makedirs(os.path.join(folder, "c"))
+            with open(os.path.join(folder, "c", "c1.json"), "w") as f:
+                json.dump([{"center_distance_threshold": 0.6, "boundary_distance_threshold": 0.6,
+                            "distance_smoothing": 1.0, "min_size": 1000, "fg_threshold": 0.5, "dice": 0.6}], f)
+            with self.assertRaises(ValueError):
+                cu.load_results([os.path.join(folder, "a"), os.path.join(folder, "c")], val_dir)
+
+    def test_shared_grid_needs_one_search_setting(self):
+        a = grid_table({("c1", 0.4): 0.8})
+        b = grid_table({("c1", 0.4): 0.7}).assign(min_size=1000, fg_threshold=0.5)
+        with self.assertRaises(ValueError):
+            cu.shared_grid({"a": a, "b": b})
 
     def test_values_at_reads_the_chosen_combination(self):
         table = grid_table({("c1", 0.3): 0.9, ("c1", 0.4): 0.8, ("c2", 0.3): 0.7, ("c2", 0.4): 0.6})

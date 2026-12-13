@@ -97,6 +97,28 @@ class TestIHCGridsearch(unittest.TestCase):
                     self.assertIn("dice", rec)
                     self.assertIn("center_distance_threshold", rec)
                     self.assertTrue(0.0 <= rec["f1"] <= 1.0)
+                    self.assertEqual((rec["min_size"], rec["fg_threshold"]), (1000, 0.5))
+
+    def test_gridsearch_cache_of_another_setting_raises(self):
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
+        kwargs = dict(grid_search_values=self.GRID_SEARCH_VALUES, block_shape=(32, 64, 64), halo=(4, 8, 8))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=1)
+            result_dir = os.path.join(tmp_dir, "results")
+            os.makedirs(result_dir)
+            # Records of a search before 2026-12-13 name no setting; they come from min_size 0.
+            records = [{"center_distance_threshold": c, "boundary_distance_threshold": b, "distance_smoothing": s,
+                        "dice": 0.5} for c in (0.4, 0.6) for b in (0.4, 0.6) for s in (0.0, 0.5)]
+            with open(os.path.join(result_dir, "sample_00.json"), "w") as fh:
+                json.dump(records, fh)
+
+            # No prediction runs: all combinations of min_size 0 are in the file.
+            params, score = gridsearch_watershed_params(
+                val_dir, "nonexistent_model.pt", result_dir=result_dir, min_size=0, **kwargs
+            )
+            self.assertAlmostEqual(score, 0.5)
+            with self.assertRaises(ValueError):
+                gridsearch_watershed_params(val_dir, "nonexistent_model.pt", result_dir=result_dir, **kwargs)
 
     def test_gridsearch_resumes_from_cache(self):
         from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
@@ -245,7 +267,8 @@ class TestIHCGridsearch(unittest.TestCase):
 
             table = load_gridsearch_results(result_dir, val_dir)
             self.assertEqual(table["crop"].tolist(), ["sample_00"])
-            self.assertEqual(set(table.columns), {"crop", *record})
+            self.assertEqual(set(table.columns), {"crop", *record, "min_size", "fg_threshold"})
+            self.assertEqual((table["min_size"].iloc[0], table["fg_threshold"].iloc[0]), (0, 0.5))
 
             os.remove(os.path.join(result_dir, "sample_00.json"))
             with self.assertRaises(FileNotFoundError):
@@ -268,7 +291,47 @@ class TestIHCGridsearch(unittest.TestCase):
             self.assertTrue(os.path.exists(params_path))
             self.assertFalse(os.path.exists(os.path.splitext(model_path)[0] + "_best_params.json"))
             with open(params_path) as fh:
-                self.assertEqual(json.load(fh), {"params": params, "score": score})
+                self.assertEqual(json.load(fh), {"params": params, "score": score,
+                                                 "grid_search_values": self.GRID_SEARCH_VALUES,
+                                                 "min_size": 1000, "fg_threshold": 0.5})
+
+            # A file of another grid or setting raises; the stored best is never taken for another search.
+            larger = dict(self.GRID_SEARCH_VALUES, center_distance_threshold=[0.3, 0.4, 0.6])
+            for kwargs in ({"grid_search_values": larger},
+                           {"grid_search_values": self.GRID_SEARCH_VALUES, "min_size": 0}):
+                with self.subTest(**kwargs), self.assertRaises(ValueError):
+                    get_or_compute_best_params(model_path, val_dir, params_path=params_path, **kwargs)
+
+            # A file before 2026-12-13 does not store its search and loads for every search.
+            with open(params_path, "w") as fh:
+                json.dump({"params": params, "score": score}, fh)
+            self.assertEqual(get_or_compute_best_params(model_path, val_dir, grid_search_values=larger,
+                                                        params_path=params_path), (params, score))
+
+    def test_load_gridsearch_results_raises_for_incomplete_combinations(self):
+        from flamingo_tools.segmentation.gridsearch import load_gridsearch_results
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=2)
+            result_dir = os.path.join(tmp_dir, "results")
+            os.makedirs(result_dir)
+            # The extension to center 0.6 stopped after the first image.
+            for stem, centers in (("sample_00", (0.4, 0.6)), ("sample_01", (0.4,))):
+                records = [{"center_distance_threshold": c, "boundary_distance_threshold": 0.4,
+                            "distance_smoothing": 0.0, "dice": 0.8} for c in centers]
+                with open(os.path.join(result_dir, f"{stem}.json"), "w") as fh:
+                    json.dump(records, fh)
+            with self.assertRaises(ValueError):
+                load_gridsearch_results(result_dir, val_dir)
+
+    def test_search_setting(self):
+        import pandas as pd
+        from flamingo_tools.segmentation.gridsearch import search_setting
+        self.assertEqual(search_setting(pd.DataFrame({"dice": [0.5]})), {"min_size": 0, "fg_threshold": 0.5})
+        table = pd.DataFrame({"dice": [0.5, 0.6], "min_size": [1000, 1000], "fg_threshold": [0.5, 0.5]})
+        self.assertEqual(search_setting(table), {"min_size": 1000, "fg_threshold": 0.5})
+        table.loc[1, "min_size"] = 0
+        with self.assertRaises(ValueError):
+            search_setting(table)
 
 
 def _load_compare_script():
@@ -333,6 +396,21 @@ class TestCompareGridsearch(unittest.TestCase):
         self.assertAlmostEqual(overall["delta"], 0.1)
         self.assertAlmostEqual(overall["ci_low"], 0.1)
         self.assertAlmostEqual(overall["ci_high"], 0.1)
+        self.assertAlmostEqual(overall["t_low"], 0.1)
+        self.assertAlmostEqual(overall["t_high"], 0.1)
+        self.assertEqual(overall["positive_animals"], 2)
+        self.assertEqual((best.loc["a", "min_size"], best.loc["a", "fg_threshold"]), (0, 0.5))
+
+    def test_compare_raises_for_different_settings(self):
+        folder = os.path.join(self.tmp_dir, "c")
+        os.makedirs(folder)
+        for crop in self.CROPS:
+            records = [{"center_distance_threshold": c, "boundary_distance_threshold": b, "distance_smoothing": s,
+                        "min_size": 1000, "fg_threshold": 0.5, "dice": 0.5} for c, b, s in self.DICE_A]
+            with open(os.path.join(folder, f"{crop}.json"), "w") as fh:
+                json.dump(records, fh)
+        with self.assertRaises(ValueError):
+            self.compare_gridsearch.compare({**self.results, "c": folder}, self.val_dir, "a")
 
     def test_animal_delta_weights_animals_equally(self):
         import pandas as pd
@@ -341,6 +419,13 @@ class TestCompareGridsearch(unittest.TestCase):
         result = self.compare_gridsearch.animal_delta(delta, animals)
         # Per animal: 0.1 and 1.0, so the mean over the animals is 0.55, not the crop mean 0.4.
         self.assertAlmostEqual(result["delta"], 0.55)
+        # t-interval over the 2 animal means: 0.55 +- t(0.975, 1) * SD / sqrt(2).
+        half_width = 12.7062 * np.std([0.1, 1.0], ddof=1) / np.sqrt(2)
+        self.assertAlmostEqual(result["t_low"], 0.55 - half_width, places=3)
+        self.assertAlmostEqual(result["t_high"], 0.55 + half_width, places=3)
+        self.assertEqual(result["positive_animals"], 2)
+        one_animal = self.compare_gridsearch.animal_delta(delta[:2], animals[:2])
+        self.assertTrue(np.isnan(one_animal["t_low"]))
 
     def test_errors(self):
         with self.assertRaises(ValueError):

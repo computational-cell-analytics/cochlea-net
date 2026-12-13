@@ -1,9 +1,11 @@
 """Compare IHC models by the per-crop results of their watershed gridsearch on the same validation crops.
 
-The result folders come from `gridsearch_ihc.py -o`. Each model is scored at its own best parameter combination.
-The paired delta against the reference model is the mean over the animals of the per-animal mean delta, with a
-95% CI from resampling the animals. Crops of one animal share stain and imaging, so the animal is the unit of the
-CI. Crops whose annotation has no object are left out (see `load_gridsearch_results`).
+The result folders come from `gridsearch_ihc.py -o`, all with one search setting (min_size, fg_threshold). Each
+model is scored at its own best parameter combination. The paired delta against the reference model is the mean
+over the animals of the per-animal mean delta, with a 95% CI from resampling the animals. Crops of one animal share
+stain and imaging, so the animal is the unit of the CI. With few animals the bootstrap CI is too narrow, so the
+t-interval over the per-animal means and the number of animals with a positive delta are also given. Crops whose
+annotation has no object are left out (see `load_gridsearch_results`).
 
 Example (IHC_v12 val crops):
     python compare_gridsearch.py -i ~/Documents/lightsheet-cochlea/IHC_v12_training_data/val \\
@@ -16,10 +18,12 @@ from glob import glob
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
-from flamingo_tools.segmentation.gridsearch import grid_edges, load_gridsearch_results
+from flamingo_tools.segmentation.gridsearch import (
+    PARAMETERS, best_combination, grid_edges, load_gridsearch_results, scores_at, search_setting,
+)
 
-PARAMETERS = ("center_distance_threshold", "boundary_distance_threshold", "distance_smoothing")
 ANNOTATION_SUFFIX = "_annotations"
 N_BOOTSTRAP = 2000
 
@@ -55,31 +59,25 @@ def crop_info(crops, crops_file=None):
     return pd.DataFrame(rows).set_index("crop")
 
 
-def best_combination(table):
-    """The parameter combination with the highest mean Dice over the crops, and that mean."""
-    means = table.groupby(list(PARAMETERS))["dice"].mean()
-    return dict(zip(PARAMETERS, means.idxmax())), float(means.max())
-
-
-def scores_at(table, combination):
-    """The Dice per crop at one parameter combination."""
-    selected = np.logical_and.reduce([np.isclose(table[name], combination[name]) for name in PARAMETERS])
-    scores = table[selected].set_index("crop")["dice"]
-    if scores.empty:
-        raise ValueError(f"The combination {combination} is not in the grid.")
-    if scores.index.has_duplicates:
-        raise ValueError(f"The combination {combination} occurs more than once for a crop.")
-    return scores
-
-
 def animal_delta(delta, animals, seed=0):
-    """The mean over the animals of the per-animal mean delta, and its 95% CI from resampling the animals."""
+    """The mean over the animals of the per-animal mean delta, with two 95% intervals.
+
+    'ci_low'/'ci_high' come from resampling the animals. 't_low'/'t_high' are the t-interval over the per-animal
+    means (NaN for one animal); with few animals the bootstrap interval is narrower. 'positive_animals' is the
+    number of animals with a mean delta above 0.
+    """
     per_animal = delta.groupby(animals).mean().to_numpy()
+    n_animals = len(per_animal)
     rng = np.random.default_rng(seed)
-    estimates = per_animal[rng.integers(len(per_animal), size=(N_BOOTSTRAP, len(per_animal)))].mean(axis=1)
+    estimates = per_animal[rng.integers(n_animals, size=(N_BOOTSTRAP, n_animals))].mean(axis=1)
     low, high = np.percentile(estimates, [2.5, 97.5])
-    return {"crops": len(delta), "animals": len(per_animal), "delta": float(per_animal.mean()),
-            "ci_low": float(low), "ci_high": float(high)}
+    mean = float(per_animal.mean())
+    half_width = np.nan
+    if n_animals > 1:
+        half_width = stats.t.ppf(0.975, n_animals - 1) * per_animal.std(ddof=1) / np.sqrt(n_animals)
+    return {"crops": len(delta), "animals": n_animals, "delta": mean, "ci_low": float(low), "ci_high": float(high),
+            "t_low": float(mean - half_width), "t_high": float(mean + half_width),
+            "positive_animals": int((per_animal > 0).sum())}
 
 
 def compare(results, val_dir, reference, fixed=None, crops_file=None):
@@ -94,11 +92,15 @@ def compare(results, val_dir, reference, fixed=None, crops_file=None):
 
     Returns:
         The summary per model, the Dice per crop and the paired deltas against the reference.
+
+    Raises:
+        ValueError: If the models come from searches with different settings (min_size, fg_threshold).
     """
     if reference not in results:
         raise ValueError(f"The reference {reference!r} is not one of the models {list(results)}.")
     # load_gridsearch_results raises for a crop without a result, so all models have the same crops.
     tables = {name: load_gridsearch_results(folder, val_dir) for name, folder in results.items()}
+    setting = search_setting(pd.concat(tables.values()))
     crops = sorted(next(iter(tables.values()))["crop"].unique())
     info = crop_info(crops, crops_file)
 
@@ -106,7 +108,7 @@ def compare(results, val_dir, reference, fixed=None, crops_file=None):
     for name, table in tables.items():
         combination, mean = best_combination(table)
         per_crop[name] = scores_at(table, combination)
-        row = {"model": name, "crops": len(crops), **combination, "mean_dice": mean}
+        row = {"model": name, "crops": len(crops), **setting, **combination, "mean_dice": mean}
         for source, group in info.groupby("source"):
             row[f"mean_{source}"] = float(per_crop.loc[group.index, name].mean())
         if fixed is not None:

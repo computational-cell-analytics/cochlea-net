@@ -10,10 +10,12 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
-from flamingo_tools.segmentation.gridsearch import load_gridsearch_results
+# best_combination and scores_at are re-exported for model_comparison.py.
+from flamingo_tools.segmentation.gridsearch import (  # noqa: F401
+    PARAMETERS, best_combination, load_gridsearch_results, scores_at, search_setting,
+)
 from flamingo_tools.validation import match_detections
 
-PARAMETERS = ("center_distance_threshold", "boundary_distance_threshold", "distance_smoothing")
 ANCHORS = ["anchor_x", "anchor_y", "anchor_z"]
 # Two instances of two models are the same cell if their anchors are within MATCH_DISTANCE um and their size ratio
 # is in SIZE_RATIO: the rule of a correct object in the GT crops (memory of the row quality work, 2026-10-29).
@@ -35,7 +37,8 @@ def load_results(folders, val_dir):
     A combination that occurs in more than one folder is kept once. Each column takes its first value that is not
     missing, in folder order: the Dice of the first folder, and the F1 of a later folder if an older search of the
     first folder has no F1. The largest Dice difference of the repeats is printed: it shows how well a search
-    reproduces.
+    reproduces. All folders must come from one search setting (`search_setting`): a merge of min_size 0 and 1000
+    raises a ValueError.
 
     Args:
         folders: The result folders of `gridsearch_ihc.py -o`.
@@ -45,6 +48,7 @@ def load_results(folders, val_dir):
         The table of `load_gridsearch_results` over all folders.
     """
     table = pd.concat([load_gridsearch_results(folder, val_dir) for folder in folders], ignore_index=True)
+    search_setting(table)
     keys = pd.DataFrame(combination_keys(table), columns=[f"_{name}" for name in PARAMETERS])
     keys["_crop"] = table["crop"].to_numpy()
     key_columns = list(keys.columns)
@@ -66,7 +70,13 @@ def shared_grid(tables):
 
     Returns:
         The filtered tables and the number of shared combinations.
+
+    Raises:
+        ValueError: If the tables have no combination in common, or if they come from different search settings.
     """
+    settings = {name: search_setting(table) for name, table in tables.items()}
+    if len({tuple(setting.items()) for setting in settings.values()}) > 1:
+        raise ValueError(f"The models come from different search settings: {settings}.")
     keys = {name: combination_keys(table) for name, table in tables.items()}
     shared = set.intersection(*(set(values) for values in keys.values()))
     if not shared:
@@ -76,23 +86,6 @@ def shared_grid(tables):
         keep = np.array([key in shared for key in keys[name]])
         filtered[name] = table[keep].reset_index(drop=True)
     return filtered, len(shared)
-
-
-def best_combination(table):
-    """The combination with the highest mean Dice over the crops of the table, and that mean."""
-    means = table.groupby(list(PARAMETERS))["dice"].mean()
-    return dict(zip(PARAMETERS, means.idxmax())), float(means.max())
-
-
-def scores_at(table, combination):
-    """The Dice per crop at one parameter combination."""
-    selected = np.logical_and.reduce([np.isclose(table[name], combination[name]) for name in PARAMETERS])
-    scores = table[selected].set_index("crop")["dice"]
-    if scores.empty:
-        raise ValueError(f"The combination {combination} is not in the grid.")
-    if scores.index.has_duplicates:
-        raise ValueError(f"The combination {combination} occurs more than once for a crop.")
-    return scores
 
 
 def values_at(table, chosen, column):
