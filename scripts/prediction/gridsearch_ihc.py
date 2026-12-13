@@ -16,7 +16,8 @@ def main():
                         help="The folder with the validation tifs and their '<name>_annotations.tif' labels.")
     parser.add_argument("-m", "--model", required=True)
     parser.add_argument("-o", "--output_folder", type=str, default=None,
-                        help="The folder for the scores per image, which let an interrupted search resume.")
+                        help="The folder for the scores per image. An interrupted search resumes, and a search with "
+                             "more parameter values computes only the new combinations. Use one folder per model.")
     parser.add_argument("--params_file", type=str, default=None,
                         help="The JSON file of the best parameters. Default: '<model>_best_params.json' next to "
                              "the model, e.g. 'best_best_params.json' for 'best.pt'. The slurm-workflows deployment "

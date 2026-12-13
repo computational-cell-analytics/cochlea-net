@@ -4,6 +4,8 @@ Predictions are computed once per image and kept in memory; the watershed
 step is then swept over all combinations of ``center_distance_threshold``,
 ``boundary_distance_threshold``, and ``distance_smoothing``.  Per-image
 results are written as JSON so that interrupted runs can be resumed cheaply.
+A later run with more parameter values computes only the combinations that
+the JSON file does not have.
 """
 import itertools
 import json
@@ -11,8 +13,10 @@ import os
 from glob import glob
 
 import imageio.v3 as imageio
+import numpy as np
 import pandas as pd
 from elf.evaluation.dice import symmetric_best_dice_score
+from elf.evaluation.matching import matching
 from tqdm import tqdm
 
 from flamingo_tools.segmentation.unet_prediction import distance_watershed_implementation, prediction_impl
@@ -24,6 +28,8 @@ DEFAULT_GRID_SEARCH_VALUES = {
 }
 
 _ANNOTATION_SUFFIX = "_annotations"
+# Parameter values are compared after rounding to this number of decimals.
+_DECIMALS = 6
 
 
 def _find_image_label_pairs(val_dir, annotation_suffix=_ANNOTATION_SUFFIX):
@@ -45,6 +51,41 @@ def _has_objects(label_path):
     return bool(imageio.imread(label_path).any())
 
 
+def _combination_key(values):
+    return tuple(round(float(value), _DECIMALS) for value in values)
+
+
+def grid_edges(table, combination):
+    """A note for each parameter whose value in *combination* is at an edge of the searched values.
+
+    The edge is taken along one parameter, with the other parameters fixed at their values in
+    *combination*. Thus a grid that is the union of several searches (for example one block of
+    center thresholds per job) has an edge where a search stopped, and not only at the global
+    minimum or maximum. An optimum at an edge means that the true optimum can lie outside the grid.
+
+    Args:
+        table: The search results, one row per combination (and image), with a column per parameter.
+        combination: Parameter name -> value, for example the best combination.
+
+    Returns:
+        The notes, for example ``["center_distance_threshold at grid minimum"]``.
+    """
+    notes = []
+    for name in combination:
+        selected = np.ones(len(table), dtype=bool)
+        for other, value in combination.items():
+            if other != name:
+                selected &= np.isclose(table[other].to_numpy(dtype=float), value)
+        values = np.unique(np.round(table.loc[selected, name].to_numpy(dtype=float), _DECIMALS))
+        if len(values) < 2:
+            continue
+        if np.isclose(combination[name], values[0]):
+            notes.append(f"{name} at grid minimum")
+        elif np.isclose(combination[name], values[-1]):
+            notes.append(f"{name} at grid maximum")
+    return notes
+
+
 def gridsearch_watershed_params(
     val_dir,
     model_path,
@@ -62,8 +103,19 @@ def gridsearch_watershed_params(
     the model prediction is computed once and held in memory.  The watershed is
     then applied for every combination of gridsearch parameters, scored with
     :func:`elf.evaluation.dice.symmetric_best_dice_score`, and the result is
-    written to ``<result_dir>/<image_stem>.json``.  Existing JSON files are
-    re-used so the gridsearch can be resumed after interruption.
+    written to ``<result_dir>/<image_stem>.json``.  An existing JSON file is
+    re-used: only the combinations that it does not have are computed and
+    added. Thus an interrupted search resumes, and a search with more
+    parameter values computes only the new combinations. The JSON file does
+    not record ``fg_threshold``, ``min_size`` or the model: use one result
+    folder for one model and one setting.
+
+    Each record also holds ``f1``, the instance F1 score at IoU 0.5
+    (:func:`elf.evaluation.matching.matching`), for an analysis of the object
+    count. Records of older searches have no ``f1``. The best combination is
+    chosen by ``dice`` among the requested combinations only. A warning is
+    printed for each parameter whose best value is at an edge of the grid (see
+    :func:`grid_edges`).
 
     An image whose annotation has no object is skipped. The symmetric best-Dice
     of such an image is 0 for every segmentation, so it only lowers the mean
@@ -115,42 +167,46 @@ def gridsearch_watershed_params(
             skipped.append(image_stem)
             continue
 
-        if result_dir is not None:
-            cache_path = os.path.join(result_dir, f"{image_stem}.json")
-            if os.path.exists(cache_path):
-                print(f"  {image_stem}: loading cached results from {cache_path}")
-                with open(cache_path) as fh:
-                    image_records = json.load(fh)
-                all_records.extend(image_records)
-                continue
+        records = []
+        cache_path = None if result_dir is None else os.path.join(result_dir, f"{image_stem}.json")
+        if cache_path is not None and os.path.exists(cache_path):
+            with open(cache_path) as fh:
+                records = json.load(fh)
+        done = {_combination_key(record[k] for k in param_names) for record in records}
+        missing = [combo for combo in combos if _combination_key(combo) not in done]
 
-        print(f"\n{image_stem}: running prediction ...")
-        _, prediction = prediction_impl(
-            image_path, None, None, model_path,
-            scale=None, block_shape=block_shape, halo=halo,
-            apply_postprocessing=False, output_channels=3,
-        )
-
-        gt = imageio.imread(label_path)
-
-        image_records = []
-        for combo in tqdm(combos, desc=f"  {image_stem} sweep"):
-            params = dict(zip(param_names, combo))
-            seg = distance_watershed_implementation(
-                prediction,
-                output_folder=None,
-                min_size=min_size,
-                fg_threshold=fg_threshold,
-                **params,
+        if missing:
+            print(f"\n{image_stem}: {len(missing)} of {len(combos)} combinations to compute, running prediction ...")
+            _, prediction = prediction_impl(
+                image_path, None, None, model_path,
+                scale=None, block_shape=block_shape, halo=halo,
+                apply_postprocessing=False, output_channels=3,
             )
-            score = symmetric_best_dice_score(seg, gt)
-            image_records.append({**params, "dice": float(score)})
+            gt = imageio.imread(label_path)
+            for combo in tqdm(missing, desc=f"  {image_stem} sweep"):
+                params = dict(zip(param_names, combo))
+                seg = distance_watershed_implementation(
+                    prediction,
+                    output_folder=None,
+                    min_size=min_size,
+                    fg_threshold=fg_threshold,
+                    **params,
+                )
+                score = symmetric_best_dice_score(seg, gt)
+                f1 = matching(seg, gt, threshold=0.5)["f1"]
+                records.append({**params, "dice": float(score), "f1": float(f1)})
+            if cache_path is not None:
+                # The temporary file keeps a killed job from leaving a truncated JSON file.
+                with open(cache_path + ".tmp", "w") as fh:
+                    json.dump(records, fh, indent=2)
+                os.replace(cache_path + ".tmp", cache_path)
+        else:
+            print(f"  {image_stem}: all {len(combos)} combinations are in {cache_path}")
 
-        if result_dir is not None:
-            with open(cache_path, "w") as fh:
-                json.dump(image_records, fh, indent=2)
-
-        all_records.extend(image_records)
+        requested = {_combination_key(combo) for combo in combos}
+        all_records.extend(
+            record for record in records if _combination_key(record[k] for k in param_names) in requested
+        )
 
     if skipped:
         print(f"Skipped {len(skipped)} image(s) without annotated objects: {', '.join(skipped)}")
@@ -171,6 +227,8 @@ def gridsearch_watershed_params(
 
     print(f"\nBest parameters: {best_params}")
     print(f"Mean symmetric best-Dice: {best_score:.4f}")
+    for note in grid_edges(pd.DataFrame(all_records), best_params):
+        print(f"Warning: {note}. Search beyond this value; the result folder keeps the computed combinations.")
     return best_params, float(best_score)
 
 

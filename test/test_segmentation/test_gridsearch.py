@@ -96,6 +96,7 @@ class TestIHCGridsearch(unittest.TestCase):
                 for rec in records:
                     self.assertIn("dice", rec)
                     self.assertIn("center_distance_threshold", rec)
+                    self.assertTrue(0.0 <= rec["f1"] <= 1.0)
 
     def test_gridsearch_resumes_from_cache(self):
         from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
@@ -122,6 +123,57 @@ class TestIHCGridsearch(unittest.TestCase):
 
             self.assertEqual(params1, params2)
             self.assertAlmostEqual(score1, score2, places=6)
+
+    def test_gridsearch_extends_cache_with_new_values(self):
+        from flamingo_tools.segmentation.gridsearch import gridsearch_watershed_params
+        kwargs = dict(block_shape=(32, 64, 64), halo=(4, 8, 8))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=1)
+            model_path = self._create_model(tmp_dir)
+            result_dir = os.path.join(tmp_dir, "results")
+            cache_path = os.path.join(result_dir, "sample_00.json")
+            params1, score1 = gridsearch_watershed_params(
+                val_dir, model_path, result_dir=result_dir, grid_search_values=self.GRID_SEARCH_VALUES, **kwargs
+            )
+            with open(cache_path) as fh:
+                first = json.load(fh)
+
+            extended = dict(self.GRID_SEARCH_VALUES, center_distance_threshold=[0.3, 0.4, 0.6])
+            gridsearch_watershed_params(val_dir, model_path, result_dir=result_dir,
+                                        grid_search_values=extended, **kwargs)
+            with open(cache_path) as fh:
+                second = json.load(fh)
+            # Only the 4 combinations with center 0.3 are new; the first 8 records stay unchanged.
+            self.assertEqual(len(second), 12)
+            self.assertEqual(second[:8], first)
+            self.assertEqual(sorted({r["center_distance_threshold"] for r in second[8:]}), [0.3])
+
+            # The best combination comes from the requested grid only; no prediction runs.
+            params3, score3 = gridsearch_watershed_params(
+                val_dir, "nonexistent_model.pt", result_dir=result_dir,
+                grid_search_values=self.GRID_SEARCH_VALUES, **kwargs
+            )
+            self.assertEqual(params1, params3)
+            self.assertAlmostEqual(score1, score3, places=6)
+
+    def test_grid_edges(self):
+        import pandas as pd
+        from flamingo_tools.segmentation.gridsearch import grid_edges
+        names = ("center_distance_threshold", "boundary_distance_threshold", "distance_smoothing")
+        rows = [dict(zip(names, (c, b, 1.0))) for c in (0.3, 0.4, 0.5) for b in (0.5, 0.6)]
+        # Block of a second search: center 0.2 only at boundary 0.6.
+        rows.append(dict(zip(names, (0.2, 0.6, 1.0))))
+        table = pd.DataFrame(rows)
+        best = dict(zip(names, (0.3, 0.5, 1.0)))
+        # Along center at boundary 0.5, the values are 0.3 to 0.5: 0.3 is an edge.
+        self.assertEqual(grid_edges(table, best), ["center_distance_threshold at grid minimum",
+                                                   "boundary_distance_threshold at grid minimum"])
+        # At boundary 0.6, center 0.2 exists, so center 0.3 is inside; boundary 0.6 is the maximum.
+        self.assertEqual(grid_edges(table, dict(zip(names, (0.3, 0.6, 1.0)))),
+                         ["boundary_distance_threshold at grid maximum"])
+        # A single smoothing value gives no note.
+        self.assertEqual(grid_edges(table, dict(zip(names, (0.4, 0.6, 1.0)))),
+                         ["boundary_distance_threshold at grid maximum"])
 
     def test_get_or_compute_best_params_caches(self):
         from flamingo_tools.segmentation.gridsearch import get_or_compute_best_params

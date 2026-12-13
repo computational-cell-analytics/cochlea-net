@@ -17,7 +17,7 @@ from glob import glob
 import numpy as np
 import pandas as pd
 
-from flamingo_tools.segmentation.gridsearch import load_gridsearch_results
+from flamingo_tools.segmentation.gridsearch import grid_edges, load_gridsearch_results
 
 PARAMETERS = ("center_distance_threshold", "boundary_distance_threshold", "distance_smoothing")
 ANNOTATION_SUFFIX = "_annotations"
@@ -59,20 +59,6 @@ def best_combination(table):
     """The parameter combination with the highest mean Dice over the crops, and that mean."""
     means = table.groupby(list(PARAMETERS))["dice"].mean()
     return dict(zip(PARAMETERS, means.idxmax())), float(means.max())
-
-
-def edge_notes(table, combination):
-    """A note for each parameter whose best value is the smallest or the largest value of the grid."""
-    notes = []
-    for name in PARAMETERS:
-        values = np.unique(table[name])
-        if len(values) < 2:
-            continue
-        if np.isclose(combination[name], values[0]):
-            notes.append(f"{name} at grid minimum")
-        elif np.isclose(combination[name], values[-1]):
-            notes.append(f"{name} at grid maximum")
-    return notes
 
 
 def scores_at(table, combination):
@@ -126,7 +112,7 @@ def compare(results, val_dir, reference, fixed=None, crops_file=None):
         if fixed is not None:
             per_crop[f"{name}_fixed"] = scores_at(table, fixed)
             row["mean_dice_fixed"] = float(per_crop[f"{name}_fixed"].mean())
-        row["notes"] = "; ".join(edge_notes(table, combination))
+        row["notes"] = "; ".join(grid_edges(table, combination))
         summary.append(row)
 
     deltas = []
