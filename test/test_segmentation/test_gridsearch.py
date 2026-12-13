@@ -424,8 +424,19 @@ class TestCompareGridsearch(unittest.TestCase):
         self.assertAlmostEqual(result["t_low"], 0.55 - half_width, places=3)
         self.assertAlmostEqual(result["t_high"], 0.55 + half_width, places=3)
         self.assertEqual(result["positive_animals"], 2)
+        # Sign patterns of (0.1, 1.0): |mean| 0.55, 0.45, 0.45, 0.55.
+        self.assertAlmostEqual(result["p_signflip"], 0.5)
         one_animal = self.compare_gridsearch.animal_delta(delta[:2], animals[:2])
         self.assertTrue(np.isnan(one_animal["t_low"]))
+
+    def test_sign_flip_p(self):
+        sign_flip_p = self.compare_gridsearch.sign_flip_p
+        # All positive: only the observed pattern and its full flip reach the observed |mean|.
+        self.assertAlmostEqual(sign_flip_p([0.1, 0.2, 0.3]), 2 / 8)
+        self.assertAlmostEqual(sign_flip_p([0.1, 0.2, -0.3]), 1.0)
+        self.assertAlmostEqual(sign_flip_p([0.5]), 1.0)
+        with self.assertRaises(ValueError):
+            sign_flip_p(np.ones(5), max_exact=4)
 
     def test_errors(self):
         with self.assertRaises(ValueError):
