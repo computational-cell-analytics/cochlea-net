@@ -162,6 +162,21 @@ class TestLoadModelFromPath(unittest.TestCase):
         torch.save(torch.nn.Conv3d(1, 1, 3), self.model_path)
         self.assertIsInstance(load_model_from_path(self.model_path), torch.nn.Conv3d)
 
+    def test_folder_of_a_trainer_checkpoint(self):
+        """Only the model is created, so a loss class of the training run that no longer imports does not matter."""
+        folder = os.path.join(self.tmp_dir.name, "checkpoint")
+        os.makedirs(folder)
+        model = _create_small_unet()
+        torch.save({"model_state": model.state_dict(), "optimizer_state": {},
+                    "init": {"model_class": "torch_em.model.unet.AnisotropicUNet", "model_kwargs": model.init_kwargs,
+                             "train_loader_kwargs": {}, "loss_class": "no_such_module.Loss"}},
+                   os.path.join(folder, "best.pt"))
+        loaded = load_model_from_path(folder)
+        self.assertIsInstance(loaded, AnisotropicUNet)
+        expected_state = model.state_dict()
+        for name, value in loaded.state_dict().items():
+            self.assertTrue(torch.equal(value, expected_state[name]), name)
+
 
 class TestExportModel(unittest.TestCase):
     def setUp(self):
@@ -247,6 +262,18 @@ class TestExportEnsemble(unittest.TestCase):
             expected = torch.stack([member(x) for member in self.members]).mean(dim=0)
             self.assertTrue(torch.allclose(ensemble(x), expected, atol=1e-6))
         self.assertEqual(model_out_channels(self.output_path), 2)
+
+    def test_ensemble_folder(self):
+        """The production jobs pass the model folder, which holds the ensemble file as best.pt."""
+        folder = os.path.join(self.tmp_dir.name, "ensemble")
+        os.makedirs(folder)
+        export_ensemble(self.member_paths, os.path.join(folder, "best.pt"))
+        ensemble = load_model_from_path(folder).eval()
+        self.assertIsInstance(ensemble, MeanEnsemble)
+        x = torch.rand(1, 1, 8, 32, 32)
+        with torch.no_grad():
+            expected = torch.stack([member(x) for member in self.members]).mean(dim=0)
+            self.assertTrue(torch.allclose(ensemble(x), expected, atol=1e-6))
 
     def test_export_model_of_ensemble(self):
         """export_model accepts an ensemble file, because a MeanEnsemble has init_kwargs."""
