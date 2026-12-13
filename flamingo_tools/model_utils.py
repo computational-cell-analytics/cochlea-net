@@ -10,7 +10,6 @@ from typing import Dict, Optional, Sequence, Union
 
 import pooch
 import torch
-from torch_em.util import load_model
 from .file_utils import get_cache_dir
 
 _UNET3D_KWARGS = {
@@ -132,6 +131,9 @@ def load_model_from_path(
     sets in the constructor. Thus a pickled model with 'init_kwargs', such as a torch_em U-Net, is created
     again with its constructor and gets the pickled weights.
 
+    A checkpoint folder loads like its 'best.pt'. Only the model of a trainer checkpoint is created, so the classes
+    of its loss, datasets and logger need not import.
+
     Args:
         model_path: The path of the checkpoint folder or of the model file.
         device: The device of the model. If None, a model file loads on the CPU, so that a file saved on a GPU
@@ -140,10 +142,10 @@ def load_model_from_path(
     Returns:
         The model.
     """
+    if os.path.isdir(model_path):
+        model_path = os.path.join(model_path, "best.pt")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        if os.path.isdir(model_path):
-            return load_model(model_path, device=device)
         obj = torch.load(model_path, weights_only=False, map_location="cpu" if device is None else device)
     if isinstance(obj, dict) and "model_state" in obj:
         model = _model_from_checkpoint(obj)
