@@ -1,0 +1,911 @@
+"""Compare IHC_v12 with IHC_v11 and its training iterations, before the choice of the base of step 6 (README).
+
+The models (MODELS) form groups:
+- 'v11': the production weights IHC_v11 (2026-07-20), as IHC_v11, IHC_v11b (0.7/0.6/1.0) and IHC_v11b_pp1.
+- 'v11-x': the training iterations IHC_v11-1..4 (2026-07-28). Their split files are the split of IHC_v11 (75 train,
+  14 val crops), so they are seed replicates like v12-x. Their watershed parameters come from a gridsearch on the old
+  IHC_v11_2026-07/val, which overlaps their training split.
+- 'v12-x': the seed replicates IHC_v12-0..4 (2026-12-06) of one nested split 103/20, with the parameters of the
+  gridsearch on the 20 val crops (V).
+- 'ensemble': the mean ensembles v11-ens and v12-ens (cluster job; V and crops only).
+
+Steps:
+- v: the gridsearch results on V. Each model at its own best combination, at its production combination, at
+  0.7/0.6/1.0 and at the best combination of every other model; the leave-one-animal-out (LOAO) choice; paired
+  deltas against v11 with an animal bootstrap; the replicate spread per crop.
+- planes: the 12 consensus planes of T (scripts/validation/IHCs/run_evaluation.py), scored with
+  `frozen_test.score_plane` on the S3 rows. The published keys of IHC_3D.json must be reproduced. The subset
+  'no_overlap' leaves out the points and objects in the 3 T crops of M_LR_000226_L, which both IHC_v11 and IHC_v12
+  trained on (`frozen_test.overlap_mask`).
+- rows: `ihc_row_quality` of the whole rows on the 4 T cochleae. v11-1..4 have no processing entry; they are
+  replayed with the settings of the IHC_v12-0 entry of the cochlea, and the seed components along its row path
+  guide the row (`seed_path_components`).
+- stability: the count classes (row, near, far), their spread per group, and the pairwise instance agreement.
+- annotations: the annotated cells of the IHC_v12 crops by source (shape, screen flags, contacts, volume against
+  the model instance).
+- cells: the per-cell causes of `endpoints.instance_scores` for the crop predictions of the cluster job, and the
+  annotation suspects (cells that every judge model misses).
+- figures: the panels of the report.
+
+Outputs: tables in RESULTS (prefix PREFIX) and in OUTPUT, figures in OUTPUT/figures. S3 is read only.
+"""
+import argparse
+import itertools
+import json
+import os
+import sys
+from functools import lru_cache
+from glob import glob
+
+import numpy as np
+import pandas as pd
+import tifffile
+from scipy.spatial import cKDTree
+
+from flamingo_tools.annotation.crop_reference import open_source
+from flamingo_tools.json_utils import STEP_KEYS
+from flamingo_tools.postprocessing.cochlea_mapping import arc_length
+from flamingo_tools.postprocessing.ihc_quality import ihc_row_quality
+from flamingo_tools.postprocessing.label_components import label_components_table, linked_row_path
+from flamingo_tools.postprocessing.measurements import compute_object_measures_impl
+from flamingo_tools.s3_utils import default_table_path, read_table
+from flamingo_tools.segmentation.gridsearch import grid_edges
+
+import comparison_utils as cu
+import endpoints as ep
+from common import (
+    COLUMNS, COMPONENT_DICT, CROP_ROOT, MAX_PATH_DEVIATION, MIN_IHC_SIZE, N_BOOTSTRAP, REPOSITORY, RESULTS,
+    TEST_COCHLEAE, VOXEL_SIZE, annotation_cells, load_method, processing_entries, production_path_components,
+    production_row, read_volume, tonotopic_path, write_results,
+)
+from correct_cochlea import ELLIPSOIDS, SCREEN_CLASSES, WORK, quality_counts
+from frozen_test import ACCURACY, check_overlap, evaluation_planes, overlap_mask, score_plane
+
+sys.path.append(os.path.join(REPOSITORY, "scripts", "prediction"))
+from compare_gridsearch import animal_delta, crop_info  # noqa: E402
+
+OUTPUT = os.path.join(WORK, "step6_2026-12", "model_comparison")
+GRIDSEARCH = os.path.join(REPOSITORY, "gridsearch_v12")
+VAL_DIR = os.path.join(CROP_ROOT, "val")
+CROPS_FILE = os.path.join(CROP_ROOT, "crops.tsv")
+REFERENCE_CELLS = os.path.expanduser("~/Documents/lightsheet-cochlea/ihc_shape_tonotopy/reference_cells.tsv")
+PREFIX = "model_comparison"
+COCHLEAE = sorted(TEST_COCHLEAE)
+FIXED = (0.7, 0.6, 1.0)
+REFERENCE = "v11"
+PLANE_REFERENCE = "v11b"
+# The replay of IHC_v11-1..4 uses the labeling settings and the row path of this source.
+PATH_REFERENCE = "IHC_v12-0"
+# Name -> (group, S3 source, production watershed combination). The production combination is the one in the
+# best_best_params.json of the model folder (params.json of the crop predictions of 2026-12-13). The ones of v12-x
+# agree with the segment jobs of 2026-12-10/11 (job archive), the one of v11b with its segment jobs of 2026-11-25.
+# The ensembles got theirs from the V gridsearch of 2026-12-13.
+MODELS = {
+    "v11": ("v11", "IHC_v11", FIXED),
+    "v11b": ("v11", "IHC_v11b", FIXED),
+    "v11b_pp1": ("v11", "IHC_v11b_pp1", FIXED),
+    "v11-1": ("v11-x", "IHC_v11-1", (0.7, 0.6, 1.0)),
+    "v11-2": ("v11-x", "IHC_v11-2", (0.6, 0.5, 1.0)),
+    "v11-3": ("v11-x", "IHC_v11-3", (0.4, 0.5, 0.8)),
+    "v11-4": ("v11-x", "IHC_v11-4", (0.5, 0.5, 1.0)),
+    "v12-0": ("v12-x", "IHC_v12-0", (0.4, 0.6, 1.0)),
+    "v12-1": ("v12-x", "IHC_v12-1", (0.4, 0.5, 0.6)),
+    "v12-2": ("v12-x", "IHC_v12-2", (0.5, 0.6, 1.0)),
+    "v12-3": ("v12-x", "IHC_v12-3", (0.4, 0.5, 1.0)),
+    "v12-4": ("v12-x", "IHC_v12-4", (0.4, 0.5, 0.8)),
+    "v11-ens": ("ensemble", None, (0.3, 0.6, 0.8)),
+    "v12-ens": ("ensemble", None, (0.3, 0.6, 1.0)),
+}
+V11_X = [f"v11-{i}" for i in range(1, 5)]
+V12_X = [f"v12-{i}" for i in range(5)]
+ROW_MODELS = ["v11", "v11b"] + V11_X + V12_X
+PLANE_MODELS = ["v11", "v11b", "v11b_pp1"] + V11_X + V12_X
+CHECKPOINTS = {
+    "v11": "v11_cochlea_distance_unet_IHC_supervised_2026-07-20",
+    **{name: f"{name}_cochlea_distance_unet_IHC_supervised_2026-07-28" for name in V11_X},
+    **{name: f"{name}_cochlea_distance_unet_IHC_supervised_2026-12-06" for name in V12_X},
+}
+ENSEMBLE_MEMBERS = {"v11-ens": ["v11"] + V11_X, "v12-ens": V12_X}
+# The step `v` gives paired deltas of every model against REFERENCE and of these pairs (model, reference).
+# v12-ens against v11-ens separates the effect of the training data from the effect of the ensemble.
+PAIRS = [("v12-ens", "v11-ens")]
+# The models that did not train on the PELCOfHC crops judge their annotations in the step `cells`.
+V11_FAMILY = ["v11"] + V11_X + ["v11-ens"]
+V12_FAMILY = V12_X + ["v12-ens"]
+# Thirds of the row by the length fraction of the IHC_v11b tonotopic path (0 = apex).
+POSITIONS = ("apex", "mid", "base")
+PELCOFHC_COCHLEAE = ("M-AMD-N140", "M-AMD-N142", "M-AMD-N75")
+
+
+def group(name):
+    return MODELS[name][0]
+
+
+def source(name):
+    return MODELS[name][1]
+
+
+def results_name(name):
+    return f"{PREFIX}_{name}.tsv"
+
+
+# Per-object tables: only in the output folder, so that results/ stays small.
+LOCAL_ONLY = {"rows_objects", "rows_windows", "annotations_cells", "annotations_volumes", "cells_cells"}
+
+
+def save(name, table, output, models=None):
+    """Write a result table. With `models`, the saved rows of the other models stay."""
+    os.makedirs(output, exist_ok=True)
+    folder = output if name in LOCAL_ONLY else RESULTS
+    path = os.path.join(folder, results_name(name))
+    if models is not None and os.path.exists(path):
+        saved = pd.read_csv(path, sep="\t")
+        table = pd.concat([saved[~saved["model"].isin(models)], table], ignore_index=True)
+    if name in LOCAL_ONLY:
+        table.to_csv(path, sep="\t", index=False)
+        return table
+    return write_results(results_name(name), table, output)
+
+
+def load(name, output=OUTPUT):
+    folder = output if name in LOCAL_ONLY else RESULTS
+    return pd.read_csv(os.path.join(folder, results_name(name)), sep="\t")
+
+
+def combination(values):
+    return dict(zip(cu.PARAMETERS, values))
+
+
+def production_score(name, table):
+    """The mean Dice at the production combination. NaN if the shared grid does not have it (center 0.3)."""
+    values = MODELS[name][2]
+    if values is None:
+        return np.nan
+    if tuple(np.round(values, 3)) not in set(cu.combination_keys(table)):
+        print(f"{name}: the production combination {values} is not in the shared grid.")
+        return np.nan
+    return float(cu.scores_at(table, combination(values)).mean())
+
+
+def bootstrap_ci(values, statistic, n=N_BOOTSTRAP, seed=0):
+    """The 2.5 and 97.5 percentiles of a statistic over resamples of the rows of `values`."""
+    rng = np.random.default_rng(seed)
+    estimates = [statistic(values[rng.integers(len(values), size=len(values))]) for _ in range(n)]
+    return float(np.percentile(estimates, 2.5)), float(np.percentile(estimates, 97.5))
+
+
+# Step v.
+
+def training_crops(name, splits_folder):
+    """The crops that a model trained on: from the split files of its checkpoints (union over the members).
+
+    The split files of the v11 models name 25 crops with their names of 2026-07 (for example
+    'G_EK_000233_L_crop_...', '171R_Vglut3_apexIHC_HCAT_C1'), so these names do not match. A check by hand
+    (2026-12-13) put all 25 on the same side as in IHC_v12: 22 train, 3 val crops.
+    """
+    if splits_folder is None:
+        return set()
+    members = ENSEMBLE_MEMBERS.get(name, [name])
+    crops = set()
+    for member in members:
+        path = os.path.join(splits_folder, f"{CHECKPOINTS[member]}.json")
+        if os.path.exists(path):
+            crops |= cu.split_train_crops(path)
+        else:
+            print(f"{name}: no split file for {member} in {splits_folder}.")
+    return crops
+
+
+def crop_measures(table, animals):
+    """The Dice per crop at the own best and at the LOAO combination, and the instance F1 at the same choices.
+
+    The combination is always chosen by the Dice. The F1 is NaN where the search has no F1 (searches before
+    2026-12-13). Returns the measures per crop and the LOAO table of `comparison_utils.loao_scores`.
+    """
+    best, _ = cu.best_combination(table)
+    loao = cu.loao_scores(table, animals)
+    measures = pd.DataFrame({"own": cu.scores_at(table, best), "loao": loao["dice"]})
+    if "f1" in table:
+        own_rows = pd.DataFrame([best] * len(loao), index=loao.index)
+        measures["own_f1"] = cu.values_at(table, own_rows, "f1")
+        measures["loao_f1"] = cu.values_at(table, loao, "f1")
+    return measures, loao
+
+
+def fixed_scores(table, values):
+    """The Dice per crop at one combination; NaN if the grid does not have it."""
+    if tuple(np.round(values, 3)) not in set(cu.combination_keys(table)):
+        return pd.Series(np.nan, index=sorted(table["crop"].unique()))
+    return cu.scores_at(table, combination(values))
+
+
+def paired_deltas(per_crop, info, name, reference, grid):
+    """The animal-bootstrap deltas of `name` against `reference` for the measures of `crop_measures`, in all strata.
+
+    Args:
+        per_crop: The columns '<model>_<measure>' per crop.
+        info: The columns 'animal', 'source' and 'species' per crop.
+        name, reference: The two models.
+        grid: The number of parameter combinations that both scores were chosen from.
+    """
+    rows = []
+    for measure in ("own", "loao", "own_f1", "loao_f1"):
+        if f"{name}_{measure}" not in per_crop or f"{reference}_{measure}" not in per_crop:
+            continue
+        delta = (per_crop[f"{name}_{measure}"] - per_crop[f"{reference}_{measure}"]).dropna()
+        if delta.empty:
+            continue
+        strata = [("all", delta.index)] + [
+            (f"{column}={stratum}", part.index.intersection(delta.index))
+            for column in ("source", "species") for stratum, part in info.groupby(column)]
+        for stratum, index in strata:
+            rows.append({"model": name, "reference": reference, "grid": grid, "measure": measure,
+                         "stratum": stratum, **animal_delta(delta[index], info.loc[index, "animal"])})
+    return rows
+
+
+def step_v(output, extra_results, splits_folder, models=None, label="V"):
+    """The step v. `models` limits the models, `label` names the tables (<label>_summary, ...)."""
+    folders = {name: [os.path.join(GRIDSEARCH, name, "gridsearch_results")] for name in [REFERENCE] + V12_X}
+    folders = {name: paths for name, paths in folders.items() if os.path.isdir(paths[0])}
+    for name, paths in extra_results.items():
+        missing = [path for path in paths if not os.path.isdir(path)]
+        if missing:
+            raise FileNotFoundError(f"{name}: no result folder {missing}.")
+        folders[name] = paths
+    if models is not None:
+        folders = {name: paths for name, paths in folders.items() if name in models}
+    if REFERENCE not in folders:
+        raise ValueError(f"The step v needs the reference {REFERENCE!r}.")
+    full = {name: cu.load_results(paths, VAL_DIR) for name, paths in folders.items()}
+    tables, n_shared = cu.shared_grid(full)
+    crops = sorted(next(iter(tables.values()))["crop"].unique())
+    info = crop_info(crops, CROPS_FILE)
+    info["species"] = np.where(info.index.str.startswith("G-"), "gerbil", "mouse")
+    animals = info["animal"].to_dict()
+    print(f"{len(tables)} models, {len(crops)} crops, {info['animal'].nunique()} animals, {n_shared} shared "
+          f"combinations.")
+
+    excluded = {name: training_crops(name, splits_folder) & set(crops) for name in tables}
+    for name, names in excluded.items():
+        if names:
+            print(f"{name}: {len(names)} V crops are in its training split and are left out.")
+    tables = {name: table[~table["crop"].isin(excluded[name])] for name, table in tables.items()}
+    full = {name: table[~table["crop"].isin(excluded[name])] for name, table in full.items()}
+
+    best = {name: cu.best_combination(table) for name, table in tables.items()}
+    per_crop, summary = info.copy(), []
+    for name, table in tables.items():
+        measures, loao = crop_measures(table, animals)
+        for measure, values in measures.items():
+            per_crop[f"{name}_{measure}"] = values
+        per_crop[f"{name}_fixed"] = fixed_scores(table, FIXED)
+        row = {"model": name, "group": group(name), "crops": int(per_crop[f"{name}_loao"].notna().sum()),
+               **{f"own_{key}": value for key, value in best[name][0].items()}, "own": best[name][1],
+               "loao": float(per_crop[f"{name}_loao"].mean()),
+               **{measure: float(measures[measure].mean()) for measure in ("own_f1", "loao_f1")
+                  if measure in measures},
+               "loao_animal_mean": float(per_crop[f"{name}_loao"].groupby(info["animal"]).mean().mean()),
+               "fixed_0.7_0.6_1.0": float(per_crop[f"{name}_fixed"].mean()),
+               "production": production_score(name, table),
+               "loao_combinations": loao[list(cu.PARAMETERS)].drop_duplicates().shape[0]}
+        full_best, full_mean = cu.best_combination(full[name])
+        row.update({"full_grid": len(set(cu.combination_keys(full[name]))), "full_own": full_mean,
+                    "full_best": "/".join(f"{value:g}" for value in full_best.values()),
+                    "full_edges": "; ".join(grid_edges(full[name], full_best))})
+        for column, values in (("source", info["source"]), ("species", info["species"])):
+            for stratum, part in per_crop.groupby(values):
+                row[f"loao_{stratum}"] = float(part[f"{name}_loao"].mean())
+        summary.append(row)
+    summary = pd.DataFrame(summary)
+
+    cross = pd.DataFrame({f"at_{other}": {name: float(cu.scores_at(table, best[other][0]).mean())
+                                          for name, table in tables.items()} for other in tables})
+    cross.index.name = "model"
+
+    deltas = []
+    for name in tables:
+        if name != REFERENCE:
+            deltas += paired_deltas(per_crop, info, name, REFERENCE, n_shared)
+    for name, reference in PAIRS:
+        if name not in tables or reference not in tables:
+            continue
+        deltas += paired_deltas(per_crop, info, name, reference, n_shared)
+        # The pair can have a larger common grid than all models (center 0.3 for both ensembles).
+        pair, n_pair = cu.shared_grid({key: full[key] for key in (name, reference)})
+        if n_pair > n_shared:
+            pair_crop = info.copy()
+            for key, table in pair.items():
+                for measure, values in crop_measures(table, animals)[0].items():
+                    pair_crop[f"{key}_{measure}"] = values
+            deltas += paired_deltas(pair_crop, info, name, reference, n_pair)
+    deltas = pd.DataFrame(deltas)
+
+    spread = []
+    for group_name, names in (("v12-x", V12_X), ("v11-x", V11_X)):
+        names = [name for name in names if name in tables]
+        if len(names) < 2:
+            continue
+        values = per_crop[[f"{name}_loao" for name in names]]
+        sd = values.std(axis=1, ddof=1)
+        for stratum, index in [("all", per_crop.index)] + list(per_crop.groupby("source").groups.items()):
+            spread.append({"group": group_name, "models": len(names), "stratum": stratum,
+                           "crops": len(index), "mean_crop_sd": float(sd[index].mean()),
+                           "sd_of_model_means": float(values.loc[index].mean().std(ddof=1))})
+    spread = pd.DataFrame(spread)
+
+    groups = summary.groupby("group").agg(models=("model", "size"), loao_mean=("loao", "mean"),
+                                          loao_sd=("loao", "std"), own_mean=("own", "mean"),
+                                          own_sd=("own", "std")).reset_index()
+    save(f"{label}_summary", summary, output)
+    save(f"{label}_per_crop", per_crop.reset_index(), output)
+    save(f"{label}_cross", cross.reset_index(), output)
+    save(f"{label}_deltas", deltas, output)
+    save(f"{label}_spread", spread, output)
+    save(f"{label}_groups", groups, output)
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 4):
+        print(summary.drop(columns=[c for c in summary if c.startswith("own_")]).to_string(index=False))
+        print(deltas[deltas["stratum"] == "all"].to_string(index=False))
+        print(spread.to_string(index=False))
+        print(groups.to_string(index=False))
+
+
+# Step planes.
+
+@lru_cache(maxsize=None)
+def s3_table(cochlea, segmentation):
+    return read_table(default_table_path(cochlea, segmentation, s3=True), s3=True)
+
+
+def entry(cochlea, segmentation):
+    entries = [e for e in processing_entries(cochlea) if e["segmentation_channel"] == segmentation]
+    return entries[0] if len(entries) == 1 else None
+
+
+def s3_row_ids(cochlea, segmentation):
+    """The S3 row of the published evaluation: COMPONENT_DICT, else the component list of the processing entry."""
+    if segmentation in COMPONENT_DICT:
+        components = COMPONENT_DICT[segmentation][cochlea]
+    else:
+        components = entry(cochlea, segmentation)["component_list"]
+    table = s3_table(cochlea, segmentation)
+    return table.loc[table["component_labels"].isin(components), "label_id"].to_numpy().astype("int64")
+
+
+def pooled(table):
+    tp, fp, fn = (int(table[column].sum()) for column in ("tp", "fp", "fn"))
+    return {"planes": len(table), "tp": tp, "fp": fp, "fn": fn, "f1": 2 * tp / (2 * tp + fp + fn),
+            "precision": tp / (tp + fp), "recall": tp / (tp + fn), "fn_miss": int(table["fn_miss"].sum()),
+            "fn_merge": int(table["fn_merge"].sum()), "objects": int(table["n_objects"].sum()),
+            "points": int(table["n_points"].sum()),
+            "bias": float((table["n_objects"] - table["n_points"]).sum() / table["n_points"].sum())}
+
+
+def amended(table):
+    """The amended measure of frozen_test: an unmatched object below ARTIFACT_SIZE plane pixels is no FP."""
+    return table.assign(fp=table["fp"] - table["fp_artifact"], n_objects=table["n_objects"] - table["fp_artifact"])
+
+
+def step_planes(output):
+    cache = os.path.join(output, "cache")
+    os.makedirs(cache, exist_ok=True)
+    with open(ACCURACY) as f:
+        published = json.load(f)
+    rows = []
+    for plane_info in evaluation_planes():
+        name, cochlea, z = plane_info["name"], plane_info["cochlea"], plane_info["z"]
+        annotations = pd.read_csv(plane_info["path"]).drop(columns=["index", "axis-0"], errors="ignore")
+        points = annotations[["axis-1", "axis-2"]].values
+        for model in PLANE_MODELS:
+            segmentation = source(model)
+            plane = read_volume(cochlea, segmentation, z, os.path.join(cache, f"{cochlea}_{segmentation}_z{z}.tif"))
+            labels = np.where(np.isin(plane, s3_row_ids(cochlea, segmentation)), plane, 0).astype("int64")
+            scores = score_plane(labels, annotations)
+            key = segmentation[len("IHC_"):]
+            equal = np.nan
+            if key in published and name in published[key]["crops"]:
+                index = published[key]["crops"].index(name)
+                equal = all(scores[c] == published[key][c][index] for c in ("tp", "fp", "fn"))
+            info = {"name": name, "cochlea": cochlea, "z": z, "model": model, "group": group(model)}
+            rows.append({**info, "subset": "all", **scores, "published_equal": equal})
+            drop_points, drop_labels = overlap_mask(cochlea, z, labels, points)
+            check_overlap(name, drop_points)
+            reduced = np.where(np.isin(labels, drop_labels), 0, labels)
+            rows.append({**info, "subset": "no_overlap",
+                         **score_plane(reduced, annotations[~drop_points].reset_index(drop=True))})
+        print(f"{name}: {len(PLANE_MODELS)} models scored.")
+    table = pd.DataFrame(rows)
+    save("T_planes", table, output)
+
+    mismatches = table[(table["subset"] == "all") & (table["published_equal"] == False)]  # noqa: E712
+    if len(mismatches):
+        print(f"WARNING: {len(mismatches)} planes differ from the published IHC_3D.json keys:")
+        print(mismatches[["name", "model", "tp", "fp", "fn"]].to_string(index=False))
+    else:
+        print("All published keys of IHC_3D.json are reproduced.")
+
+    summary, deltas = [], []
+    measures = (("frozen", table), ("amended", amended(table)))
+    for (measure, measured_all), subset in itertools.product(measures, ("all", "no_overlap")):
+        measured = measured_all[measured_all["subset"] == subset]
+        reference_measured = measured[measured["model"] == PLANE_REFERENCE].set_index("name")
+        for model, part in measured.groupby("model", sort=False):
+            labels = {"measure": measure, "subset": subset, "model": model, "group": group(model)}
+            summary.append({**labels, "stratum": "all", **pooled(part)})
+            for cochlea, cochlea_part in part.groupby("cochlea"):
+                summary.append({**labels, "stratum": cochlea, **pooled(cochlea_part)})
+            if model == PLANE_REFERENCE:
+                continue
+            part = part.set_index("name").loc[reference_measured.index]
+            names = np.asarray(reference_measured.index)
+
+            def delta(selected):
+                return pooled(part.loc[selected])["f1"] - pooled(reference_measured.loc[selected])["f1"]
+
+            low, high = bootstrap_ci(names, delta)
+            deltas.append({**labels, "f1_delta": delta(names), "ci_low": low, "ci_high": high})
+    summary, deltas = pd.DataFrame(summary), pd.DataFrame(deltas)
+    groups = (summary[summary["stratum"] == "all"].groupby(["measure", "subset", "group"])
+              .agg(models=("model", "size"), f1_mean=("f1", "mean"), f1_sd=("f1", "std"),
+                   precision_mean=("precision", "mean"), recall_mean=("recall", "mean"),
+                   fn_miss_mean=("fn_miss", "mean"), fn_merge_mean=("fn_merge", "mean")).reset_index())
+    save("T_summary", summary, output)
+    save("T_deltas", deltas, output)
+    save("T_groups", groups, output)
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 4):
+        print(summary[(summary["stratum"] == "all") & (summary["subset"] == "all")].to_string(index=False))
+        print(deltas[deltas["subset"] == "all"].to_string(index=False))
+        print(groups.to_string(index=False))
+
+
+# Step rows.
+
+def replay_settings(cochlea):
+    """The labeling settings of the PATH_REFERENCE entry of a cochlea, without its component lists."""
+    template = entry(cochlea, PATH_REFERENCE)
+    keys = (STEP_KEYS["label_components"] | {"cell_type"}) - {"component_list_path"}
+    return {key: value for key, value in template.items() if key in keys}
+
+
+def seed_path_components(seed, reference_path, max_distance, min_instances, min_near=0.5):
+    """The seed components along a reference row path, in the order of the path.
+
+    The S3 component numbers of IHC_v11-1..4 come from an older labeling and do not map to the seed components of a
+    replay. The row of the same cochlea is anatomy, so the reference is the row path of another model (IHC_v12-0).
+    A seed component is a path component if at least `min_near` of its instances are within `max_distance` um of
+    the reference path and it has at least `min_instances` instances.
+    """
+    arc = arc_length(reference_path)
+    distance, index = cKDTree(reference_path).query(seed[COLUMNS].to_numpy(float))
+    labels = seed["component_labels"].to_numpy()
+    selected = []
+    for component in np.unique(labels[labels > 0]):
+        member = labels == component
+        if member.sum() >= min_instances and (distance[member] <= max_distance).mean() >= min_near:
+            selected.append((float(np.median(arc[index[member]])), int(component)))
+    return [component for _, component in sorted(selected)]
+
+
+@lru_cache(maxsize=None)
+def model_row(cochlea, model):
+    """The row of a model: the processing entry (as `common.production_row`), else a replay with the v12 settings.
+
+    Returns:
+        The labeled table, the row label ids, the path, the path components, the row component list and a dict
+        with the replay information.
+    """
+    segmentation = source(model)
+    if entry(cochlea, segmentation) is not None:
+        table, row_ids, path = production_row(cochlea, segmentation)
+        components = entry(cochlea, segmentation)["component_list"]
+        return (table, row_ids, path, production_path_components(cochlea, segmentation), components,
+                {"labeling": "processing entry", "s3_row": len(s3_row_ids(cochlea, segmentation))})
+    table = s3_table(cochlea, segmentation)
+    settings = replay_settings(cochlea)
+    seed_settings = {key: value for key, value in settings.items() if key not in ("refine_row", "max_path_deviation")}
+    seed = label_components_table(table, **seed_settings).seed
+    _, _, reference_path = production_row(cochlea, PATH_REFERENCE)
+    min_instances = settings.get("min_component_length", 10)
+    path_components = seed_path_components(seed, reference_path, MAX_PATH_DEVIATION, min_instances)
+    labeling = label_components_table(table, component_list_path=path_components, **settings)
+    labeled = labeling.table
+    components = sorted(int(c) for c in labeled["component_labels"].unique() if c > 0)
+    row_ids = np.sort(labeled.loc[labeled["component_labels"].isin(components), "label_id"].to_numpy()
+                      .astype("int64"))
+    path, path_point_components = linked_row_path(labeling.seed, path_components, return_components=True)
+    s3_ids = s3_row_ids(cochlea, segmentation)
+    info = {"labeling": f"replay with the {PATH_REFERENCE} settings and path, path components {path_components}",
+            "s3_row": len(s3_ids), "replay_and_s3": len(np.intersect1d(row_ids, s3_ids))}
+    return labeled, row_ids, path, path_point_components, components, info
+
+
+def ellipsoids(cochlea, segmentation, rows, cache_folder):
+    """The ellipsoid measures of the row instances, cached per cochlea and source; missing ids are added."""
+    path = os.path.join(cache_folder, f"{cochlea}_{segmentation}.tsv")
+    cached = pd.DataFrame(columns=["label_id"])
+    for candidate in (path, os.path.join(ELLIPSOIDS, f"{cochlea}_{segmentation}.tsv")):
+        if os.path.exists(candidate):
+            cached = pd.read_csv(candidate, sep="\t")
+            break
+    missing = rows[~rows["label_id"].astype("int64").isin(cached["label_id"].astype("int64"))]
+    if len(missing):
+        print(f"{cochlea} {segmentation}: ellipsoids of {len(missing)} instances")
+        new = compute_object_measures_impl(open_source(cochlea, segmentation), open_source(cochlea, segmentation),
+                                           voxel_size=(VOXEL_SIZE,) * 3, table=missing.reset_index(drop=True),
+                                           feature_set="ellipsoid")
+        cached = pd.concat([cached, new], ignore_index=True) if len(cached) else new
+        os.makedirs(cache_folder, exist_ok=True)
+        cached.to_csv(path, sep="\t", index=False)
+    return cached[cached["label_id"].astype("int64").isin(rows["label_id"].astype("int64"))]
+
+
+@lru_cache(maxsize=None)
+def length_fraction_lookup(cochlea):
+    points, values = tonotopic_path(cochlea, "IHC_v11b")
+    return cKDTree(points), values[:, 1]
+
+
+def length_fractions(cochlea, positions):
+    tree, fractions = length_fraction_lookup(cochlea)
+    return fractions[tree.query(np.asarray(positions, dtype=float))[1]]
+
+
+def position_class(fractions):
+    return np.array(POSITIONS)[np.minimum((np.asarray(fractions) * 3).astype(int), 2)]
+
+
+def step_rows(output, models):
+    cache_folder = os.path.join(output, "ellipsoid")
+    screen = load_method()["screen"]
+    counts, objects_all, windows_all = [], [], []
+    for cochlea in COCHLEAE:
+        for model in models:
+            segmentation = source(model)
+            table, row_ids, path, path_components, components, info = model_row(cochlea, model)
+            rows = table[table["label_id"].astype("int64").isin(row_ids)]
+            ellipsoid = ellipsoids(cochlea, segmentation, rows, cache_folder)
+            objects, windows = ihc_row_quality(table, components, ellipsoid, max_path_distance=MAX_PATH_DEVIATION,
+                                               path=path, path_components=path_components, **screen)
+            objects["length_fraction_v11b"] = length_fractions(cochlea, objects[COLUMNS].values)
+            objects["position"] = position_class(objects["length_fraction_v11b"])
+            windows["length_fraction_v11b"] = length_fractions(cochlea, windows[["x", "y", "z"]].values)
+            windows["position"] = position_class(windows["length_fraction_v11b"])
+            row = objects[objects["class"] != "extra"]
+            count = quality_counts(cochlea, model, row)
+            count.update({"model": model, "group": group(model), "extra": int((objects["class"] == "extra").sum()),
+                          "instances": len(table), "flagged_fraction": count["flagged"] / count["row"],
+                          "row_length_um": float(arc_length(path)[-1]), **info})
+            for position in POSITIONS:
+                part = windows[windows["position"] == position]
+                length = float((part["stop"] - part["start"]).sum())
+                count[f"errors_per_100um_{position}"] = 100 * part["errors"].sum() / length if length else np.nan
+                part_row = row[row["position"] == position]
+                count[f"flagged_fraction_{position}"] = (part_row["class"].isin(SCREEN_CLASSES).mean()
+                                                         if len(part_row) else np.nan)
+            counts.append(count)
+            objects_all.append(objects.assign(cochlea=cochlea, model=model, group=group(model)))
+            windows_all.append(windows.assign(cochlea=cochlea, model=model, group=group(model)))
+            print(f"{cochlea} {model}: row {count['row']}, flagged {count['flagged']}, gap cells "
+                  f"{count['gap_cells']}, extra {count['extra']} ({info['labeling']})")
+    counts = save("rows_counts", pd.DataFrame(counts), output, models)
+    save("rows_objects", pd.concat(objects_all, ignore_index=True), output, models)
+    save("rows_windows", pd.concat(windows_all, ignore_index=True), output, models)
+    columns = ["row", "count", "flagged_fraction", "merged", "fragment", "shape", "off_row", "gap_cells", "extra"]
+    spread = (counts.groupby(["cochlea", "group"])[columns].agg(["mean", "std", "min", "max"]))
+    spread.columns = ["_".join(column) for column in spread.columns]
+    save("rows_spread", spread.reset_index(), output)
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 3):
+        print(counts[["cochlea", "model"] + columns].to_string(index=False))
+
+
+# Step stability.
+
+def step_stability(output, models):
+    objects = load("rows_objects", output)
+    classes, sizes = [], []
+    for cochlea in COCHLEAE:
+        for model in models:
+            table = s3_table(cochlea, source(model))
+            _, row_ids, path, _, _, _ = model_row(cochlea, model)
+            labeled = cu.count_classes(table, row_ids, path, MAX_PATH_DEVIATION, MIN_IHC_SIZE)
+            counts = labeled["class"].value_counts()
+            classes.append({"cochlea": cochlea, "model": model, "group": group(model), "instances": len(table),
+                            **{name: int(counts.get(name, 0)) for name in cu.COUNT_CLASSES},
+                            "center_threshold": (MODELS[model][2] or (np.nan,))[0]})
+            off_row = table[labeled["class"] != "row"].assign(distance=labeled["distance"])
+            for (distance_bin, size_bin), part in off_row.groupby(
+                    [pd.cut(off_row["distance"], [0, 15, 50, 100, np.inf], include_lowest=True),
+                     pd.cut(off_row["n_pixels"], [0, 1000, 5000, 20000, np.inf], include_lowest=True)],
+                    observed=True):
+                sizes.append({"cochlea": cochlea, "model": model, "group": group(model),
+                              "distance_um": str(distance_bin), "n_pixels": str(size_bin), "instances": len(part)})
+    classes = pd.DataFrame(classes)
+    save("stability_classes", classes, output)
+    save("stability_off_row", pd.DataFrame(sizes), output)
+
+    spread = []
+    for cochlea, part in classes.groupby("cochlea"):
+        for group_name, names in (("v11-x", V11_X), ("v12-x", V12_X)):
+            selected = part[part["model"].isin(names)].set_index("model").loc[[n for n in names if n in models]]
+            for column in ("instances",) + cu.COUNT_CLASSES:
+                values = selected[column].to_numpy(float)
+                spread.append({"cochlea": cochlea, "group": group_name, "class": column, "models": len(values),
+                               "mean": values.mean(), "sd": values.std(ddof=1), "range": np.ptp(values),
+                               "range_of_4": cu.mean_subset_range(values, 4) if len(values) >= 4 else np.nan})
+    spread = pd.DataFrame(spread)
+    save("stability_spread", spread, output)
+
+    pairs = []
+    row_objects = objects[objects["class"] != "extra"]
+    for cochlea in COCHLEAE:
+        rows = {model: row_objects[(row_objects["cochlea"] == cochlea) & (row_objects["model"] == model)]
+                .reset_index(drop=True) for model in models}
+        for a, b in itertools.combinations(models, 2):
+            if group(a) == group(b) and group(a) in ("v11-x", "v12-x"):
+                kind = group(a)
+            elif "v11b" in (a, b):
+                kind, (a, b) = "against_v11b", (("v11b", b) if a == "v11b" else ("v11b", a))
+            elif {group(a), group(b)} == {"v11-x", "v12-x"}:
+                kind = "between"
+            else:
+                continue
+            index_a, index_b = cu.match_instances(rows[a], rows[b])
+            ratio = rows[b]["n_pixels"].to_numpy(float)[index_b] / rows[a]["n_pixels"].to_numpy(float)[index_a]
+            record = {"cochlea": cochlea, "a": a, "b": b, "kind": kind, "n_a": len(rows[a]), "n_b": len(rows[b]),
+                      "matched": len(index_a), "agreement": 2 * len(index_a) / (len(rows[a]) + len(rows[b])),
+                      "median_size_ratio_b_to_a": float(np.median(ratio)) if len(ratio) else np.nan}
+            for name, rows_x, index in (("a", rows[a], index_a), ("b", rows[b], index_b)):
+                unmatched = rows_x.drop(index=index)
+                for cls, n in unmatched["class"].value_counts().items():
+                    record[f"unmatched_{name}_{cls}"] = int(n)
+                for position, n in unmatched["position"].value_counts().items():
+                    record[f"unmatched_{name}_{position}"] = int(n)
+            pairs.append(record)
+    pairs = pd.DataFrame(pairs).fillna(0)
+    save("stability_pairs", pairs, output)
+    agreement = (pairs.groupby(["kind", "cochlea"])["agreement"].agg(["mean", "min", "max", "size"])
+                 .reset_index())
+    save("stability_agreement", agreement, output)
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 3):
+        print(classes.to_string(index=False))
+        print(spread[spread["class"].isin(["instances", "row", "near", "far", "near_small", "far_small"])]
+              .pivot_table(index=["cochlea", "class"], columns="group", values=["range", "range_of_4", "sd"])
+              .to_string())
+        print(agreement.to_string(index=False))
+        against = pairs[pairs["kind"] == "against_v11b"]
+        print(against[["cochlea", "a", "b", "agreement", "median_size_ratio_b_to_a"]].to_string(index=False))
+
+
+# Step annotations.
+
+def crop_table():
+    crops = pd.read_csv(CROPS_FILE, sep="\t")
+    crops["species"] = np.where(crops["Name"].str.startswith("G-"), "gerbil", "mouse")
+    crops["origin"] = np.where(crops["Source"] == "IHC_training_data_PELCOfHC", "pelcofhc",
+                               "v11_" + crops["Split"])
+    crops["pelcofhc_cochlea"] = crops["Name"].str.startswith(PELCOFHC_COCHLEAE)
+    return crops.set_index("Name")
+
+
+def contacts(annotation):
+    """Per cell of an annotation: the number of voxel faces that touch another cell."""
+    faces = np.zeros(int(annotation.max()) + 1, dtype="int64")
+    for axis in range(3):
+        a = np.moveaxis(annotation, axis, 0)
+        first, second = a[:-1], a[1:]
+        touch = (first > 0) & (second > 0) & (first != second)
+        np.add.at(faces, first[touch], 1)
+        np.add.at(faces, second[touch], 1)
+    return faces
+
+
+def step_annotations(output):
+    crops = crop_table()
+    cells = pd.read_csv(REFERENCE_CELLS, sep="\t")
+    cells = cells[~cells["border"]].copy()
+    screen = load_method()["screen"]
+    cells["a_rel"] = cells["a"] / cells.groupby("crop")["a"].transform("median")
+    cells["flag_size"] = (cells["n_rel"] < screen["size_range"][0]) | (cells["n_rel"] > screen["size_range"][1])
+    cells["flag_axis"] = (cells["a_rel"] < screen["axis_range"][0]) | (cells["a_rel"] > screen["axis_range"][1])
+    cells["flag_elongation"] = cells["elongation"] < screen["min_elongation"]
+    cells["flag_angle"] = cells["axis_angle_neighbours"] > 30.0
+    flags = ["flag_size", "flag_axis", "flag_elongation", "flag_angle"]
+    cells["flagged"] = cells[flags].any(axis=1)
+    cells["same_cochleae"] = cells["cochlea"].isin(["M_AMD_N142_R", "M_AMD_N75_L"])
+    features = ["volume", "n_rel", "a", "b", "c", "elongation", "axis_angle_neighbours", "spacing", "vglut3_median",
+                "length_axis_rel", "path_width_rel"]
+
+    def summarize(frame, keys):
+        grouped = frame.groupby(keys + ["cochlea"])
+        per_cochlea = grouped[features].median().join(grouped[flags + ["flagged"]].mean().astype(float))
+        per_cochlea["cells"] = grouped.size()
+        summary = per_cochlea.groupby(keys).agg(["median", "min", "max"])
+        summary.columns = ["_".join(column) for column in summary.columns]
+        summary["cochleae"] = per_cochlea.groupby(keys).size()
+        return per_cochlea.reset_index(), summary.reset_index()
+
+    per_cochlea, summary = summarize(cells, ["species", "origin"])
+    same_per_cochlea, same_summary = summarize(cells[cells["same_cochleae"]], ["origin"])
+    save("annotations_cells", cells, output)
+    save("annotations_per_cochlea", per_cochlea, output)
+    save("annotations_summary", summary, output)
+    save("annotations_same_cochleae", same_per_cochlea, output)
+
+    contact_rows = []
+    for name, crop in crops.iterrows():
+        path = os.path.join(CROP_ROOT, crop["Split"], f"{name}_annotations.tif")
+        annotation = annotation_cells({"name": name, "path": path})
+        if annotation.max() == 0:
+            continue
+        faces = contacts(annotation)[1:]
+        border = ep.border_cells(annotation)[1:]
+        ids, sizes = np.unique(annotation[annotation > 0], return_counts=True)
+        complete = ~border
+        contact_rows.append({"crop": name, "origin": crop["origin"], "species": crop["species"],
+                             "cochlea": crop["Cochlea"], "cells": int(complete.sum()),
+                             "touching_fraction": float((faces[complete] > 0).mean()) if complete.any() else np.nan,
+                             "median_contact_faces": float(np.median(faces[complete])) if complete.any() else np.nan,
+                             "median_volume_px": float(np.median(sizes[complete])) if complete.any() else np.nan})
+    contact_table = pd.DataFrame(contact_rows)
+    save("annotations_contacts", contact_table, output)
+
+    volume_rows = []
+    split = pd.read_csv(os.path.join(RESULTS, "crop_split.tsv"), sep="\t").set_index("crop")
+    for cochlea, part in cells.groupby("cochlea"):
+        versions = split.loc[split["cochlea"] == cochlea, "model_version"].dropna().unique()
+        if len(versions) != 1:
+            continue
+        models = [versions[0]] + ([source(m) for m in V11_X + V12_X] if cochlea in COCHLEAE else [])
+        for segmentation in models:
+            table = s3_table(cochlea, segmentation)
+            index_cells, index_table = cu.match_points(part[["centroid_x", "centroid_y", "centroid_z"]],
+                                                       table[COLUMNS], cu.MATCH_DISTANCE)
+            for i, j in zip(index_cells, index_table):
+                cell = part.iloc[i]
+                volume_rows.append({"crop": cell["crop"], "cochlea": cochlea, "origin": cell["origin"],
+                                    "in_sample": cell["in_sample"], "segmentation": segmentation,
+                                    "annotated_volume": cell["volume"],
+                                    "model_volume": table["n_pixels"].iloc[j] * VOXEL_SIZE ** 3})
+    volumes = pd.DataFrame(volume_rows)
+    volumes["ratio"] = volumes["annotated_volume"] / volumes["model_volume"]
+    save("annotations_volumes", volumes, output)
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 3):
+        print(summary[["species", "origin", "cochleae", "cells_median", "volume_median", "n_rel_median",
+                       "elongation_median", "vglut3_median_median", "flagged_median", "flag_size_median",
+                       "flag_axis_median"]].to_string(index=False))
+        print(same_summary[["origin", "cochleae", "cells_median", "volume_median", "flagged_median"]].to_string(
+            index=False))
+        contact_columns = ["touching_fraction", "median_contact_faces", "median_volume_px"]
+        print(contact_table.groupby(["species", "origin"])[contact_columns].median().to_string())
+        print(volumes.groupby(["segmentation", "origin", "in_sample"])["ratio"]
+              .agg(["size", "median", lambda v: np.percentile(v, 25), lambda v: np.percentile(v, 75)])
+              .to_string())
+
+
+# Step cells.
+
+def original_ids(annotation_path, cells):
+    """The label id in the annotation file (as napari shows it) of each cell of `annotation_cells`."""
+    raw = tifffile.imread(annotation_path)
+    ids = {}
+    for cell in np.unique(cells[cells > 0]):
+        values, counts = np.unique(raw[cells == cell], return_counts=True)
+        ids[int(cell)] = int(values[np.argmax(counts)])
+    return ids
+
+
+def step_cells(output, crops_folder, splits_folder):
+    crops = crop_table()
+    model_folders = sorted(folder for folder in glob(os.path.join(crops_folder, "*")) if os.path.isdir(folder))
+    if not model_folders:
+        raise FileNotFoundError(f"No model folders in {crops_folder}. Download the output of the cluster job.")
+    models = [os.path.basename(folder) for folder in model_folders]
+    trained = {model: training_crops(model, splits_folder) if model in CHECKPOINTS or model in ENSEMBLE_MEMBERS
+               else set() for model in models}
+    names = sorted({os.path.splitext(os.path.basename(path))[0] for folder in model_folders
+                    for path in glob(os.path.join(folder, "*.tif"))} & set(crops.index))
+    # Crop by crop, so that only one annotation is in memory (a mouse crop is 512 x 512 x 256 pixels).
+    scores, cells, ids = [], [], {}
+    for index, name in enumerate(names, 1):
+        crop = crops.loc[name]
+        annotation_path = os.path.join(CROP_ROOT, crop["Split"], f"{name}_annotations.tif")
+        gt = annotation_cells({"name": name, "path": annotation_path})
+        ids[name] = original_ids(annotation_path, gt)
+        print(f"{index}/{len(names)} {name}: {int(gt.max())} cells", flush=True)
+        if gt.max() == 0:
+            continue
+        for model, folder in zip(models, model_folders):
+            path = os.path.join(folder, f"{name}.tif")
+            if not os.path.exists(path):
+                continue
+            crop_scores, crop_cells = ep.instance_scores(tifffile.imread(path), gt)
+            # v12-x and v12-ens trained on every train crop of IHC_v12; the v11 models on the v11 train crops and,
+            # by their split files, maybe on V crops.
+            v12_model = model in V12_FAMILY
+            in_training = ((crop["Split"] == "train" and (v12_model or crop["origin"] != "pelcofhc"))
+                           or name in trained[model])
+            info = {"model": model, "group": group(model), "crop": name, "origin": crop["origin"],
+                    "split": crop["Split"], "species": crop["species"], "in_training": bool(in_training)}
+            scores.append({**info, **crop_scores})
+            cells.append(crop_cells.assign(**info))
+    scores, cells = pd.DataFrame(scores), pd.concat(cells, ignore_index=True)
+    cells["annotation_id"] = [ids[crop].get(int(cell)) for crop, cell in zip(cells["crop"], cells["cell"])]
+    save("cells_scores", scores, output)
+    save("cells_cells", cells, output)
+
+    suspects = []
+    for (origin, split_name), part in cells.groupby(["origin", "split"]):
+        for judge_name, judges in (("v11_family", V11_FAMILY), ("v12_family", V12_FAMILY)):
+            independent = part[~part["in_training"]]
+            table = cu.suspect_cells(independent, judges)
+            if table.empty:
+                continue
+            table = table.assign(origin=origin, split=split_name, judges_set=judge_name)
+            suspects.append(table)
+    suspects = pd.concat(suspects, ignore_index=True)
+    suspects["annotation_id"] = [ids[crop].get(int(cell)) for crop, cell in zip(suspects["crop"], suspects["cell"])]
+    save("cells_suspects", suspects, output)
+    rates = (suspects.groupby(["judges_set", "origin", "split"])
+             .agg(cells=("cell", "size"), suspects=("suspect", "sum"), suspect_rate=("suspect", "mean"))
+             .reset_index())
+    save("cells_suspect_rates", rates, output)
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 3):
+        print(scores.groupby(["group", "origin", "split", "in_training"])[["f1", "f1_75", "merges", "splits"]]
+              .mean().to_string())
+        print(rates.to_string(index=False))
+        top = suspects[suspects["suspect"]].sort_values(["judges_set", "crop", "cell"])
+        print(top[["judges_set", "crop", "annotation_id", "judges", "cause", "same_cause"]].to_string(index=False))
+
+
+def parse_results(values):
+    """Map the '<model>=<folder>[,<folder>...]' arguments to model -> list of result folders."""
+    results = {}
+    for value in values or []:
+        name, separator, folders = value.partition("=")
+        if not separator or name not in MODELS or not folders:
+            raise ValueError(f"Expected '<model>=<folder>[,<folder>...]' with a model of MODELS, got {value!r}.")
+        results[name] = folders.split(",")
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("step", choices=["v", "planes", "rows", "stability", "annotations", "cells", "figures"])
+    parser.add_argument("-o", "--output", default=OUTPUT)
+    parser.add_argument("-r", "--results", nargs="*", default=None,
+                        help="More gridsearch result folders as '<model>=<folder>[,<folder>...]' (step v), e.g. the "
+                             "downloaded results of the cluster job for v11-1..4 and the ensembles. The folders of "
+                             "one model are merged, e.g. one folder per block of center thresholds. They replace the "
+                             "default folder of the model.")
+    parser.add_argument("--splits", default=None,
+                        help="The folder of the split files <checkpoint folder>.json of the cluster job (steps v and "
+                             "cells). A model does not score V crops of its training split.")
+    parser.add_argument("--crops", default=None,
+                        help="The folder of the crop predictions <model>/<crop>.tif (step cells). "
+                             "Default: <output>/crops.")
+    parser.add_argument("--models", nargs="*", default=None,
+                        help="The models of the steps v, rows and stability. Default: all models with results (v), "
+                             "ROW_MODELS (rows, stability).")
+    parser.add_argument("--label", default="V",
+                        help="The name of the tables of the step v, e.g. V2 for a search on another grid. Default: V.")
+    args = parser.parse_args()
+
+    if args.step == "v":
+        step_v(args.output, parse_results(args.results), args.splits, args.models, args.label)
+    elif args.step == "planes":
+        step_planes(args.output)
+    elif args.step == "rows":
+        step_rows(args.output, args.models or ROW_MODELS)
+    elif args.step == "stability":
+        step_stability(args.output, args.models or ROW_MODELS)
+    elif args.step == "annotations":
+        step_annotations(args.output)
+    elif args.step == "cells":
+        step_cells(args.output, args.crops or os.path.join(args.output, "crops"), args.splits)
+    elif args.step == "figures":
+        import model_comparison_figures
+        model_comparison_figures.main(args.output)
+
+
+if __name__ == "__main__":
+    main()

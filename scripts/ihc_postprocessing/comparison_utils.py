@@ -1,0 +1,248 @@
+"""Pure helpers of model_comparison.py: gridsearch tables, instance matching between models and count classes.
+
+The module imports no S3 or script code, so that the unit tests stay small.
+"""
+import itertools
+import json
+import os
+
+import numpy as np
+import pandas as pd
+from scipy.spatial import cKDTree
+
+from flamingo_tools.segmentation.gridsearch import load_gridsearch_results
+from flamingo_tools.validation import match_detections
+
+PARAMETERS = ("center_distance_threshold", "boundary_distance_threshold", "distance_smoothing")
+ANCHORS = ["anchor_x", "anchor_y", "anchor_z"]
+# Two instances of two models are the same cell if their anchors are within MATCH_DISTANCE um and their size ratio
+# is in SIZE_RATIO: the rule of a correct object in the GT crops (memory of the row quality work, 2026-10-29).
+MATCH_DISTANCE = 3.0
+SIZE_RATIO = (0.75, 4.0 / 3.0)
+COUNT_CLASSES = ("row", "near", "near_small", "far", "far_small")
+
+
+# Gridsearch tables.
+
+def combination_keys(table):
+    """The parameter combination of each row as a tuple of values rounded to 3 decimals."""
+    return [tuple(values) for values in np.round(table[list(PARAMETERS)].to_numpy(dtype=float), 3)]
+
+
+def load_results(folders, val_dir):
+    """The gridsearch results of one model from one or more result folders, for example one per job.
+
+    A combination that occurs in more than one folder is kept once. Each column takes its first value that is not
+    missing, in folder order: the Dice of the first folder, and the F1 of a later folder if an older search of the
+    first folder has no F1. The largest Dice difference of the repeats is printed: it shows how well a search
+    reproduces.
+
+    Args:
+        folders: The result folders of `gridsearch_ihc.py -o`.
+        val_dir: The validation folder of the searches.
+
+    Returns:
+        The table of `load_gridsearch_results` over all folders.
+    """
+    table = pd.concat([load_gridsearch_results(folder, val_dir) for folder in folders], ignore_index=True)
+    keys = pd.DataFrame(combination_keys(table), columns=[f"_{name}" for name in PARAMETERS])
+    keys["_crop"] = table["crop"].to_numpy()
+    key_columns = list(keys.columns)
+    table = pd.concat([table, keys], axis=1)
+    repeated = table.duplicated(key_columns, keep=False)
+    if repeated.any():
+        spread = table[repeated].groupby(key_columns)["dice"].agg(np.ptp)
+        print(f"{len(folders)} folders: {int(table.duplicated(key_columns).sum())} repeated results, largest Dice "
+              f"difference {spread.max():.2g}.")
+    merged = table.groupby(key_columns, sort=False).first().reset_index(drop=True)
+    return merged[[column for column in merged if not column.startswith("_")]]
+
+
+def shared_grid(tables):
+    """Keep only the parameter combinations that every table has.
+
+    Args:
+        tables: Model name -> gridsearch table with the PARAMETERS columns, 'crop' and 'dice'.
+
+    Returns:
+        The filtered tables and the number of shared combinations.
+    """
+    keys = {name: combination_keys(table) for name, table in tables.items()}
+    shared = set.intersection(*(set(values) for values in keys.values()))
+    if not shared:
+        raise ValueError("The gridsearch tables have no parameter combination in common.")
+    filtered = {}
+    for name, table in tables.items():
+        keep = np.array([key in shared for key in keys[name]])
+        filtered[name] = table[keep].reset_index(drop=True)
+    return filtered, len(shared)
+
+
+def best_combination(table):
+    """The combination with the highest mean Dice over the crops of the table, and that mean."""
+    means = table.groupby(list(PARAMETERS))["dice"].mean()
+    return dict(zip(PARAMETERS, means.idxmax())), float(means.max())
+
+
+def scores_at(table, combination):
+    """The Dice per crop at one parameter combination."""
+    selected = np.logical_and.reduce([np.isclose(table[name], combination[name]) for name in PARAMETERS])
+    scores = table[selected].set_index("crop")["dice"]
+    if scores.empty:
+        raise ValueError(f"The combination {combination} is not in the grid.")
+    if scores.index.has_duplicates:
+        raise ValueError(f"The combination {combination} occurs more than once for a crop.")
+    return scores
+
+
+def values_at(table, chosen, column):
+    """The value of `column` for each crop at the combination chosen for this crop.
+
+    Args:
+        table: Gridsearch table of one model ('crop', PARAMETERS and `column`).
+        chosen: One row per crop (index) with the PARAMETERS columns, for example the result of `loao_scores`.
+        column: The column to read, for example 'f1'.
+
+    Returns:
+        The values per crop; NaN if the table does not have the combination for the crop.
+    """
+    values = {}
+    for crop, row in chosen.iterrows():
+        selected = (table["crop"] == crop).to_numpy() & np.logical_and.reduce(
+            [np.isclose(table[name], row[name]) for name in PARAMETERS])
+        values[crop] = float(table.loc[selected, column].iloc[0]) if selected.any() else np.nan
+    return pd.Series(values, name=column)
+
+
+def loao_scores(table, animals):
+    """The Dice of each crop at the combination that the crops of the other animals select.
+
+    The own best combination of a model is chosen on the same crops that score it, which makes its mean
+    optimistic. Here the combination for the crops of one animal comes from the crops of all other animals.
+
+    Args:
+        table: Gridsearch table of one model ('crop', PARAMETERS, 'dice').
+        animals: Crop name -> animal.
+
+    Returns:
+        One row per crop with 'dice' and the chosen combination.
+    """
+    crops = pd.Series(sorted(table["crop"].unique()))
+    crop_animals = crops.map(animals)
+    if crop_animals.isna().any():
+        raise ValueError(f"No animal for the crops {crops[crop_animals.isna()].tolist()}.")
+    rows = []
+    for animal in sorted(crop_animals.unique()):
+        held_out = set(crops[crop_animals == animal])
+        if len(held_out) == len(crops):
+            raise ValueError("A leave-one-animal-out choice needs at least two animals.")
+        combination, _ = best_combination(table[~table["crop"].isin(held_out)])
+        scores = scores_at(table[table["crop"].isin(held_out)], combination)
+        for crop, dice in scores.items():
+            rows.append({"crop": crop, "animal": animal, "dice": float(dice), **combination})
+    return pd.DataFrame(rows).set_index("crop").loc[crops]
+
+
+def split_train_crops(path):
+    """The crop names of the training images in a split file of the training script.
+
+    The file has the form {"train": {"images": [...], "labels": [...]}, "val": {...}}. A name is the file stem.
+    """
+    with open(path) as f:
+        split = json.load(f)
+    return {os.path.splitext(os.path.basename(image))[0] for image in split["train"]["images"]}
+
+
+# Instances of two models.
+
+def match_points(a, b, max_distance):
+    """One-to-one matches of two point sets (N x 3 and M x 3, um) within `max_distance`: the row positions."""
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    if len(a) == 0 or len(b) == 0:
+        return np.empty(0, int), np.empty(0, int)
+    index_a, index_b, _, _ = match_detections(a, b, max_distance)
+    return index_a, index_b
+
+
+def match_instances(a, b, max_distance=MATCH_DISTANCE, size_ratio=SIZE_RATIO):
+    """One-to-one matches of the instances of two tables: anchors within `max_distance`, size ratio in range.
+
+    Args:
+        a, b: Tables with ANCHORS (um) and 'n_pixels'.
+        max_distance: The maximal anchor distance in um.
+        size_ratio: The range of n_pixels(b) / n_pixels(a) of a match.
+
+    Returns:
+        The matched row positions in a and in b.
+    """
+    index_a, index_b = match_points(a[ANCHORS], b[ANCHORS], max_distance)
+    ratio = b["n_pixels"].to_numpy(float)[index_b] / a["n_pixels"].to_numpy(float)[index_a]
+    keep = (ratio >= size_ratio[0]) & (ratio <= size_ratio[1])
+    return index_a[keep], index_b[keep]
+
+
+def agreement(a, b, **kwargs):
+    """The agreement of two instance sets: 2 x matches / (n_a + n_b), 1.0 for identical sets."""
+    if len(a) + len(b) == 0:
+        return np.nan
+    index_a, _ = match_instances(a, b, **kwargs)
+    return 2 * len(index_a) / (len(a) + len(b))
+
+
+def count_classes(table, row_ids, path, max_distance, min_size):
+    """The count class of each instance of a segmentation table.
+
+    Classes: 'row' (an instance of the row), 'near' / 'near_small' (other instances within `max_distance` um of the
+    row path, with at least / less than `min_size` pixels) and 'far' / 'far_small' (the other instances). A 'near'
+    instance is an 'extra' of `ihc_row_quality`.
+
+    Args:
+        table: The segmentation table with 'label_id', ANCHORS and 'n_pixels'.
+        row_ids: The label ids of the row.
+        path: The row path in um, (x, y, z) order.
+        max_distance: The distance limit to the path in um.
+        min_size: The size limit in pixels.
+
+    Returns:
+        The class and the distance to the path of each instance, in table order.
+    """
+    distance, _ = cKDTree(path).query(table[ANCHORS].to_numpy(float))
+    in_row = table["label_id"].astype("int64").isin(np.asarray(row_ids, dtype="int64")).to_numpy()
+    large = table["n_pixels"].to_numpy() >= min_size
+    near = distance <= max_distance
+    classes = np.select([in_row, near & large, near, large], ["row", "near", "near_small", "far"], "far_small")
+    return pd.DataFrame({"class": classes, "distance": distance}, index=table.index)
+
+
+def mean_subset_range(values, size):
+    """The mean range (max - min) over all subsets of `size` values. It compares groups with different sizes."""
+    values = np.asarray(values, dtype=float)
+    if len(values) < size:
+        raise ValueError(f"{len(values)} values, fewer than the subset size {size}.")
+    return float(np.mean([np.ptp(subset) for subset in itertools.combinations(values, size)]))
+
+
+# Annotation suspects.
+
+def suspect_cells(cells, judges, min_judges=2):
+    """The annotated cells that every judge model misses (best IoU <= 0.5).
+
+    Args:
+        cells: One row per model, crop and annotated cell, with 'model', 'crop', 'cell', 'matched' and 'cause'.
+        judges: The models that did not train on the crop.
+        min_judges: A cell needs this many judges with a result.
+
+    Returns:
+        One row per crop and cell with the number of judges, of misses, the most common cause and 'suspect'.
+    """
+    selected = cells[cells["model"].isin(judges)]
+    rows = []
+    for (crop, cell), group in selected.groupby(["crop", "cell"], sort=True):
+        misses = group[~group["matched"]]
+        causes = misses["cause"].value_counts()
+        rows.append({"crop": crop, "cell": cell, "judges": len(group), "misses": len(misses),
+                     "cause": causes.index[0] if len(causes) else None,
+                     "same_cause": int(causes.iloc[0]) if len(causes) else 0})
+    table = pd.DataFrame(rows, columns=["crop", "cell", "judges", "misses", "cause", "same_cause"])
+    table["suspect"] = (table["judges"] >= min_judges) & (table["misses"] == table["judges"])
+    return table
