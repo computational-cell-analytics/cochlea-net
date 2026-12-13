@@ -162,26 +162,20 @@ class TestLoadModelFromPath(unittest.TestCase):
         torch.save(torch.nn.Conv3d(1, 1, 3), self.model_path)
         self.assertIsInstance(load_model_from_path(self.model_path), torch.nn.Conv3d)
 
-    def test_folder_of_a_trainer_checkpoint_uses_torch_em(self):
+    def test_folder_of_a_trainer_checkpoint(self):
+        """Only the model is created, so a loss class of the training run that no longer imports does not matter."""
         folder = os.path.join(self.tmp_dir.name, "checkpoint")
         os.makedirs(folder)
         model = _create_small_unet()
         torch.save({"model_state": model.state_dict(), "optimizer_state": {},
                     "init": {"model_class": "torch_em.model.unet.AnisotropicUNet", "model_kwargs": model.init_kwargs,
-                             "train_loader_kwargs": {}}}, os.path.join(folder, "best.pt"))
-        with mock.patch("flamingo_tools.model_utils.load_model", return_value="trainer model") as load_model:
-            self.assertEqual(load_model_from_path(folder), "trainer model")
-        load_model.assert_called_once_with(folder, device=None)
-
-    def test_folder_of_a_model_file(self):
-        """A folder whose best.pt is a file of export_model loads like the file, without torch_em."""
-        folder = os.path.join(self.tmp_dir.name, "exported")
-        os.makedirs(folder)
-        torch.save(_create_small_unet(), self.model_path)
-        export_model(self.model_path, os.path.join(folder, "best.pt"))
-        with mock.patch("flamingo_tools.model_utils.load_model") as load_model:
-            self.assertIsInstance(load_model_from_path(folder), AnisotropicUNet)
-        load_model.assert_not_called()
+                             "train_loader_kwargs": {}, "loss_class": "no_such_module.Loss"}},
+                   os.path.join(folder, "best.pt"))
+        loaded = load_model_from_path(folder)
+        self.assertIsInstance(loaded, AnisotropicUNet)
+        expected_state = model.state_dict()
+        for name, value in loaded.state_dict().items():
+            self.assertTrue(torch.equal(value, expected_state[name]), name)
 
 
 class TestExportModel(unittest.TestCase):
@@ -270,7 +264,7 @@ class TestExportEnsemble(unittest.TestCase):
         self.assertEqual(model_out_channels(self.output_path), 2)
 
     def test_ensemble_folder(self):
-        """The production jobs pass the model folder; the folder of an exported ensemble has no trainer checkpoint."""
+        """The production jobs pass the model folder, which holds the ensemble file as best.pt."""
         folder = os.path.join(self.tmp_dir.name, "ensemble")
         os.makedirs(folder)
         export_ensemble(self.member_paths, os.path.join(folder, "best.pt"))
