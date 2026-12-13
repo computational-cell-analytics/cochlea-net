@@ -259,12 +259,13 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
         raise ValueError(f"The step v needs the reference {REFERENCE!r}.")
     full = {name: cu.load_results(paths, VAL_DIR) for name, paths in folders.items()}
     tables, n_shared = cu.shared_grid(full)
+    setting = cu.search_setting(next(iter(tables.values())))
     crops = sorted(next(iter(tables.values()))["crop"].unique())
     info = crop_info(crops, CROPS_FILE)
     info["species"] = np.where(info.index.str.startswith("G-"), "gerbil", "mouse")
     animals = info["animal"].to_dict()
     print(f"{len(tables)} models, {len(crops)} crops, {info['animal'].nunique()} animals, {n_shared} shared "
-          f"combinations.")
+          f"combinations; min_size {setting['min_size']}, fg_threshold {setting['fg_threshold']}.")
 
     excluded = {name: training_crops(name, splits_folder) & set(crops) for name in tables}
     for name, names in excluded.items():
@@ -280,17 +281,20 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
         for measure, values in measures.items():
             per_crop[f"{name}_{measure}"] = values
         per_crop[f"{name}_fixed"] = fixed_scores(table, FIXED)
-        row = {"model": name, "group": group(name), "crops": int(per_crop[f"{name}_loao"].notna().sum()),
+        row = {"model": name, "group": group(name), **setting, "crops": int(per_crop[f"{name}_loao"].notna().sum()),
                **{f"own_{key}": value for key, value in best[name][0].items()}, "own": best[name][1],
                "loao": float(per_crop[f"{name}_loao"].mean()),
-               **{measure: float(measures[measure].mean()) for measure in ("own_f1", "loao_f1")
+               # NaN if a chosen combination has no F1 (a search before 2026-12-13), not a mean over fewer crops.
+               **{measure: float(measures[measure].mean(skipna=False)) for measure in ("own_f1", "loao_f1")
                   if measure in measures},
                "loao_animal_mean": float(per_crop[f"{name}_loao"].groupby(info["animal"]).mean().mean()),
                "fixed_0.7_0.6_1.0": float(per_crop[f"{name}_fixed"].mean()),
                "production": production_score(name, table),
                "loao_combinations": loao[list(cu.PARAMETERS)].drop_duplicates().shape[0]}
         full_best, full_mean = cu.best_combination(full[name])
-        row.update({"full_grid": len(set(cu.combination_keys(full[name]))), "full_own": full_mean,
+        # The decision uses the shared grid; its best can be at an edge of the shared grid only.
+        row.update({"edges": "; ".join(grid_edges(table, best[name][0])),
+                    "full_grid": len(set(cu.combination_keys(full[name]))), "full_own": full_mean,
                     "full_best": "/".join(f"{value:g}" for value in full_best.values()),
                     "full_edges": "; ".join(grid_edges(full[name], full_best))})
         for column, values in (("source", info["source"]), ("species", info["species"])):

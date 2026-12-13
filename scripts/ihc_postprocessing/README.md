@@ -131,20 +131,33 @@ python model_comparison.py figures
 # After the cluster jobs (the sbatch files 2026-12-12_sbatch_*_model_comparison.sbatch in the repository root):
 python model_comparison.py v -r v11-1=<folder> ... v11-ens=<folder> v12-ens=<folder> --splits <split folder>
 python model_comparison.py cells --crops <crop prediction folder> --splits <split folder>
-# The second grid (one result folder per block of center thresholds), only the models with results on it:
+# The second grid (min_size 1000, one result folder per block of center thresholds), only the models with
+# results on it. The folders of the first grids (min_size 0) are not merged with it:
 python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <split folder> \
-    -r v11=<old folder>,<block 1>,<block 2>,<block 3> v11-ens=<...> v12-ens=<...>
+    -r v11=<block 1>,<block 2>,<block 3>,<block 4> v11-ens=<...> v12-ens=<...>
 ```
 
 - `-r <model>=<folder>,<folder>` merges the result folders of one model. A combination in more than one folder is
-  kept once; the step prints the largest Dice difference of the repeats.
+  kept once; the step prints the largest Dice difference of the repeats. All folders must come from one search
+  setting (`min_size`, `fg_threshold`); else the step raises an error.
+- The gridsearch scores the segmentation after the size filter. The first grids (until 2026-12-13) used
+  min_size 0; the production segment jobs use 1000. At the same model and parameters, the per-crop Dice of the two
+  differs by -0.14 to +0.22, and the mean by -0.025 to +0.017 per model. Thus the decision uses the second grid,
+  with min_size 1000 (the default of `gridsearch_ihc.py` since 2026-12-13).
+- Until 2026-12-13 the size filter of the watershed (elf `parallel.size_filter` with a mask) also removed one valid
+  cell in a crop in which the watershed labels every foreground voxel. The crop predictions of 2026-12-12 (step
+  `cells`) have this error. The gridsearch results of min_size 0 do not.
 - The step `v` compares the models on the combinations that all of them have (the shared grid). The column
-  `full_edges` of the summary names each parameter whose best value on the full grid of the model is at a grid
-  edge (`gridsearch.grid_edges`). If the shared best combination of a model is at an edge, extend the grid before
-  a decision: the first grids (center 0.4 to 0.7, smoothing up to 1.0) put the best combination of v11, v11-ens
-  and v12-ens at the same corner.
+  `edges` of the summary names each parameter whose best value on the shared grid is at a grid edge
+  (`gridsearch.grid_edges`); `full_edges` does the same for the full grid of the model. If a best combination is
+  at an edge, extend the grid before a decision: the first grids (center 0.4 to 0.7, smoothing up to 1.0) put the
+  best combination of v11, v11-ens and v12-ens at the same corner.
 - Searches from 2026-12-13 on also record the instance F1 at IoU 0.5 per combination. The step `v` then reports
-  the F1 at the combination that the Dice chooses (`own_f1`, `loao_f1`), with paired deltas.
+  the F1 at the combination that the Dice chooses (`own_f1`, `loao_f1`), with paired deltas. The mean F1 is NaN
+  if a chosen combination has no F1.
+- The paired deltas (`animal_delta` of `compare_gridsearch.py`) give the 95% CI from resampling the animals
+  (`ci_low`, `ci_high`), the t-interval over the per-animal means (`t_low`, `t_high`) and the number of animals
+  with a positive delta. With 9 animals or fewer the bootstrap CI is too narrow; the t-interval is a check.
 - An extrapolation of the grid does not replace a search. A test on the 6 models with center 0.3 predicted their
   results at 0.3 from center 0.4 to 0.7: the error of the best mean Dice was up to 0.02, and the predicted best
   boundary and smoothing were wrong for 4 of 6 models. A linear interpolation is accurate along the smoothing
