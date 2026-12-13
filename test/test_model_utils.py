@@ -162,6 +162,27 @@ class TestLoadModelFromPath(unittest.TestCase):
         torch.save(torch.nn.Conv3d(1, 1, 3), self.model_path)
         self.assertIsInstance(load_model_from_path(self.model_path), torch.nn.Conv3d)
 
+    def test_folder_of_a_trainer_checkpoint_uses_torch_em(self):
+        folder = os.path.join(self.tmp_dir.name, "checkpoint")
+        os.makedirs(folder)
+        model = _create_small_unet()
+        torch.save({"model_state": model.state_dict(), "optimizer_state": {},
+                    "init": {"model_class": "torch_em.model.unet.AnisotropicUNet", "model_kwargs": model.init_kwargs,
+                             "train_loader_kwargs": {}}}, os.path.join(folder, "best.pt"))
+        with mock.patch("flamingo_tools.model_utils.load_model", return_value="trainer model") as load_model:
+            self.assertEqual(load_model_from_path(folder), "trainer model")
+        load_model.assert_called_once_with(folder, device=None)
+
+    def test_folder_of_a_model_file(self):
+        """A folder whose best.pt is a file of export_model loads like the file, without torch_em."""
+        folder = os.path.join(self.tmp_dir.name, "exported")
+        os.makedirs(folder)
+        torch.save(_create_small_unet(), self.model_path)
+        export_model(self.model_path, os.path.join(folder, "best.pt"))
+        with mock.patch("flamingo_tools.model_utils.load_model") as load_model:
+            self.assertIsInstance(load_model_from_path(folder), AnisotropicUNet)
+        load_model.assert_not_called()
+
 
 class TestExportModel(unittest.TestCase):
     def setUp(self):
@@ -247,6 +268,18 @@ class TestExportEnsemble(unittest.TestCase):
             expected = torch.stack([member(x) for member in self.members]).mean(dim=0)
             self.assertTrue(torch.allclose(ensemble(x), expected, atol=1e-6))
         self.assertEqual(model_out_channels(self.output_path), 2)
+
+    def test_ensemble_folder(self):
+        """The production jobs pass the model folder; the folder of an exported ensemble has no trainer checkpoint."""
+        folder = os.path.join(self.tmp_dir.name, "ensemble")
+        os.makedirs(folder)
+        export_ensemble(self.member_paths, os.path.join(folder, "best.pt"))
+        ensemble = load_model_from_path(folder).eval()
+        self.assertIsInstance(ensemble, MeanEnsemble)
+        x = torch.rand(1, 1, 8, 32, 32)
+        with torch.no_grad():
+            expected = torch.stack([member(x) for member in self.members]).mean(dim=0)
+            self.assertTrue(torch.allclose(ensemble(x), expected, atol=1e-6))
 
     def test_export_model_of_ensemble(self):
         """export_model accepts an ensemble file, because a MeanEnsemble has init_kwargs."""

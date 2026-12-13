@@ -132,6 +132,10 @@ def load_model_from_path(
     sets in the constructor. Thus a pickled model with 'init_kwargs', such as a torch_em U-Net, is created
     again with its constructor and gets the pickled weights.
 
+    A folder loads its 'best.pt'. If this file is no trainer checkpoint (no 'train_loader_kwargs' in 'init'), for
+    example an ensemble of 'export_ensemble' in a model folder of the production jobs, the folder loads like the
+    model file.
+
     Args:
         model_path: The path of the checkpoint folder or of the model file.
         device: The device of the model. If None, a model file loads on the CPU, so that a file saved on a GPU
@@ -143,8 +147,13 @@ def load_model_from_path(
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if os.path.isdir(model_path):
-            return load_model(model_path, device=device)
-        obj = torch.load(model_path, weights_only=False, map_location="cpu" if device is None else device)
+            file_path = os.path.join(model_path, "best.pt")
+            obj = torch.load(file_path, weights_only=False, map_location="cpu" if device is None else device)
+            # torch_em builds a trainer from a checkpoint folder, and the trainer needs its loader arguments.
+            if isinstance(obj, dict) and "train_loader_kwargs" in obj.get("init", {}):
+                return load_model(model_path, device=device)
+        else:
+            obj = torch.load(model_path, weights_only=False, map_location="cpu" if device is None else device)
     if isinstance(obj, dict) and "model_state" in obj:
         model = _model_from_checkpoint(obj)
     elif isinstance(obj, torch.nn.Module) and hasattr(obj, "init_kwargs"):
