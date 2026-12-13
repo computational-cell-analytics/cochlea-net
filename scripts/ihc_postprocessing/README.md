@@ -156,8 +156,16 @@ python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <s
   the F1 at the combination that the Dice chooses (`own_f1`, `loao_f1`), with paired deltas. The mean F1 is NaN
   if a chosen combination has no F1.
 - The paired deltas (`animal_delta` of `compare_gridsearch.py`) give the 95% CI from resampling the animals
-  (`ci_low`, `ci_high`), the t-interval over the per-animal means (`t_low`, `t_high`) and the number of animals
-  with a positive delta. With 9 animals or fewer the bootstrap CI is too narrow; the t-interval is a check.
+  (`ci_low`, `ci_high`), the t-interval over the per-animal means (`t_low`, `t_high`), the number of animals
+  with a positive delta and the p-value of the exact sign-flip test of the per-animal means (`p_signflip`, all 2^n
+  sign patterns). With 9 animals or fewer the bootstrap CI is too narrow; the t-interval and the sign-flip test are
+  checks. The sign-flip p-value cannot go below 2 / 2^n (0.0039 for 9 animals).
+- The measure `loao_vs_production` compares the LOAO score of a model with the reference at its production
+  combination (MODELS). For v11 this is 0.7/0.6/1.0 (IHC_v11b), chosen before V existed. The LOAO score of a model
+  with a flat Dice surface follows noise, so the LOAO of v11 is below v11 at 0.7/0.6/1.0 on the second grid.
+- The step `v` also writes the combination that each LOAO fold chooses (`<label>_loao_choices`), the best Dice per
+  center threshold (`<label>_center_profile`) and the LOAO deltas on the sub-grids of `SUBGRIDS`
+  (`<label>_subgrids`). A result that holds on all sub-grids does not depend on single grid values.
 - An extrapolation of the grid does not replace a search. A test on the 6 models with center 0.3 predicted their
   results at 0.3 from center 0.4 to 0.7: the error of the best mean Dice was up to 0.02, and the predicted best
   boundary and smoothing were wrong for 4 of 6 models. A linear interpolation is accurate along the smoothing

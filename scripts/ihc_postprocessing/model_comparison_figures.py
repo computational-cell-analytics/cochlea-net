@@ -75,6 +75,78 @@ def panel_v(output):
     ps.save_panel(fig, os.path.join(output, "V_dice"))
 
 
+# The second grid (min_size 1000): the model colors follow the families; the ensembles keep their family color.
+GRID2 = "V2"
+MODEL_COLORS = {"v11": GROUP_COLORS["v11"], "v11-ens": GROUP_COLORS["v11-x"], "v12-ens": GROUP_COLORS["v12-x"]}
+MODEL_MARKERS = {"v11": "o", "v11-ens": "D", "v12-ens": "D"}
+
+
+def animal_deltas(per_crop, column, reference_column):
+    """The per-animal mean of the per-crop delta of two columns of a per-crop table."""
+    delta = per_crop[column] - per_crop[reference_column]
+    return delta.groupby(per_crop["animal"]).mean()
+
+
+def delta_axis(ax, entries, deltas, ylim):
+    """One dot plot per entry (label, model, reference, measure) of the per-animal deltas, with the p-value."""
+    ax.set_xlim(-0.6, len(entries) - 0.4)
+    ax.set_ylim(*ylim)
+    ax.axhline(0.0, color=ps.REFERENCE_COLOR, linestyle="--", linewidth=ps.AXIS_LINE_WIDTH, zorder=1)
+    labels = []
+    for position, (label, model, reference, measure, values) in enumerate(entries):
+        ps.dot_plot(ax, values, position, MODEL_COLORS[model], marker=MODEL_MARKERS[model])
+        row = deltas[(deltas["model"] == model) & (deltas["reference"] == reference)
+                     & (deltas["measure"] == measure) & (deltas["stratum"] == "all")]
+        p_value = row["p_signflip"].iloc[0] if len(row) and "p_signflip" in row else np.nan
+        labels.append(f"{label}\nn = {len(values)}, p = {p_value:.3f}")
+    ax.set_xticks(range(len(entries)))
+    ax.set_xticklabels(labels)
+
+
+def panel_v2_deltas(output):
+    """Left: the LOAO deltas of the three pairs. Right: the LOAO of each ensemble against v11 at 0.7/0.6/1.0."""
+    per_crop, deltas = table(f"{GRID2}_per_crop"), table(f"{GRID2}_deltas")
+    if per_crop is None or deltas is None:
+        return
+    left = [("v11-ens\n- v11", "v11-ens", "v11", "loao"), ("v12-ens\n- v11", "v12-ens", "v11", "loao"),
+            ("v12-ens\n- v11-ens", "v12-ens", "v11-ens", "loao")]
+    right = [("v11-ens\n- v11b", "v11-ens", "v11", "loao_vs_production"),
+             ("v12-ens\n- v11b", "v12-ens", "v11", "loao_vs_production")]
+    columns = {"loao": "loao", "loao_vs_production": "production"}
+    left = [(*entry, animal_deltas(per_crop, f"{entry[1]}_loao", f"{entry[2]}_loao")) for entry in left]
+    right = [(*entry, animal_deltas(per_crop, f"{entry[1]}_loao", f"{entry[2]}_{columns[entry[3]]}"))
+             for entry in right]
+    ylim = limits(np.concatenate([entry[-1].to_numpy() for entry in left + right] + [[0.0]]))
+    fig, axes = ps.new_panel(150, 65, ncols=2, gridspec_kw={"width_ratios": [3, 2]})
+    delta_axis(axes[0], left, deltas, ylim)
+    axes[0].set_ylabel("LOAO Dice delta per animal")
+    axes[0].set_title("Both models with LOAO parameters")
+    delta_axis(axes[1], right, deltas, ylim)
+    axes[1].set_title("v11 at 0.7/0.6/1.0 (v11b)")
+    ps.save_panel(fig, os.path.join(output, f"{GRID2}_deltas"))
+
+
+def panel_v2_center(output):
+    """The best mean Dice per center threshold (over boundary and smoothing) of the three models."""
+    profile = table(f"{GRID2}_center_profile")
+    if profile is None:
+        return
+    # Center 0.1 and 0.15 fail for all models (Dice far below 0.75); the axis starts at 0.2 and the note says so.
+    shown = profile[profile["center_distance_threshold"] >= 0.2 - 1e-9]
+    hidden = profile[profile["center_distance_threshold"] < 0.2 - 1e-9]
+    fig, ax = ps.new_panel(80, 60)
+    for model, part in shown.groupby("model", sort=False):
+        part = part.sort_values("center_distance_threshold")
+        ax.plot(part["center_distance_threshold"], part["dice"], color=MODEL_COLORS[model],
+                marker=MODEL_MARKERS[model], markersize=ps.MARKER_SIZE, linewidth=ps.DATA_LINE_WIDTH, label=model)
+    ax.set_xlabel("Center distance threshold")
+    ax.set_ylabel("Best mean Dice on V")
+    ax.legend(loc="lower right", frameon=False)
+    if len(hidden):
+        ax.set_title(f"Center < 0.2 not shown (Dice <= {hidden['dice'].max():.2f})")
+    ps.save_panel(fig, os.path.join(output, f"{GRID2}_center_profile"))
+
+
 def panel_t(output):
     summary = table("T_summary")
     if summary is None:
@@ -161,6 +233,6 @@ def main(output):
     folder = os.path.join(output, "figures")
     os.makedirs(folder, exist_ok=True)
     with ps.style():
-        for panel in (panel_v, panel_t, panel_rows, panel_agreement):
+        for panel in (panel_v, panel_v2_deltas, panel_v2_center, panel_t, panel_rows, panel_agreement):
             panel(folder)
     print(f"Panels in {folder}")

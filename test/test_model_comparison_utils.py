@@ -102,6 +102,16 @@ class TestGridsearchTables(unittest.TestCase):
         chosen.loc["c2", "center_distance_threshold"] = 0.5
         self.assertTrue(np.isnan(cu.values_at(table, chosen, "f1")["c2"]))
 
+    def test_subgrid_keeps_the_named_values(self):
+        table = grid_table({("c1", 0.3): 0.9, ("c1", 0.35): 0.8, ("c1", 0.4): 0.7})
+        # 0.1 + 0.2 is not exactly 0.3: the values are compared after rounding.
+        selected = cu.subgrid(table, {"center_distance_threshold": [0.1 + 0.2, 0.4]})
+        self.assertEqual(selected["center_distance_threshold"].tolist(), [0.3, 0.4])
+        self.assertEqual(len(cu.subgrid(table, {"distance_smoothing": [1.0]})), 3)
+        self.assertTrue(cu.subgrid(table, {"center_distance_threshold": [0.5]}).empty)
+        with self.assertRaises(ValueError):
+            cu.subgrid(table, {"center": [0.3]})
+
     def test_split_train_crops_reads_the_training_images(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "split.json")

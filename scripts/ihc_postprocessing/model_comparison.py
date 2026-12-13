@@ -11,8 +11,10 @@ The models (MODELS) form groups:
 
 Steps:
 - v: the gridsearch results on V. Each model at its own best combination, at its production combination, at
-  0.7/0.6/1.0 and at the best combination of every other model; the leave-one-animal-out (LOAO) choice; paired
-  deltas against v11 with an animal bootstrap; the replicate spread per crop.
+  0.7/0.6/1.0 and at the best combination of every other model; the leave-one-animal-out (LOAO) choice and the
+  combination that each LOAO fold chooses; paired deltas against v11 with an animal bootstrap, a t-interval and an
+  exact sign-flip test, also against v11 at its production combination; the deltas on the sub-grids of SUBGRIDS;
+  the replicate spread per crop.
 - planes: the 12 consensus planes of T (scripts/validation/IHCs/run_evaluation.py), scored with
   `frozen_test.score_plane` on the S3 rows. The published keys of IHC_3D.json must be reproduced. The subset
   'no_overlap' leaves out the points and objects in the 3 T crops of M_LR_000226_L, which both IHC_v11 and IHC_v12
@@ -79,7 +81,8 @@ PATH_REFERENCE = "IHC_v12-0"
 # Name -> (group, S3 source, production watershed combination). The production combination is the one in the
 # best_best_params.json of the model folder (params.json of the crop predictions of 2026-12-13). The ones of v12-x
 # agree with the segment jobs of 2026-12-10/11 (job archive), the one of v11b with its segment jobs of 2026-11-25.
-# The ensembles got theirs from the V gridsearch of 2026-12-13.
+# The ensembles have their own best on V in the second grid (min_size 1000, 360 combinations, 2026-12-13). The crop
+# predictions of 2026-12-12 used the combinations of the first grid (min_size 0): 0.3/0.6/0.8 and 0.3/0.6/1.0.
 MODELS = {
     "v11": ("v11", "IHC_v11", FIXED),
     "v11b": ("v11", "IHC_v11b", FIXED),
@@ -93,8 +96,8 @@ MODELS = {
     "v12-2": ("v12-x", "IHC_v12-2", (0.5, 0.6, 1.0)),
     "v12-3": ("v12-x", "IHC_v12-3", (0.4, 0.5, 1.0)),
     "v12-4": ("v12-x", "IHC_v12-4", (0.4, 0.5, 0.8)),
-    "v11-ens": ("ensemble", None, (0.3, 0.6, 0.8)),
-    "v12-ens": ("ensemble", None, (0.3, 0.6, 1.0)),
+    "v11-ens": ("ensemble", None, (0.25, 0.6, 0.6)),
+    "v12-ens": ("ensemble", None, (0.35, 0.55, 1.5)),
 }
 V11_X = [f"v11-{i}" for i in range(1, 5)]
 V12_X = [f"v12-{i}" for i in range(5)]
@@ -109,6 +112,16 @@ ENSEMBLE_MEMBERS = {"v11-ens": ["v11"] + V11_X, "v12-ens": V12_X}
 # The step `v` gives paired deltas of every model against REFERENCE and of these pairs (model, reference).
 # v12-ens against v11-ens separates the effect of the training data from the effect of the ensemble.
 PAIRS = [("v12-ens", "v11-ens")]
+# Sub-grids of the second grid (step `v`, table <label>_subgrids): does the LOAO result depend on the grid values?
+# 'grid1_common' has the values that the first grid (min_size 0) shares with the second grid.
+SUBGRIDS = {
+    "grid1_common": {"center_distance_threshold": [0.4, 0.5, 0.6, 0.7], "boundary_distance_threshold": [0.5, 0.6, 0.7],
+                     "distance_smoothing": [0.6, 0.8, 1.0]},
+    "center_0.4-0.7": {"center_distance_threshold": [0.4, 0.5, 0.6, 0.7]},
+    "center_0.25-0.7": {"center_distance_threshold": [0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7]},
+    "boundary_step_0.1": {"boundary_distance_threshold": [0.5, 0.6, 0.7, 0.8]},
+    "smoothing_0.6-1.0": {"distance_smoothing": [0.6, 0.8, 1.0]},
+}
 # The models that did not train on the PELCOfHC crops judge their annotations in the step `cells`.
 V11_FAMILY = ["v11"] + V11_X + ["v11-ens"]
 V12_FAMILY = V12_X + ["v12-ens"]
@@ -219,8 +232,15 @@ def fixed_scores(table, values):
     return cu.scores_at(table, combination(values))
 
 
+# Measure of the paired deltas -> (column of the model, column of the reference). 'loao_vs_production' compares the
+# LOAO score of the model with the reference at its production combination: for v11 this is IHC_v11b
+# (0.7/0.6/1.0), a choice made before V existed, so it is not optimistic.
+DELTA_MEASURES = {"own": ("own", "own"), "loao": ("loao", "loao"), "own_f1": ("own_f1", "own_f1"),
+                  "loao_f1": ("loao_f1", "loao_f1"), "loao_vs_production": ("loao", "production")}
+
+
 def paired_deltas(per_crop, info, name, reference, grid):
-    """The animal-bootstrap deltas of `name` against `reference` for the measures of `crop_measures`, in all strata.
+    """The animal-bootstrap deltas of `name` against `reference` for DELTA_MEASURES, in all strata.
 
     Args:
         per_crop: The columns '<model>_<measure>' per crop.
@@ -229,10 +249,10 @@ def paired_deltas(per_crop, info, name, reference, grid):
         grid: The number of parameter combinations that both scores were chosen from.
     """
     rows = []
-    for measure in ("own", "loao", "own_f1", "loao_f1"):
-        if f"{name}_{measure}" not in per_crop or f"{reference}_{measure}" not in per_crop:
+    for measure, (column, reference_column) in DELTA_MEASURES.items():
+        if f"{name}_{column}" not in per_crop or f"{reference}_{reference_column}" not in per_crop:
             continue
-        delta = (per_crop[f"{name}_{measure}"] - per_crop[f"{reference}_{measure}"]).dropna()
+        delta = (per_crop[f"{name}_{column}"] - per_crop[f"{reference}_{reference_column}"]).dropna()
         if delta.empty:
             continue
         strata = [("all", delta.index)] + [
@@ -242,6 +262,37 @@ def paired_deltas(per_crop, info, name, reference, grid):
             rows.append({"model": name, "reference": reference, "grid": grid, "measure": measure,
                          "stratum": stratum, **animal_delta(delta[index], info.loc[index, "animal"])})
     return rows
+
+
+def center_profile(table):
+    """The best mean Dice for each center threshold (over the other parameters), with the boundary and smoothing."""
+    means = table.groupby(list(cu.PARAMETERS))["dice"].mean().reset_index()
+    best = means.loc[means.groupby("center_distance_threshold")["dice"].idxmax()]
+    return best[list(cu.PARAMETERS) + ["dice"]].reset_index(drop=True)
+
+
+def subgrid_deltas(tables, info):
+    """The LOAO deltas against REFERENCE and of PAIRS on each sub-grid of SUBGRIDS (stratum 'all').
+
+    A sub-grid that leaves fewer than 2 combinations is skipped: the LOAO choice needs a choice.
+    """
+    animals = info["animal"].to_dict()
+    pairs = [(name, REFERENCE) for name in tables if name != REFERENCE] + list(PAIRS)
+    rows = []
+    for subgrid_name, values in SUBGRIDS.items():
+        selected = {name: cu.subgrid(table, values) for name, table in tables.items()}
+        n_combinations = min(len(set(cu.combination_keys(table))) for table in selected.values())
+        if n_combinations < 2:
+            continue
+        loao = {name: cu.loao_scores(table, animals)["dice"] for name, table in selected.items()}
+        for name, reference in pairs:
+            if name not in loao or reference not in loao:
+                continue
+            rows.append({"subgrid": subgrid_name, "combinations": n_combinations, "model": name,
+                         "reference": reference, "model_loao": float(loao[name].mean()),
+                         "reference_loao": float(loao[reference].mean()),
+                         **animal_delta(loao[name] - loao[reference], info["animal"])})
+    return pd.DataFrame(rows)
 
 
 def step_v(output, extra_results, splits_folder, models=None, label="V"):
@@ -275,12 +326,18 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
     full = {name: table[~table["crop"].isin(excluded[name])] for name, table in full.items()}
 
     best = {name: cu.best_combination(table) for name, table in tables.items()}
-    per_crop, summary = info.copy(), []
+    per_crop, summary, choices, profile = info.copy(), [], [], []
     for name, table in tables.items():
         measures, loao = crop_measures(table, animals)
         for measure, values in measures.items():
             per_crop[f"{name}_{measure}"] = values
         per_crop[f"{name}_fixed"] = fixed_scores(table, FIXED)
+        if MODELS[name][2] is not None:
+            per_crop[f"{name}_production"] = fixed_scores(table, MODELS[name][2])
+        held_out = loao.groupby("animal").agg(crops=("dice", "size"), dice=("dice", "mean"),
+                                              **{key: (key, "first") for key in cu.PARAMETERS})
+        choices.append(held_out.reset_index().assign(model=name))
+        profile.append(center_profile(table).assign(model=name))
         row = {"model": name, "group": group(name), **setting, "crops": int(per_crop[f"{name}_loao"].notna().sum()),
                **{f"own_{key}": value for key, value in best[name][0].items()}, "own": best[name][1],
                "loao": float(per_crop[f"{name}_loao"].mean()),
@@ -324,6 +381,10 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
                     pair_crop[f"{key}_{measure}"] = values
             deltas += paired_deltas(pair_crop, info, name, reference, n_pair)
     deltas = pd.DataFrame(deltas)
+    choices = pd.concat(choices, ignore_index=True)
+    choices = choices[["model", "animal", "crops", *cu.PARAMETERS, "dice"]]
+    profile = pd.concat(profile, ignore_index=True)
+    subgrids = subgrid_deltas(tables, info)
 
     spread = []
     for group_name, names in (("v12-x", V12_X), ("v11-x", V11_X)):
@@ -345,12 +406,20 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
     save(f"{label}_per_crop", per_crop.reset_index(), output)
     save(f"{label}_cross", cross.reset_index(), output)
     save(f"{label}_deltas", deltas, output)
-    save(f"{label}_spread", spread, output)
+    # The spread needs 2 replicates of a group; a run of the ensembles alone has none.
+    if len(spread):
+        save(f"{label}_spread", spread, output)
     save(f"{label}_groups", groups, output)
+    save(f"{label}_loao_choices", choices, output)
+    save(f"{label}_subgrids", subgrids, output)
+    save(f"{label}_center_profile", profile, output)
     with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 4):
         print(summary.drop(columns=[c for c in summary if c.startswith("own_")]).to_string(index=False))
         print(deltas[deltas["stratum"] == "all"].to_string(index=False))
-        print(spread.to_string(index=False))
+        print(choices.to_string(index=False))
+        print(subgrids.to_string(index=False))
+        if len(spread):
+            print(spread.to_string(index=False))
         print(groups.to_string(index=False))
 
 

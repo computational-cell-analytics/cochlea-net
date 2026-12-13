@@ -88,6 +88,25 @@ def shared_grid(tables):
     return filtered, len(shared)
 
 
+def subgrid(table, values):
+    """The rows of a gridsearch table whose parameters take only the given values.
+
+    Args:
+        table: Gridsearch table with the PARAMETERS columns.
+        values: Parameter name -> allowed values. A parameter that is not named keeps all its values.
+
+    Returns:
+        The selected rows (an empty table if the grid has none of the values).
+    """
+    unknown = set(values) - set(PARAMETERS)
+    if unknown:
+        raise ValueError(f"Unknown parameters {sorted(unknown)}; expected names of {PARAMETERS}.")
+    keep = np.ones(len(table), dtype=bool)
+    for name, allowed in values.items():
+        keep &= np.isin(np.round(table[name].to_numpy(dtype=float), 3), np.round(np.asarray(allowed, dtype=float), 3))
+    return table[keep]
+
+
 def values_at(table, chosen, column):
     """The value of `column` for each crop at the combination chosen for this crop.
 
