@@ -1,0 +1,6 @@
+judges_set	origin	split	cells	suspects	suspect_rate
+v11_family	pelcofhc	train	615	39	0.06341463414634146
+v11_family	pelcofhc	val	146	12	0.0821917808219178
+v11_family	v11_val	val	204	7	0.03431372549019608
+v12_family	pelcofhc	val	146	12	0.0821917808219178
+v12_family	v11_val	val	204	4	0.0196078431372549

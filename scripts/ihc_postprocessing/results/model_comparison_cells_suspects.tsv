@@ -1,0 +1,1316 @@
+crop	cell	judges	misses	cause	same_cause	suspect	origin	split	judges_set	annotation_id
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	1	6	3	model_miss	3	False	pelcofhc	train	v11_family	1
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	2	6	1	model_miss	1	False	pelcofhc	train	v11_family	22
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	3
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	4	6	2	model_miss	2	False	pelcofhc	train	v11_family	21
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	23
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	20
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	19
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	9	6	3	merge	3	False	pelcofhc	train	v11_family	2
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	10	6	4	merge	4	False	pelcofhc	train	v11_family	13
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	11	6	2	merge	2	False	pelcofhc	train	v11_family	14
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	15
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	16
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	17
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	18
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	7
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	8
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	9
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	10
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	11
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	12
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	106
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	101
+M-AMD-N140-L_crop_0354-0604-0261_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	102
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	272
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	273
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	274
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	295
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	296
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	297
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	298
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	299
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	302
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	303
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	320
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	321
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	15	6	1	merge	1	False	pelcofhc	train	v11_family	322
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	16	6	1	merge	1	False	pelcofhc	train	v11_family	323
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	324
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	325
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	326
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	327
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	363
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	364
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	365
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	366
+M-AMD-N140-L_crop_0467-1220-0599_Vglut3	25	6	0		0	False	pelcofhc	train	v11_family	367
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	707
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	727
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	5	6	6	merge	6	True	pelcofhc	train	v11_family	726
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	6	6	6	merge	6	True	pelcofhc	train	v11_family	728
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	7	6	5	merge	5	False	pelcofhc	train	v11_family	767
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	8	6	5	merge	5	False	pelcofhc	train	v11_family	730
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	731
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	732
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	733
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	12	6	3	merge	3	False	pelcofhc	train	v11_family	764
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	13	6	3	merge	3	False	pelcofhc	train	v11_family	734
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	735
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	736
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	723
+M-AMD-N140-L_crop_0787-1181-1042_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	762
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	238
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	7	6	5	merge	5	False	pelcofhc	train	v11_family	319
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	8	6	5	merge	5	False	pelcofhc	train	v11_family	239
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	240
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	10	6	4	merge	4	False	pelcofhc	train	v11_family	318
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	241
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	12	6	2	split	2	False	pelcofhc	train	v11_family	234
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	235
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	265
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	266
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	262
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	17	6	1	merge	1	False	pelcofhc	train	v11_family	263
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	18	6	1	merge	1	False	pelcofhc	train	v11_family	264
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	19	6	2	merge	2	False	pelcofhc	train	v11_family	317
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	20	6	1	merge	1	False	pelcofhc	train	v11_family	287
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	288
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	289
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	290
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	291
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	25	6	0		0	False	pelcofhc	train	v11_family	292
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	26	6	0		0	False	pelcofhc	train	v11_family	293
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	27	6	0		0	False	pelcofhc	train	v11_family	294
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	28	6	0		0	False	pelcofhc	train	v11_family	316
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	29	6	4	merge	4	False	pelcofhc	train	v11_family	312
+M-AMD-N140-L_crop_0996-0469-0522_Vglut3	30	6	0		0	False	pelcofhc	train	v11_family	313
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	816
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	817
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	819
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	818
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	820
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	821
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	9	6	2	merge	2	False	pelcofhc	train	v11_family	927
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	822
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	13	6	5	merge	5	False	pelcofhc	train	v11_family	930
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	920
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	918
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	823
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	829
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	926
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	19	6	3	merge	2	False	pelcofhc	train	v11_family	824
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	924
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	21	6	2	merge	2	False	pelcofhc	train	v11_family	830
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	22	6	2	merge	2	False	pelcofhc	train	v11_family	921
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	23	6	4	merge	2	False	pelcofhc	train	v11_family	826
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	24	6	4	merge	4	False	pelcofhc	train	v11_family	825
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	25	6	1	merge	1	False	pelcofhc	train	v11_family	923
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	26	6	0		0	False	pelcofhc	train	v11_family	831
+M-AMD-N140-R_crop_0933-0724-1115_Vglut3	27	6	4	merge	4	False	pelcofhc	train	v11_family	928
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	528
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	529
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	6	6	1	model_miss	1	False	pelcofhc	train	v11_family	530
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	7	6	1	merge	1	False	pelcofhc	train	v11_family	543
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	8	6	1	merge	1	False	pelcofhc	train	v11_family	808
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	9	6	2	merge	2	False	pelcofhc	train	v11_family	810
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	10	6	1	merge	1	False	pelcofhc	train	v11_family	544
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	545
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	631
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	630
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	646
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	632
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	647
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	718
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	648
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	719
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	720
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	721
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	723
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	724
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	24	6	2	merge	2	False	pelcofhc	train	v11_family	811
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	25	6	0		0	False	pelcofhc	train	v11_family	725
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	26	6	1	merge	1	False	pelcofhc	train	v11_family	726
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	27	6	0		0	False	pelcofhc	train	v11_family	727
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	28	6	0		0	False	pelcofhc	train	v11_family	729
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	29	6	0		0	False	pelcofhc	train	v11_family	730
+M-AMD-N140-R_crop_0962-0461-1019_Vglut3	30	6	0		0	False	pelcofhc	train	v11_family	802
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	1	6	4	merge	4	False	pelcofhc	train	v11_family	81
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	3	6	2	split	1	False	pelcofhc	train	v11_family	83
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	4	6	1	model_miss	1	False	pelcofhc	train	v11_family	82
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	5	6	4	model_miss	4	False	pelcofhc	train	v11_family	75
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	77
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	7	6	5	boundary	4	False	pelcofhc	train	v11_family	78
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	141
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	140
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	79
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	138
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	137
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	136
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	135
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	15	6	2	merge	2	False	pelcofhc	train	v11_family	139
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	16	6	6	merge	3	True	pelcofhc	train	v11_family	74
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	129
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	130
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	131
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	132
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	133
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	134
+M-AMD-N140-R_crop_1148-0661-0241_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	124
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	2	6	0		0	False	pelcofhc	train	v11_family	142
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	143
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	144
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	147
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	149
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	148
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	150
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	151
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	10	6	1	split	1	False	pelcofhc	train	v11_family	113
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	163
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	12	6	6	boundary	5	True	pelcofhc	train	v11_family	168
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	13	6	1	split	1	False	pelcofhc	train	v11_family	165
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	166
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	172
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	173
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	17	6	2	split	1	False	pelcofhc	train	v11_family	174
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	18	6	6	merge	6	True	pelcofhc	train	v11_family	175
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	19	6	3	merge	3	False	pelcofhc	train	v11_family	176
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	207
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	177
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	209
+M-AMD-N140-R_crop_1193-0942-0253_Vglut3	23	6	4	merge	4	False	pelcofhc	train	v11_family	210
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	4	6	5	merge	5	False	pelcofhc	train	v11_family	252
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	255
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	6	6	6	merge	6	True	pelcofhc	train	v11_family	278
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	7	6	5	merge	4	False	pelcofhc	train	v11_family	281
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	8	6	2	merge	2	False	pelcofhc	train	v11_family	279
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	9	6	1	merge	1	False	pelcofhc	train	v11_family	282
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	283
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	11	6	6	merge	6	True	pelcofhc	train	v11_family	285
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	12	6	6	merge	6	True	pelcofhc	train	v11_family	284
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	307
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	308
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	309
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	310
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	311
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	312
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	327
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	328
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	329
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	330
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	331
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	332
+M-AMD-N140-R_crop_1211-1139-0451_Vglut3	25	6	0		0	False	pelcofhc	train	v11_family	346
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	777
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	4	6	1	split	1	False	pelcofhc	train	v11_family	769
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	770
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	6	6	1	merge	1	False	pelcofhc	train	v11_family	771
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	7	6	1	split	1	False	pelcofhc	train	v11_family	772
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	8	6	1	split	1	False	pelcofhc	train	v11_family	823
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	822
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	821
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	773
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	807
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	808
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	809
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	15	6	1	merge	1	False	pelcofhc	train	v11_family	810
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	16	6	1	merge	1	False	pelcofhc	train	v11_family	811
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	813
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	18	6	1	split	1	False	pelcofhc	train	v11_family	814
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	815
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	816
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	868
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	867
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	869
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	870
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	25	6	1	merge	1	False	pelcofhc	train	v11_family	871
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	26	6	1	split	1	False	pelcofhc	train	v11_family	872
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	27	6	0		0	False	pelcofhc	train	v11_family	874
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	28	6	2	merge	2	False	pelcofhc	train	v11_family	861
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	29	6	2	merge	2	False	pelcofhc	train	v11_family	863
+M-AMD-N142-L_crop_0482-0747-1056_Vglut3	30	6	0		0	False	pelcofhc	train	v11_family	862
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	2	6	0		0	False	pelcofhc	train	v11_family	866
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	3	6	1	merge	1	False	pelcofhc	train	v11_family	947
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	4	6	1	boundary	1	False	pelcofhc	train	v11_family	950
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	946
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	948
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	951
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	952
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	954
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	939
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	940
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	941
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	13	6	3	merge	3	False	pelcofhc	train	v11_family	933
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	943
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	942
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	16	6	5	merge	5	False	pelcofhc	train	v11_family	937
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	944
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	935
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	934
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	20	6	4	split	4	False	pelcofhc	train	v11_family	936
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	930
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	931
+M-AMD-N142-L_crop_0554-0543-1153_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	932
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	4	6	5	merge	3	False	pelcofhc	train	v11_family	856
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	5	6	6	merge	4	True	pelcofhc	train	v11_family	858
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	6	6	1	merge	1	False	pelcofhc	train	v11_family	920
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	859
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	8	6	1	merge	1	False	pelcofhc	train	v11_family	900
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	902
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	903
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	905
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	860
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	901
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	904
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	906
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	907
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	17	6	5	merge	5	False	pelcofhc	train	v11_family	909
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	910
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	913
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	20	6	6	merge	6	True	pelcofhc	train	v11_family	912
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	914
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	915
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	916
+M-AMD-N142-L_crop_0673-0252-1125_Vglut3	24	6	4	merge	4	False	pelcofhc	train	v11_family	921
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	1	6	1	boundary	1	False	pelcofhc	train	v11_family	341
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	2	6	0		0	False	pelcofhc	train	v11_family	342
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	3	6	3	boundary	2	False	pelcofhc	train	v11_family	340
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	343
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	5	6	6	merge	4	True	pelcofhc	train	v11_family	355
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	6	6	2	merge	1	False	pelcofhc	train	v11_family	303
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	7	6	1	model_miss	1	False	pelcofhc	train	v11_family	302
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	301
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	344
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	10	6	6	merge	3	True	pelcofhc	train	v11_family	354
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	333
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	12	6	1	merge	1	False	pelcofhc	train	v11_family	347
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	348
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	350
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	349
+M-AMD-N142-L_crop_0966-0787-0198_Vglut3	16	6	3	merge	3	False	pelcofhc	train	v11_family	352
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	844
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	845
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	846
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	6	6	2	split	2	False	pelcofhc	train	v11_family	847
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	837
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	838
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	841
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	839
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	11	6	1	merge	1	False	pelcofhc	train	v11_family	840
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	833
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	13	6	1	split	1	False	pelcofhc	train	v11_family	836
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	897
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	835
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	16	6	2	merge	1	False	pelcofhc	train	v11_family	895
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	17	6	2	merge	2	False	pelcofhc	train	v11_family	902
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	889
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	19	6	5	split	5	False	pelcofhc	train	v11_family	894
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	20	6	2	merge	2	False	pelcofhc	train	v11_family	899
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	890
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	23	6	1	merge	1	False	pelcofhc	train	v11_family	896
+M-AMD-N142-L_crop_0976-0963-1074_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	832
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	248
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	249
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	250
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	356
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	8	6	1	merge	1	False	pelcofhc	train	v11_family	358
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	359
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	10	6	3	merge	3	False	pelcofhc	train	v11_family	360
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	11	6	3	merge	3	False	pelcofhc	train	v11_family	561
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	361
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	362
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	14	6	1	merge	1	False	pelcofhc	train	v11_family	363
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	15	6	1	merge	1	False	pelcofhc	train	v11_family	364
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	428
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	429
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	430
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	431
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	432
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	433
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	494
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	23	6	1	merge	1	False	pelcofhc	train	v11_family	495
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	496
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	25	6	1	merge	1	False	pelcofhc	train	v11_family	497
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	26	6	0		0	False	pelcofhc	train	v11_family	498
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	27	6	0		0	False	pelcofhc	train	v11_family	499
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	28	6	0		0	False	pelcofhc	train	v11_family	501
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	29	6	0		0	False	pelcofhc	train	v11_family	502
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	30	6	0		0	False	pelcofhc	train	v11_family	500
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	31	6	3	split	2	False	pelcofhc	train	v11_family	556
+M-AMD-N142-R_crop_0417-1127-0367_Vglut3	32	6	2	merge	2	False	pelcofhc	train	v11_family	562
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	765
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	4	6	3	merge	3	False	pelcofhc	train	v11_family	822
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	823
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	824
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	808
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	809
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	810
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	10	6	1	merge	1	False	pelcofhc	train	v11_family	811
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	852
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	853
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	854
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	855
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	15	6	1	merge	1	False	pelcofhc	train	v11_family	856
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	16	6	1	merge	1	False	pelcofhc	train	v11_family	857
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	858
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	859
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	860
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	862
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	867
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	22	6	1	merge	1	False	pelcofhc	train	v11_family	868
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	23	6	2	split	1	False	pelcofhc	train	v11_family	869
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	24	6	6	merge	6	True	pelcofhc	train	v11_family	864
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	25	6	6	merge	6	True	pelcofhc	train	v11_family	871
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	26	6	6	merge	6	True	pelcofhc	train	v11_family	875
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	27	6	3	merge	3	False	pelcofhc	train	v11_family	876
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	28	6	2	merge	2	False	pelcofhc	train	v11_family	873
+M-AMD-N142-R_crop_0513-1174-0714_Vglut3	29	6	6	merge	3	True	pelcofhc	train	v11_family	877
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	971
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	903
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	904
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	905
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	906
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	907
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	908
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	909
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	911
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	912
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	928
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	913
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	929
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	16	6	1	merge	1	False	pelcofhc	train	v11_family	930
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	17	6	2	split	2	False	pelcofhc	train	v11_family	931
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	932
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	933
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	935
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	936
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	937
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	964
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	965
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	25	6	0		0	False	pelcofhc	train	v11_family	966
+M-AMD-N142-R_crop_0839-0249-0933_Vglut3	26	6	0		0	False	pelcofhc	train	v11_family	967
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	3	6	3	merge	3	False	pelcofhc	train	v11_family	830
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	5	6	1	merge	1	False	pelcofhc	train	v11_family	729
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	6	6	3	merge	3	False	pelcofhc	train	v11_family	734
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	769
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	771
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	770
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	10	6	1	merge	1	False	pelcofhc	train	v11_family	772
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	11	6	1	merge	1	False	pelcofhc	train	v11_family	773
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	774
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	13	6	3	merge	3	False	pelcofhc	train	v11_family	831
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	766
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	15	6	4	merge	4	False	pelcofhc	train	v11_family	832
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	775
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	767
+M-AMD-N142-R_crop_1016-1277-0607_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	768
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	3	6	1	merge	1	False	pelcofhc	train	v11_family	515
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	4	6	1	merge	1	False	pelcofhc	train	v11_family	516
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	534
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	535
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	536
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	537
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	538
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	631
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	11	6	4	merge	4	False	pelcofhc	train	v11_family	629
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	12	6	6	merge	6	True	pelcofhc	train	v11_family	539
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	13	6	6	merge	6	True	pelcofhc	train	v11_family	627
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	14	6	6	merge	6	True	pelcofhc	train	v11_family	562
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	15	6	6	merge	6	True	pelcofhc	train	v11_family	626
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	563
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	17	6	5	merge	5	False	pelcofhc	train	v11_family	564
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	18	6	6	merge	6	True	pelcofhc	train	v11_family	625
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	566
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	20	6	5	merge	5	False	pelcofhc	train	v11_family	624
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	586
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	587
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	23	6	2	merge	2	False	pelcofhc	train	v11_family	623
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	24	6	4	merge	4	False	pelcofhc	train	v11_family	622
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	25	6	2	merge	2	False	pelcofhc	train	v11_family	588
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	26	6	6	split	6	True	pelcofhc	train	v11_family	616
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	27	6	1	merge	1	False	pelcofhc	train	v11_family	618
+M-AMD-N75-L_crop_0399-1202-0753_Vglut3	28	6	2	merge	2	False	pelcofhc	train	v11_family	619
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	3	6	3	merge	3	False	pelcofhc	train	v11_family	832
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	4	6	6	merge	6	True	pelcofhc	train	v11_family	834
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	5	6	1	merge	1	False	pelcofhc	train	v11_family	835
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	6	6	5	merge	5	False	pelcofhc	train	v11_family	838
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	7	6	5	merge	5	False	pelcofhc	train	v11_family	928
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	825
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	826
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	873
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	11	6	1	split	1	False	pelcofhc	train	v11_family	872
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	874
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	13	6	4	merge	4	False	pelcofhc	train	v11_family	867
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	14	6	6	merge	5	True	pelcofhc	train	v11_family	931
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	15	6	4	merge	3	False	pelcofhc	train	v11_family	932
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	16	6	2	merge	2	False	pelcofhc	train	v11_family	933
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	868
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	18	6	2	merge	2	False	pelcofhc	train	v11_family	870
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	19	6	6	merge	6	True	pelcofhc	train	v11_family	869
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	860
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	21	6	3	merge	3	False	pelcofhc	train	v11_family	871
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	861
+M-AMD-N75-L_crop_0589-0960-1184_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	862
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	692
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	4	6	3	split	3	False	pelcofhc	train	v11_family	714
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	693
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	715
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	716
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	717
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	718
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	719
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	720
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	721
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	775
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	776
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	15	6	1	split	1	False	pelcofhc	train	v11_family	774
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	777
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	17	6	3	split	3	False	pelcofhc	train	v11_family	779
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	792
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	793
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	794
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	797
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	796
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	798
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	799
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	25	6	0		0	False	pelcofhc	train	v11_family	800
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	26	6	0		0	False	pelcofhc	train	v11_family	813
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	27	6	0		0	False	pelcofhc	train	v11_family	814
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	28	6	0		0	False	pelcofhc	train	v11_family	815
+M-AMD-N75-L_crop_0969-0381-1047_Vglut3	29	6	0		0	False	pelcofhc	train	v11_family	816
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	3	6	2	split	2	False	pelcofhc	train	v11_family	332
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	333
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	335
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	336
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	356
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	357
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	358
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	359
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	360
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	361
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	13	6	2	merge	2	False	pelcofhc	train	v11_family	402
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	14	6	6	merge	6	True	pelcofhc	train	v11_family	362
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	15	6	6	merge	6	True	pelcofhc	train	v11_family	403
+M-AMD-N75-L_crop_0998-0602-0457_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	399
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	661
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	662
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	663
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	664
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	665
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	9	6	1	merge	1	False	pelcofhc	train	v11_family	739
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	666
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	667
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	668
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	669
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	694
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	15	6	1	merge	1	False	pelcofhc	train	v11_family	695
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	16	6	1	merge	1	False	pelcofhc	train	v11_family	696
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	697
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	699
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	698
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	20	6	4	merge	4	False	pelcofhc	train	v11_family	738
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	21	6	4	merge	4	False	pelcofhc	train	v11_family	722
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	22	6	1	merge	1	False	pelcofhc	train	v11_family	723
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	724
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	725
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	25	6	4	split	4	False	pelcofhc	train	v11_family	727
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	26	6	3	merge	3	False	pelcofhc	train	v11_family	737
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	27	6	3	merge	2	False	pelcofhc	train	v11_family	729
+M-AMD-N75-L_crop_1214-0910-0940_Vglut3	28	6	0		0	False	pelcofhc	train	v11_family	735
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	2	6	1	model_miss	1	False	pelcofhc	train	v11_family	264
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	3	6	5	merge	5	False	pelcofhc	train	v11_family	265
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	4	6	5	merge	5	False	pelcofhc	train	v11_family	321
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	266
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	268
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	269
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	292
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	293
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	10	6	6	merge	6	True	pelcofhc	train	v11_family	294
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	295
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	296
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	297
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	316
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	15	6	2	merge	2	False	pelcofhc	train	v11_family	317
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	16	6	3	merge	3	False	pelcofhc	train	v11_family	323
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	318
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	18	6	1	merge	1	False	pelcofhc	train	v11_family	319
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	19	6	5	merge	5	False	pelcofhc	train	v11_family	325
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	20	6	6	merge	5	True	pelcofhc	train	v11_family	328
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	21	6	3	merge	3	False	pelcofhc	train	v11_family	326
+M-AMD-N75-R_crop_0220-0761-0686_Vglut3	22	6	6	merge	6	True	pelcofhc	train	v11_family	320
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	3	6	0		0	False	pelcofhc	train	v11_family	88
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	102
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	107
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	109
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	104
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	8	6	1	split	1	False	pelcofhc	train	v11_family	105
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	9	6	6	merge	6	True	pelcofhc	train	v11_family	106
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	10	6	6	merge	6	True	pelcofhc	train	v11_family	99
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	11	6	6	merge	4	True	pelcofhc	train	v11_family	121
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	12	6	5	merge	4	False	pelcofhc	train	v11_family	120
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	119
+M-AMD-N75-R_crop_0340-0820-0333_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	125
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	1	6	6	model_miss	3	True	pelcofhc	train	v11_family	592
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	3	6	4	model_miss	2	False	pelcofhc	train	v11_family	523
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	4	6	1	model_miss	1	False	pelcofhc	train	v11_family	563
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	567
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	7	6	3	merge	3	False	pelcofhc	train	v11_family	594
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	564
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	9	6	6	merge	6	True	pelcofhc	train	v11_family	581
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	11	6	1	merge	1	False	pelcofhc	train	v11_family	566
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	12	6	0		0	False	pelcofhc	train	v11_family	577
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	578
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	579
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	15	6	6	merge	6	True	pelcofhc	train	v11_family	595
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	582
+M-AMD-N75-R_crop_0821-0728-0983_Vglut3	18	6	1	merge	1	False	pelcofhc	train	v11_family	583
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	252
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	5	6	1	merge	1	False	pelcofhc	train	v11_family	251
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	6	6	4	merge	4	False	pelcofhc	train	v11_family	333
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	7	6	4	merge	4	False	pelcofhc	train	v11_family	253
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	8	6	6	merge	6	True	pelcofhc	train	v11_family	334
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	9	6	4	merge	4	False	pelcofhc	train	v11_family	332
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	254
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	11	6	0		0	False	pelcofhc	train	v11_family	255
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	12	6	1	merge	1	False	pelcofhc	train	v11_family	279
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	13	6	1	merge	1	False	pelcofhc	train	v11_family	280
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	14	6	0		0	False	pelcofhc	train	v11_family	281
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	15	6	4	merge	4	False	pelcofhc	train	v11_family	282
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	16	6	6	merge	6	True	pelcofhc	train	v11_family	337
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	17	6	3	merge	3	False	pelcofhc	train	v11_family	335
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	18	6	4	merge	2	False	pelcofhc	train	v11_family	283
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	284
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	305
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	306
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	339
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	23	6	6	merge	6	True	pelcofhc	train	v11_family	307
+M-AMD-N75-R_crop_0934-1175-0590_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	308
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	3	6	2	model_miss	2	False	pelcofhc	train	v11_family	376
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	4	6	0		0	False	pelcofhc	train	v11_family	377
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	5	6	0		0	False	pelcofhc	train	v11_family	378
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	6	6	0		0	False	pelcofhc	train	v11_family	379
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	7	6	0		0	False	pelcofhc	train	v11_family	417
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	8	6	0		0	False	pelcofhc	train	v11_family	409
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	9	6	0		0	False	pelcofhc	train	v11_family	420
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	10	6	0		0	False	pelcofhc	train	v11_family	410
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	11	6	1	merge	1	False	pelcofhc	train	v11_family	411
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	12	6	2	merge	2	False	pelcofhc	train	v11_family	412
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	13	6	0		0	False	pelcofhc	train	v11_family	413
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	14	6	2	split	2	False	pelcofhc	train	v11_family	416
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	15	6	0		0	False	pelcofhc	train	v11_family	461
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	16	6	0		0	False	pelcofhc	train	v11_family	415
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	17	6	0		0	False	pelcofhc	train	v11_family	408
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	18	6	0		0	False	pelcofhc	train	v11_family	459
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	19	6	0		0	False	pelcofhc	train	v11_family	460
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	20	6	0		0	False	pelcofhc	train	v11_family	452
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	21	6	0		0	False	pelcofhc	train	v11_family	453
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	22	6	0		0	False	pelcofhc	train	v11_family	454
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	23	6	0		0	False	pelcofhc	train	v11_family	455
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	24	6	0		0	False	pelcofhc	train	v11_family	457
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	25	6	0		0	False	pelcofhc	train	v11_family	451
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	26	6	0		0	False	pelcofhc	train	v11_family	535
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	27	6	0		0	False	pelcofhc	train	v11_family	536
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	28	6	0		0	False	pelcofhc	train	v11_family	537
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	29	6	0		0	False	pelcofhc	train	v11_family	540
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	30	6	0		0	False	pelcofhc	train	v11_family	541
+M-AMD-N75-R_crop_0971-0966-0887_Vglut3	31	6	4	boundary	2	False	pelcofhc	train	v11_family	544
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	2	6	1	model_miss	1	False	pelcofhc	val	v11_family	105
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	3	6	0		0	False	pelcofhc	val	v11_family	98
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	4	6	0		0	False	pelcofhc	val	v11_family	99
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	5	6	0		0	False	pelcofhc	val	v11_family	100
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	6	6	0		0	False	pelcofhc	val	v11_family	156
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	7	6	0		0	False	pelcofhc	val	v11_family	157
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	8	6	0		0	False	pelcofhc	val	v11_family	158
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	9	6	0		0	False	pelcofhc	val	v11_family	160
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	10	6	0		0	False	pelcofhc	val	v11_family	153
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	11	6	0		0	False	pelcofhc	val	v11_family	154
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	12	6	0		0	False	pelcofhc	val	v11_family	155
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	13	6	1	merge	1	False	pelcofhc	val	v11_family	150
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	14	6	2	merge	2	False	pelcofhc	val	v11_family	151
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	15	6	0		0	False	pelcofhc	val	v11_family	152
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	16	6	0		0	False	pelcofhc	val	v11_family	195
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	17	6	0		0	False	pelcofhc	val	v11_family	190
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	18	6	6	merge	5	True	pelcofhc	val	v11_family	232
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	19	6	0		0	False	pelcofhc	val	v11_family	191
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	20	6	3	merge	3	False	pelcofhc	val	v11_family	231
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	21	6	6	merge	6	True	pelcofhc	val	v11_family	192
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	22	6	5	merge	5	False	pelcofhc	val	v11_family	194
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	23	6	5	merge	5	False	pelcofhc	val	v11_family	193
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	24	6	6	merge	6	True	pelcofhc	val	v11_family	230
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	25	6	6	merge	6	True	pelcofhc	val	v11_family	189
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	3	6	6	merge	5	True	pelcofhc	val	v11_family	108
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	4	6	6	merge	5	True	pelcofhc	val	v11_family	111
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	5	6	4	merge	3	False	pelcofhc	val	v11_family	245
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	6	6	6	merge	3	True	pelcofhc	val	v11_family	145
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	7	6	4	merge	3	False	pelcofhc	val	v11_family	146
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	8	6	0		0	False	pelcofhc	val	v11_family	112
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	9	6	5	merge	5	False	pelcofhc	val	v11_family	152
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	10	6	1	merge	1	False	pelcofhc	val	v11_family	153
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	11	6	4	split	2	False	pelcofhc	val	v11_family	155
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	12	6	3	split	3	False	pelcofhc	val	v11_family	154
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	13	6	0		0	False	pelcofhc	val	v11_family	156
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	14	6	5	merge	5	False	pelcofhc	val	v11_family	162
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	15	6	3	merge	3	False	pelcofhc	val	v11_family	161
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	16	6	2	merge	2	False	pelcofhc	val	v11_family	170
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	17	6	3	split	3	False	pelcofhc	val	v11_family	171
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	18	6	0		0	False	pelcofhc	val	v11_family	199
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	19	6	0		0	False	pelcofhc	val	v11_family	200
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	20	6	0		0	False	pelcofhc	val	v11_family	201
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	21	6	0		0	False	pelcofhc	val	v11_family	202
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	22	6	0		0	False	pelcofhc	val	v11_family	203
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	23	6	1	merge	1	False	pelcofhc	val	v11_family	204
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	24	6	1	merge	1	False	pelcofhc	val	v11_family	234
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	25	6	0		0	False	pelcofhc	val	v11_family	235
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	26	6	0		0	False	pelcofhc	val	v11_family	237
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	27	6	0		0	False	pelcofhc	val	v11_family	238
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	28	6	0		0	False	pelcofhc	val	v11_family	239
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	29	6	0		0	False	pelcofhc	val	v11_family	240
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	3	6	0		0	False	pelcofhc	val	v11_family	798
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	4	6	0		0	False	pelcofhc	val	v11_family	801
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	5	6	0		0	False	pelcofhc	val	v11_family	806
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	6	6	0		0	False	pelcofhc	val	v11_family	803
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	7	6	0		0	False	pelcofhc	val	v11_family	804
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	8	6	0		0	False	pelcofhc	val	v11_family	817
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	9	6	0		0	False	pelcofhc	val	v11_family	805
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	10	6	0		0	False	pelcofhc	val	v11_family	875
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	11	6	0		0	False	pelcofhc	val	v11_family	876
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	12	6	0		0	False	pelcofhc	val	v11_family	818
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	13	6	6	merge	4	True	pelcofhc	val	v11_family	819
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	14	6	1	merge	1	False	pelcofhc	val	v11_family	878
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	15	6	0		0	False	pelcofhc	val	v11_family	880
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	16	6	0		0	False	pelcofhc	val	v11_family	881
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	17	6	0		0	False	pelcofhc	val	v11_family	825
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	18	6	0		0	False	pelcofhc	val	v11_family	826
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	19	6	3	split	3	False	pelcofhc	val	v11_family	827
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	20	6	0		0	False	pelcofhc	val	v11_family	828
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	21	6	0		0	False	pelcofhc	val	v11_family	829
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	22	6	4	merge	2	False	pelcofhc	val	v11_family	830
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	23	6	4	merge	4	False	pelcofhc	val	v11_family	888
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	25	6	2	merge	1	False	pelcofhc	val	v11_family	887
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	2	6	0		0	False	pelcofhc	val	v11_family	4
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	3	6	0		0	False	pelcofhc	val	v11_family	5
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	4	6	1	merge	1	False	pelcofhc	val	v11_family	6
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	5	6	6	boundary	5	True	pelcofhc	val	v11_family	141
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	6	6	1	merge	1	False	pelcofhc	val	v11_family	139
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	7	6	0		0	False	pelcofhc	val	v11_family	15
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	8	6	0		0	False	pelcofhc	val	v11_family	16
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	9	6	0		0	False	pelcofhc	val	v11_family	17
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	10	6	0		0	False	pelcofhc	val	v11_family	20
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	11	6	0		0	False	pelcofhc	val	v11_family	19
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	12	6	0		0	False	pelcofhc	val	v11_family	21
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	13	6	0		0	False	pelcofhc	val	v11_family	22
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	14	6	0		0	False	pelcofhc	val	v11_family	23
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	15	6	0		0	False	pelcofhc	val	v11_family	80
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	16	6	0		0	False	pelcofhc	val	v11_family	81
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	17	6	0		0	False	pelcofhc	val	v11_family	82
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	18	6	0		0	False	pelcofhc	val	v11_family	83
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	19	6	0		0	False	pelcofhc	val	v11_family	84
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	20	6	0		0	False	pelcofhc	val	v11_family	85
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	21	6	0		0	False	pelcofhc	val	v11_family	86
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	22	6	0		0	False	pelcofhc	val	v11_family	87
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	23	6	0		0	False	pelcofhc	val	v11_family	88
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	24	6	0		0	False	pelcofhc	val	v11_family	89
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	25	6	0		0	False	pelcofhc	val	v11_family	131
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	26	6	0		0	False	pelcofhc	val	v11_family	132
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	27	6	0		0	False	pelcofhc	val	v11_family	133
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	2	6	1	split	1	False	pelcofhc	val	v11_family	622
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	3	6	0		0	False	pelcofhc	val	v11_family	670
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	4	6	0		0	False	pelcofhc	val	v11_family	671
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	5	6	6	merge	6	True	pelcofhc	val	v11_family	672
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	6	6	1	boundary	1	False	pelcofhc	val	v11_family	673
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	7	6	0		0	False	pelcofhc	val	v11_family	674
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	8	6	0		0	False	pelcofhc	val	v11_family	675
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	9	6	2	merge	2	False	pelcofhc	val	v11_family	676
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	10	6	2	merge	2	False	pelcofhc	val	v11_family	677
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	11	6	2	merge	2	False	pelcofhc	val	v11_family	788
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	12	6	0		0	False	pelcofhc	val	v11_family	700
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	13	6	0		0	False	pelcofhc	val	v11_family	701
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	14	6	6	merge	6	True	pelcofhc	val	v11_family	790
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	15	6	2	merge	2	False	pelcofhc	val	v11_family	702
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	16	6	5	merge	5	False	pelcofhc	val	v11_family	703
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	17	6	1	merge	1	False	pelcofhc	val	v11_family	704
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	18	6	5	merge	5	False	pelcofhc	val	v11_family	744
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	19	6	4	merge	4	False	pelcofhc	val	v11_family	792
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	20	6	0		0	False	pelcofhc	val	v11_family	746
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	21	6	2	merge	2	False	pelcofhc	val	v11_family	747
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	22	6	6	merge	6	True	pelcofhc	val	v11_family	793
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	23	6	1	merge	1	False	pelcofhc	val	v11_family	748
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	24	6	0		0	False	pelcofhc	val	v11_family	749
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	25	6	0		0	False	pelcofhc	val	v11_family	782
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	26	6	0		0	False	pelcofhc	val	v11_family	784
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	3	6	0		0	False	pelcofhc	val	v11_family	250
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	4	6	0		0	False	pelcofhc	val	v11_family	245
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	5	6	0		0	False	pelcofhc	val	v11_family	246
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	6	6	0		0	False	pelcofhc	val	v11_family	247
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	7	6	3	merge	3	False	pelcofhc	val	v11_family	270
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	8	6	1	merge	1	False	pelcofhc	val	v11_family	273
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	9	6	0		0	False	pelcofhc	val	v11_family	274
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	10	6	0		0	False	pelcofhc	val	v11_family	275
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	11	6	0		0	False	pelcofhc	val	v11_family	276
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	12	6	0		0	False	pelcofhc	val	v11_family	277
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	13	6	2	merge	2	False	pelcofhc	val	v11_family	278
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	14	6	2	merge	2	False	pelcofhc	val	v11_family	298
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	15	6	0		0	False	pelcofhc	val	v11_family	299
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	16	6	0		0	False	pelcofhc	val	v11_family	300
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	17	6	0		0	False	pelcofhc	val	v11_family	301
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	18	6	0		0	False	pelcofhc	val	v11_family	302
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	19	6	5	boundary	4	False	pelcofhc	val	v11_family	303
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	20	6	0		0	False	pelcofhc	val	v11_family	304
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	21	6	0		0	False	pelcofhc	val	v11_family	322
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	22	6	0		0	False	pelcofhc	val	v11_family	323
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	23	6	0		0	False	pelcofhc	val	v11_family	324
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	24	6	0		0	False	pelcofhc	val	v11_family	325
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	2	6	4	model_miss	4	False	pelcofhc	val	v12_family	105
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	3	6	0		0	False	pelcofhc	val	v12_family	98
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	4	6	0		0	False	pelcofhc	val	v12_family	99
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	5	6	0		0	False	pelcofhc	val	v12_family	100
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	6	6	0		0	False	pelcofhc	val	v12_family	156
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	7	6	0		0	False	pelcofhc	val	v12_family	157
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	8	6	0		0	False	pelcofhc	val	v12_family	158
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	9	6	0		0	False	pelcofhc	val	v12_family	160
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	10	6	0		0	False	pelcofhc	val	v12_family	153
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	11	6	0		0	False	pelcofhc	val	v12_family	154
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	12	6	0		0	False	pelcofhc	val	v12_family	155
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	13	6	1	merge	1	False	pelcofhc	val	v12_family	150
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	14	6	4	merge	3	False	pelcofhc	val	v12_family	151
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	15	6	0		0	False	pelcofhc	val	v12_family	152
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	16	6	0		0	False	pelcofhc	val	v12_family	195
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	17	6	0		0	False	pelcofhc	val	v12_family	190
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	18	6	6	merge	6	True	pelcofhc	val	v12_family	232
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	19	6	0		0	False	pelcofhc	val	v12_family	191
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	20	6	3	merge	3	False	pelcofhc	val	v12_family	231
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	21	6	6	merge	6	True	pelcofhc	val	v12_family	192
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	22	6	4	merge	4	False	pelcofhc	val	v12_family	194
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	23	6	3	merge	3	False	pelcofhc	val	v12_family	193
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	24	6	6	merge	6	True	pelcofhc	val	v12_family	230
+M-AMD-N140-L_crop_0281-0404-0377_Vglut3	25	6	6	merge	6	True	pelcofhc	val	v12_family	189
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	3	6	6	merge	4	True	pelcofhc	val	v12_family	108
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	4	6	4	merge	2	False	pelcofhc	val	v12_family	111
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	5	6	3	merge	3	False	pelcofhc	val	v12_family	245
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	6	6	5	merge	5	False	pelcofhc	val	v12_family	145
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	7	6	4	merge	4	False	pelcofhc	val	v12_family	146
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	8	6	0		0	False	pelcofhc	val	v12_family	112
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	9	6	2	split	1	False	pelcofhc	val	v12_family	152
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	10	6	6	merge	5	True	pelcofhc	val	v12_family	153
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	11	6	2	split	1	False	pelcofhc	val	v12_family	155
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	12	6	1	merge	1	False	pelcofhc	val	v12_family	154
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	13	6	0		0	False	pelcofhc	val	v12_family	156
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	14	6	6	merge	6	True	pelcofhc	val	v12_family	162
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	15	6	4	merge	4	False	pelcofhc	val	v12_family	161
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	16	6	0		0	False	pelcofhc	val	v12_family	170
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	17	6	1	split	1	False	pelcofhc	val	v12_family	171
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	18	6	0		0	False	pelcofhc	val	v12_family	199
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	19	6	0		0	False	pelcofhc	val	v12_family	200
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	20	6	0		0	False	pelcofhc	val	v12_family	201
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	21	6	0		0	False	pelcofhc	val	v12_family	202
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	22	6	0		0	False	pelcofhc	val	v12_family	203
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	23	6	0		0	False	pelcofhc	val	v12_family	204
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	24	6	0		0	False	pelcofhc	val	v12_family	234
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	25	6	0		0	False	pelcofhc	val	v12_family	235
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	26	6	0		0	False	pelcofhc	val	v12_family	237
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	27	6	0		0	False	pelcofhc	val	v12_family	238
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	28	6	0		0	False	pelcofhc	val	v12_family	239
+M-AMD-N140-R_crop_0652-0968-0287_Vglut3	29	6	0		0	False	pelcofhc	val	v12_family	240
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	3	6	0		0	False	pelcofhc	val	v12_family	798
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	4	6	0		0	False	pelcofhc	val	v12_family	801
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	5	6	0		0	False	pelcofhc	val	v12_family	806
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	6	6	0		0	False	pelcofhc	val	v12_family	803
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	7	6	0		0	False	pelcofhc	val	v12_family	804
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	8	6	1	split	1	False	pelcofhc	val	v12_family	817
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	9	6	0		0	False	pelcofhc	val	v12_family	805
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	10	6	0		0	False	pelcofhc	val	v12_family	875
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	11	6	0		0	False	pelcofhc	val	v12_family	876
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	12	6	0		0	False	pelcofhc	val	v12_family	818
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	13	6	3	split	2	False	pelcofhc	val	v12_family	819
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	14	6	1	merge	1	False	pelcofhc	val	v12_family	878
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	15	6	1	split	1	False	pelcofhc	val	v12_family	880
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	16	6	0		0	False	pelcofhc	val	v12_family	881
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	17	6	0		0	False	pelcofhc	val	v12_family	825
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	18	6	0		0	False	pelcofhc	val	v12_family	826
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	19	6	1	split	1	False	pelcofhc	val	v12_family	827
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	20	6	0		0	False	pelcofhc	val	v12_family	828
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	21	6	0		0	False	pelcofhc	val	v12_family	829
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	22	6	2	merge	1	False	pelcofhc	val	v12_family	830
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	23	6	5	merge	5	False	pelcofhc	val	v12_family	888
+M-AMD-N142-L_crop_1038-0760-1065_Vglut3	25	6	2	merge	1	False	pelcofhc	val	v12_family	887
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	2	6	0		0	False	pelcofhc	val	v12_family	4
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	3	6	0		0	False	pelcofhc	val	v12_family	5
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	4	6	0		0	False	pelcofhc	val	v12_family	6
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	5	6	6	model_miss	3	True	pelcofhc	val	v12_family	141
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	6	6	0		0	False	pelcofhc	val	v12_family	139
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	7	6	0		0	False	pelcofhc	val	v12_family	15
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	8	6	0		0	False	pelcofhc	val	v12_family	16
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	9	6	0		0	False	pelcofhc	val	v12_family	17
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	10	6	0		0	False	pelcofhc	val	v12_family	20
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	11	6	0		0	False	pelcofhc	val	v12_family	19
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	12	6	0		0	False	pelcofhc	val	v12_family	21
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	13	6	0		0	False	pelcofhc	val	v12_family	22
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	14	6	0		0	False	pelcofhc	val	v12_family	23
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	15	6	0		0	False	pelcofhc	val	v12_family	80
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	16	6	0		0	False	pelcofhc	val	v12_family	81
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	17	6	0		0	False	pelcofhc	val	v12_family	82
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	18	6	0		0	False	pelcofhc	val	v12_family	83
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	19	6	0		0	False	pelcofhc	val	v12_family	84
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	20	6	0		0	False	pelcofhc	val	v12_family	85
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	21	6	0		0	False	pelcofhc	val	v12_family	86
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	22	6	0		0	False	pelcofhc	val	v12_family	87
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	23	6	0		0	False	pelcofhc	val	v12_family	88
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	24	6	0		0	False	pelcofhc	val	v12_family	89
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	25	6	0		0	False	pelcofhc	val	v12_family	131
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	26	6	0		0	False	pelcofhc	val	v12_family	132
+M-AMD-N142-R_crop_0768-1181-0098_Vglut3	27	6	0		0	False	pelcofhc	val	v12_family	133
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	2	6	2	merge	1	False	pelcofhc	val	v12_family	622
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	3	6	1	merge	1	False	pelcofhc	val	v12_family	670
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	4	6	0		0	False	pelcofhc	val	v12_family	671
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	5	6	6	merge	6	True	pelcofhc	val	v12_family	672
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	6	6	2	boundary	2	False	pelcofhc	val	v12_family	673
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	7	6	0		0	False	pelcofhc	val	v12_family	674
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	8	6	0		0	False	pelcofhc	val	v12_family	675
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	9	6	0		0	False	pelcofhc	val	v12_family	676
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	10	6	0		0	False	pelcofhc	val	v12_family	677
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	11	6	0		0	False	pelcofhc	val	v12_family	788
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	12	6	0		0	False	pelcofhc	val	v12_family	700
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	13	6	0		0	False	pelcofhc	val	v12_family	701
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	14	6	6	merge	6	True	pelcofhc	val	v12_family	790
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	15	6	4	merge	4	False	pelcofhc	val	v12_family	702
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	16	6	5	merge	5	False	pelcofhc	val	v12_family	703
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	17	6	0		0	False	pelcofhc	val	v12_family	704
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	18	6	5	merge	5	False	pelcofhc	val	v12_family	744
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	19	6	3	merge	3	False	pelcofhc	val	v12_family	792
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	20	6	0		0	False	pelcofhc	val	v12_family	746
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	21	6	0		0	False	pelcofhc	val	v12_family	747
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	22	6	6	merge	5	True	pelcofhc	val	v12_family	793
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	23	6	0		0	False	pelcofhc	val	v12_family	748
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	24	6	0		0	False	pelcofhc	val	v12_family	749
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	25	6	0		0	False	pelcofhc	val	v12_family	782
+M-AMD-N75-L_crop_0444-1157-0953_Vglut3	26	6	0		0	False	pelcofhc	val	v12_family	784
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	3	6	0		0	False	pelcofhc	val	v12_family	250
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	4	6	0		0	False	pelcofhc	val	v12_family	245
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	5	6	0		0	False	pelcofhc	val	v12_family	246
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	6	6	0		0	False	pelcofhc	val	v12_family	247
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	7	6	2	merge	2	False	pelcofhc	val	v12_family	270
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	8	6	0		0	False	pelcofhc	val	v12_family	273
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	9	6	0		0	False	pelcofhc	val	v12_family	274
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	10	6	0		0	False	pelcofhc	val	v12_family	275
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	11	6	0		0	False	pelcofhc	val	v12_family	276
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	12	6	0		0	False	pelcofhc	val	v12_family	277
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	13	6	1	merge	1	False	pelcofhc	val	v12_family	278
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	14	6	2	merge	2	False	pelcofhc	val	v12_family	298
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	15	6	0		0	False	pelcofhc	val	v12_family	299
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	16	6	0		0	False	pelcofhc	val	v12_family	300
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	17	6	0		0	False	pelcofhc	val	v12_family	301
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	18	6	0		0	False	pelcofhc	val	v12_family	302
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	19	6	6	boundary	5	True	pelcofhc	val	v12_family	303
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	20	6	0		0	False	pelcofhc	val	v12_family	304
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	21	6	0		0	False	pelcofhc	val	v12_family	322
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	22	6	0		0	False	pelcofhc	val	v12_family	323
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	23	6	0		0	False	pelcofhc	val	v12_family	324
+M-AMD-N75-R_crop_0227-1148-0614_Vglut3	24	6	0		0	False	pelcofhc	val	v12_family	325
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	5	6	0		0	False	v11_val	val	v11_family	7
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	6	6	0		0	False	v11_val	val	v11_family	1
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	7	6	0		0	False	v11_val	val	v11_family	6
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	8	6	0		0	False	v11_val	val	v11_family	2
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	9	6	6	merge	6	True	v11_val	val	v11_family	3
+G-LR-000234-L_crop_0636-1728-0590_Vglut3	3	6	0		0	False	v11_val	val	v11_family	1518
+G-LR-000234-L_crop_0636-1728-0590_Vglut3	4	6	0		0	False	v11_val	val	v11_family	1585
+G-LR-000234-L_crop_0636-1728-0590_Vglut3	5	6	0		0	False	v11_val	val	v11_family	1586
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	1	6	1	model_miss	1	False	v11_val	val	v11_family	1085
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	2	6	0		0	False	v11_val	val	v11_family	1086
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	3	6	0		0	False	v11_val	val	v11_family	1071
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	4	6	0		0	False	v11_val	val	v11_family	1072
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	6	6	4	model_miss	4	False	v11_val	val	v11_family	1073
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	7	6	0		0	False	v11_val	val	v11_family	1074
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	8	6	0		0	False	v11_val	val	v11_family	1059
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	9	6	0		0	False	v11_val	val	v11_family	1060
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	10	6	0		0	False	v11_val	val	v11_family	1061
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	11	6	0		0	False	v11_val	val	v11_family	1062
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	12	6	0		0	False	v11_val	val	v11_family	1063
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	13	6	0		0	False	v11_val	val	v11_family	1057
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	3	6	0		0	False	v11_val	val	v11_family	2654
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	4	6	0		0	False	v11_val	val	v11_family	2655
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	5	6	0		0	False	v11_val	val	v11_family	2656
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	6	6	0		0	False	v11_val	val	v11_family	2657
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	7	6	0		0	False	v11_val	val	v11_family	2658
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	8	6	0		0	False	v11_val	val	v11_family	2662
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	3	6	0		0	False	v11_val	val	v11_family	2213
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	4	6	0		0	False	v11_val	val	v11_family	2215
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	5	6	0		0	False	v11_val	val	v11_family	2216
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	6	6	0		0	False	v11_val	val	v11_family	2205
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	7	6	0		0	False	v11_val	val	v11_family	2206
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	8	6	0		0	False	v11_val	val	v11_family	2207
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	9	6	0		0	False	v11_val	val	v11_family	2208
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	10	6	0		0	False	v11_val	val	v11_family	2209
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	11	6	0		0	False	v11_val	val	v11_family	2198
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	12	6	0		0	False	v11_val	val	v11_family	2199
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	4	6	0		0	False	v11_val	val	v11_family	261
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	5	6	0		0	False	v11_val	val	v11_family	262
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	6	6	0		0	False	v11_val	val	v11_family	263
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	7	6	1	split	1	False	v11_val	val	v11_family	264
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	8	6	0		0	False	v11_val	val	v11_family	266
+G-LR-000234-R_crop_1344-0554-0668_Vglut3	2	6	0		0	False	v11_val	val	v11_family	825
+G-LR-000234-R_crop_1344-0554-0668_Vglut3	3	6	0		0	False	v11_val	val	v11_family	826
+G-LR-000234-R_crop_1344-0554-0668_Vglut3	4	6	0		0	False	v11_val	val	v11_family	827
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	2	6	6	model_miss	4	True	v11_val	val	v11_family	168
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	3	6	5	split	4	False	v11_val	val	v11_family	165
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	4	6	0		0	False	v11_val	val	v11_family	166
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	5	6	4	split	4	False	v11_val	val	v11_family	169
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	6	6	0		0	False	v11_val	val	v11_family	151
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	7	6	0		0	False	v11_val	val	v11_family	152
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	8	6	0		0	False	v11_val	val	v11_family	158
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	9	6	4	merge	3	False	v11_val	val	v11_family	155
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	10	6	3	merge	3	False	v11_val	val	v11_family	246
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	11	6	3	merge	3	False	v11_val	val	v11_family	156
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	12	6	3	merge	3	False	v11_val	val	v11_family	161
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	13	6	0		0	False	v11_val	val	v11_family	159
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	14	6	0		0	False	v11_val	val	v11_family	286
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	15	6	0		0	False	v11_val	val	v11_family	157
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	16	6	1	merge	1	False	v11_val	val	v11_family	236
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	17	6	3	merge	2	False	v11_val	val	v11_family	238
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	18	6	2	merge	2	False	v11_val	val	v11_family	239
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	19	6	1	merge	1	False	v11_val	val	v11_family	240
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	20	6	0		0	False	v11_val	val	v11_family	243
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	21	6	4	merge	4	False	v11_val	val	v11_family	232
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	22	6	6	merge	6	True	v11_val	val	v11_family	288
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	23	6	6	merge	6	True	v11_val	val	v11_family	172
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	24	6	3	merge	3	False	v11_val	val	v11_family	170
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	25	6	6	merge	4	True	v11_val	val	v11_family	289
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	26	6	1	merge	1	False	v11_val	val	v11_family	164
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	27	6	3	boundary	2	False	v11_val	val	v11_family	287
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	28	6	0		0	False	v11_val	val	v11_family	278
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	29	6	0		0	False	v11_val	val	v11_family	279
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	2	6	0		0	False	v11_val	val	v11_family	62
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	3	6	0		0	False	v11_val	val	v11_family	65
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	4	6	0		0	False	v11_val	val	v11_family	63
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	5	6	0		0	False	v11_val	val	v11_family	66
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	6	6	5	model_miss	5	False	v11_val	val	v11_family	64
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	7	6	0		0	False	v11_val	val	v11_family	67
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	8	6	0		0	False	v11_val	val	v11_family	73
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	9	6	0		0	False	v11_val	val	v11_family	68
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	10	6	0		0	False	v11_val	val	v11_family	69
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	11	6	0		0	False	v11_val	val	v11_family	72
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	13	6	0		0	False	v11_val	val	v11_family	74
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	14	6	0		0	False	v11_val	val	v11_family	70
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	15	6	0		0	False	v11_val	val	v11_family	71
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	16	6	1	merge	1	False	v11_val	val	v11_family	75
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	17	6	0		0	False	v11_val	val	v11_family	76
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	18	6	0		0	False	v11_val	val	v11_family	77
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	19	6	0		0	False	v11_val	val	v11_family	79
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	20	6	0		0	False	v11_val	val	v11_family	80
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	21	6	0		0	False	v11_val	val	v11_family	155
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	22	6	0		0	False	v11_val	val	v11_family	156
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	23	6	0		0	False	v11_val	val	v11_family	82
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	24	6	0		0	False	v11_val	val	v11_family	158
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	25	6	0		0	False	v11_val	val	v11_family	159
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	3	6	0		0	False	v11_val	val	v11_family	1083
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	4	6	0		0	False	v11_val	val	v11_family	1084
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	5	6	0		0	False	v11_val	val	v11_family	1085
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	6	6	0		0	False	v11_val	val	v11_family	1086
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	7	6	0		0	False	v11_val	val	v11_family	1087
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	8	6	0		0	False	v11_val	val	v11_family	1088
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	9	6	0		0	False	v11_val	val	v11_family	1089
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	10	6	1	split	1	False	v11_val	val	v11_family	1090
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	11	6	0		0	False	v11_val	val	v11_family	1091
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	12	6	0		0	False	v11_val	val	v11_family	1093
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	13	6	0		0	False	v11_val	val	v11_family	1096
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	14	6	0		0	False	v11_val	val	v11_family	1095
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	15	6	0		0	False	v11_val	val	v11_family	1094
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	16	6	0		0	False	v11_val	val	v11_family	1097
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	17	6	0		0	False	v11_val	val	v11_family	1098
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	18	6	0		0	False	v11_val	val	v11_family	1131
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	19	6	0		0	False	v11_val	val	v11_family	1134
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	20	6	0		0	False	v11_val	val	v11_family	1099
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	21	6	0		0	False	v11_val	val	v11_family	1133
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	22	6	0		0	False	v11_val	val	v11_family	1138
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	23	6	0		0	False	v11_val	val	v11_family	1137
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	2	6	0		0	False	v11_val	val	v11_family	399
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	3	6	0		0	False	v11_val	val	v11_family	400
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	4	6	0		0	False	v11_val	val	v11_family	401
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	5	6	0		0	False	v11_val	val	v11_family	423
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	6	6	0		0	False	v11_val	val	v11_family	424
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	7	6	0		0	False	v11_val	val	v11_family	425
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	8	6	0		0	False	v11_val	val	v11_family	426
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	9	6	0		0	False	v11_val	val	v11_family	427
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	10	6	0		0	False	v11_val	val	v11_family	457
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	11	6	0		0	False	v11_val	val	v11_family	458
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	12	6	0		0	False	v11_val	val	v11_family	459
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	13	6	0		0	False	v11_val	val	v11_family	455
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	14	6	0		0	False	v11_val	val	v11_family	456
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	15	6	0		0	False	v11_val	val	v11_family	482
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	16	6	0		0	False	v11_val	val	v11_family	483
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	17	6	0		0	False	v11_val	val	v11_family	484
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	18	6	0		0	False	v11_val	val	v11_family	485
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	19	6	0		0	False	v11_val	val	v11_family	486
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	20	6	0		0	False	v11_val	val	v11_family	487
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	21	6	0		0	False	v11_val	val	v11_family	529
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	22	6	0		0	False	v11_val	val	v11_family	530
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	23	6	0		0	False	v11_val	val	v11_family	531
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	1	6	6	model_miss	6	True	v11_val	val	v11_family	866
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	3	6	0		0	False	v11_val	val	v11_family	869
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	4	6	0		0	False	v11_val	val	v11_family	870
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	5	6	0		0	False	v11_val	val	v11_family	871
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	6	6	0		0	False	v11_val	val	v11_family	859
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	7	6	0		0	False	v11_val	val	v11_family	860
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	8	6	0		0	False	v11_val	val	v11_family	861
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	9	6	0		0	False	v11_val	val	v11_family	862
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	10	6	0		0	False	v11_val	val	v11_family	863
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	12	6	4	merge	4	False	v11_val	val	v11_family	846
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	13	6	0		0	False	v11_val	val	v11_family	853
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	14	6	1	merge	1	False	v11_val	val	v11_family	864
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	15	6	1	merge	1	False	v11_val	val	v11_family	865
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	16	6	0		0	False	v11_val	val	v11_family	854
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	17	6	2	merge	2	False	v11_val	val	v11_family	847
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	18	6	0		0	False	v11_val	val	v11_family	292
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	19	6	0		0	False	v11_val	val	v11_family	855
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	20	6	0		0	False	v11_val	val	v11_family	529
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	21	6	0		0	False	v11_val	val	v11_family	856
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	22	6	1	merge	1	False	v11_val	val	v11_family	502
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	23	6	6	merge	6	True	v11_val	val	v11_family	399
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	24	6	0		0	False	v11_val	val	v11_family	850
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	25	6	0		0	False	v11_val	val	v11_family	858
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	26	6	0		0	False	v11_val	val	v11_family	852
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	27	6	0		0	False	v11_val	val	v11_family	849
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	28	6	2	merge	2	False	v11_val	val	v11_family	851
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	30	6	4	merge	4	False	v11_val	val	v11_family	450
+M-LR-000171-R_apex_01_Vglut3	1	6	3	model_miss	3	False	v11_val	val	v11_family	22
+M-LR-000171-R_apex_01_Vglut3	2	6	0		0	False	v11_val	val	v11_family	17
+M-LR-000171-R_apex_01_Vglut3	3	6	3	model_miss	3	False	v11_val	val	v11_family	20
+M-LR-000171-R_apex_01_Vglut3	4	6	0		0	False	v11_val	val	v11_family	18
+M-LR-000171-R_apex_01_Vglut3	5	6	0		0	False	v11_val	val	v11_family	16
+M-LR-000171-R_apex_01_Vglut3	6	6	0		0	False	v11_val	val	v11_family	21
+M-LR-000171-R_apex_01_Vglut3	7	6	0		0	False	v11_val	val	v11_family	23
+M-LR-000171-R_apex_01_Vglut3	8	6	0		0	False	v11_val	val	v11_family	19
+M-LR-000171-R_apex_01_Vglut3	9	6	0		0	False	v11_val	val	v11_family	25
+M-LR-000171-R_apex_01_Vglut3	10	6	0		0	False	v11_val	val	v11_family	24
+M-LR-000171-R_apex_01_Vglut3	11	6	0		0	False	v11_val	val	v11_family	13
+M-LR-000171-R_apex_01_Vglut3	12	6	0		0	False	v11_val	val	v11_family	26
+M-LR-000171-R_apex_01_Vglut3	13	6	0		0	False	v11_val	val	v11_family	15
+M-LR-000171-R_apex_01_Vglut3	14	6	0		0	False	v11_val	val	v11_family	12
+M-LR-000171-R_apex_01_Vglut3	15	6	0		0	False	v11_val	val	v11_family	29
+M-LR-000171-R_apex_01_Vglut3	16	6	0		0	False	v11_val	val	v11_family	14
+M-LR-000171-R_apex_01_Vglut3	17	6	0		0	False	v11_val	val	v11_family	27
+M-LR-000171-R_apex_01_Vglut3	18	6	0		0	False	v11_val	val	v11_family	30
+M-LR-000171-R_apex_01_Vglut3	19	6	0		0	False	v11_val	val	v11_family	28
+M-LR-000171-R_apex_01_Vglut3	20	6	0		0	False	v11_val	val	v11_family	11
+M-LR-000171-R_apex_01_Vglut3	21	6	0		0	False	v11_val	val	v11_family	10
+M-LR-000171-R_apex_01_Vglut3	22	6	0		0	False	v11_val	val	v11_family	32
+M-LR-000171-R_apex_01_Vglut3	23	6	0		0	False	v11_val	val	v11_family	9
+M-LR-000171-R_apex_01_Vglut3	24	6	0		0	False	v11_val	val	v11_family	33
+M-LR-000171-R_apex_01_Vglut3	25	6	0		0	False	v11_val	val	v11_family	31
+M-LR-000171-R_apex_01_Vglut3	26	6	0		0	False	v11_val	val	v11_family	34
+M-LR-000171-R_apex_01_Vglut3	27	6	0		0	False	v11_val	val	v11_family	6
+M-LR-000171-R_apex_01_Vglut3	28	6	1	merge	1	False	v11_val	val	v11_family	5
+M-LR-000171-R_apex_01_Vglut3	29	6	0		0	False	v11_val	val	v11_family	8
+M-LR-000171-R_apex_01_Vglut3	30	6	1	merge	1	False	v11_val	val	v11_family	4
+M-LR-000171-R_apex_01_Vglut3	31	6	0		0	False	v11_val	val	v11_family	3
+M-LR-000171-R_apex_01_Vglut3	32	6	0		0	False	v11_val	val	v11_family	36
+M-LR-000171-R_apex_01_Vglut3	33	6	0		0	False	v11_val	val	v11_family	35
+M-LR-000171-R_apex_01_Vglut3	34	6	0		0	False	v11_val	val	v11_family	37
+M-LR-000171-R_apex_01_Vglut3	36	6	0		0	False	v11_val	val	v11_family	2
+M-LR-000171-R_apex_01_Vglut3	37	6	1	split	1	False	v11_val	val	v11_family	38
+M-LR-000171-R_apex_01_Vglut3	38	6	0		0	False	v11_val	val	v11_family	39
+M-LR-000171-R_apex_01_Vglut3	40	6	0		0	False	v11_val	val	v11_family	40
+M-LR-000171-R_apex_01_Vglut3	41	6	0		0	False	v11_val	val	v11_family	41
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	5	6	0		0	False	v11_val	val	v12_family	7
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	6	6	0		0	False	v11_val	val	v12_family	1
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	7	6	0		0	False	v11_val	val	v12_family	6
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	8	6	0		0	False	v11_val	val	v12_family	2
+G-EK-000233-L_crop_1257-1712-0943_Vglut3	9	6	6	merge	6	True	v11_val	val	v12_family	3
+G-LR-000234-L_crop_0636-1728-0590_Vglut3	3	6	0		0	False	v11_val	val	v12_family	1518
+G-LR-000234-L_crop_0636-1728-0590_Vglut3	4	6	0		0	False	v11_val	val	v12_family	1585
+G-LR-000234-L_crop_0636-1728-0590_Vglut3	5	6	0		0	False	v11_val	val	v12_family	1586
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	1	6	0		0	False	v11_val	val	v12_family	1085
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	2	6	0		0	False	v11_val	val	v12_family	1086
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	3	6	0		0	False	v11_val	val	v12_family	1071
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	4	6	0		0	False	v11_val	val	v12_family	1072
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	6	6	5	model_miss	5	False	v11_val	val	v12_family	1073
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	7	6	0		0	False	v11_val	val	v12_family	1074
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	8	6	0		0	False	v11_val	val	v12_family	1059
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	9	6	0		0	False	v11_val	val	v12_family	1060
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	10	6	0		0	False	v11_val	val	v12_family	1061
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	11	6	0		0	False	v11_val	val	v12_family	1062
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	12	6	0		0	False	v11_val	val	v12_family	1063
+G-LR-000234-L_crop_0758-1065-0321_Vglut3	13	6	0		0	False	v11_val	val	v12_family	1057
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	3	6	0		0	False	v11_val	val	v12_family	2654
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	4	6	0		0	False	v11_val	val	v12_family	2655
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	5	6	0		0	False	v11_val	val	v12_family	2656
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	6	6	0		0	False	v11_val	val	v12_family	2657
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	7	6	0		0	False	v11_val	val	v12_family	2658
+G-LR-000234-L_crop_1161-1186-1241_Vglut3	8	6	0		0	False	v11_val	val	v12_family	2662
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	3	6	0		0	False	v11_val	val	v12_family	2213
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	4	6	0		0	False	v11_val	val	v12_family	2215
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	5	6	0		0	False	v11_val	val	v12_family	2216
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	6	6	0		0	False	v11_val	val	v12_family	2205
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	7	6	0		0	False	v11_val	val	v12_family	2206
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	8	6	0		0	False	v11_val	val	v12_family	2207
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	9	6	0		0	False	v11_val	val	v12_family	2208
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	10	6	0		0	False	v11_val	val	v12_family	2209
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	11	6	0		0	False	v11_val	val	v12_family	2198
+G-LR-000234-L_crop_1287-1688-0999_Vglut3	12	6	0		0	False	v11_val	val	v12_family	2199
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	4	6	0		0	False	v11_val	val	v12_family	261
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	5	6	0		0	False	v11_val	val	v12_family	262
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	6	6	2	merge	1	False	v11_val	val	v12_family	263
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	7	6	1	split	1	False	v11_val	val	v12_family	264
+G-LR-000234-R_crop_0874-0165-0374_Vglut3	8	6	0		0	False	v11_val	val	v12_family	266
+G-LR-000234-R_crop_1344-0554-0668_Vglut3	2	6	0		0	False	v11_val	val	v12_family	825
+G-LR-000234-R_crop_1344-0554-0668_Vglut3	3	6	0		0	False	v11_val	val	v12_family	826
+G-LR-000234-R_crop_1344-0554-0668_Vglut3	4	6	0		0	False	v11_val	val	v12_family	827
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	2	6	6	model_miss	6	True	v11_val	val	v12_family	168
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	3	6	1	split	1	False	v11_val	val	v12_family	165
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	4	6	0		0	False	v11_val	val	v12_family	166
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	5	6	1	split	1	False	v11_val	val	v12_family	169
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	6	6	0		0	False	v11_val	val	v12_family	151
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	7	6	0		0	False	v11_val	val	v12_family	152
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	8	6	3	merge	3	False	v11_val	val	v12_family	158
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	9	6	5	merge	5	False	v11_val	val	v12_family	155
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	10	6	1	merge	1	False	v11_val	val	v12_family	246
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	11	6	4	merge	4	False	v11_val	val	v12_family	156
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	12	6	1	merge	1	False	v11_val	val	v12_family	161
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	13	6	1	merge	1	False	v11_val	val	v12_family	159
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	14	6	1	merge	1	False	v11_val	val	v12_family	286
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	15	6	1	merge	1	False	v11_val	val	v12_family	157
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	16	6	0		0	False	v11_val	val	v12_family	236
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	17	6	1	merge	1	False	v11_val	val	v12_family	238
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	18	6	1	merge	1	False	v11_val	val	v12_family	239
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	19	6	0		0	False	v11_val	val	v12_family	240
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	20	6	0		0	False	v11_val	val	v12_family	243
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	21	6	2	merge	2	False	v11_val	val	v12_family	232
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	22	6	5	merge	5	False	v11_val	val	v12_family	288
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	23	6	6	merge	5	True	v11_val	val	v12_family	172
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	24	6	3	merge	3	False	v11_val	val	v12_family	170
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	25	6	4	merge	4	False	v11_val	val	v12_family	289
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	26	6	1	merge	1	False	v11_val	val	v12_family	164
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	27	6	0		0	False	v11_val	val	v12_family	287
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	28	6	0		0	False	v11_val	val	v12_family	278
+M-AMD-000112-L_crop_0572-0367-0357_Vglut3	29	6	0		0	False	v11_val	val	v12_family	279
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	2	6	0		0	False	v11_val	val	v12_family	62
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	3	6	0		0	False	v11_val	val	v12_family	65
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	4	6	0		0	False	v11_val	val	v12_family	63
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	5	6	0		0	False	v11_val	val	v12_family	66
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	6	6	5	model_miss	5	False	v11_val	val	v12_family	64
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	7	6	0		0	False	v11_val	val	v12_family	67
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	8	6	0		0	False	v11_val	val	v12_family	73
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	9	6	0		0	False	v11_val	val	v12_family	68
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	10	6	0		0	False	v11_val	val	v12_family	69
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	11	6	0		0	False	v11_val	val	v12_family	72
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	13	6	0		0	False	v11_val	val	v12_family	74
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	14	6	0		0	False	v11_val	val	v12_family	70
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	15	6	0		0	False	v11_val	val	v12_family	71
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	16	6	0		0	False	v11_val	val	v12_family	75
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	17	6	0		0	False	v11_val	val	v12_family	76
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	18	6	0		0	False	v11_val	val	v12_family	77
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	19	6	0		0	False	v11_val	val	v12_family	79
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	20	6	0		0	False	v11_val	val	v12_family	80
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	21	6	0		0	False	v11_val	val	v12_family	155
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	22	6	0		0	False	v11_val	val	v12_family	156
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	23	6	0		0	False	v11_val	val	v12_family	82
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	24	6	0		0	False	v11_val	val	v12_family	158
+M-AMD-N142-R_crop_0477-0765-0124_Vglut3	25	6	0		0	False	v11_val	val	v12_family	159
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	3	6	0		0	False	v11_val	val	v12_family	1083
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	4	6	0		0	False	v11_val	val	v12_family	1084
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	5	6	0		0	False	v11_val	val	v12_family	1085
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	6	6	0		0	False	v11_val	val	v12_family	1086
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	7	6	0		0	False	v11_val	val	v12_family	1087
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	8	6	0		0	False	v11_val	val	v12_family	1088
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	9	6	0		0	False	v11_val	val	v12_family	1089
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	10	6	0		0	False	v11_val	val	v12_family	1090
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	11	6	0		0	False	v11_val	val	v12_family	1091
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	12	6	0		0	False	v11_val	val	v12_family	1093
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	13	6	0		0	False	v11_val	val	v12_family	1096
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	14	6	0		0	False	v11_val	val	v12_family	1095
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	15	6	0		0	False	v11_val	val	v12_family	1094
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	16	6	0		0	False	v11_val	val	v12_family	1097
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	17	6	0		0	False	v11_val	val	v12_family	1098
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	18	6	0		0	False	v11_val	val	v12_family	1131
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	19	6	0		0	False	v11_val	val	v12_family	1134
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	20	6	0		0	False	v11_val	val	v12_family	1099
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	21	6	0		0	False	v11_val	val	v12_family	1133
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	22	6	0		0	False	v11_val	val	v12_family	1138
+M-AMD-N142-R_crop_1213-0848-0665_Vglut3	23	6	0		0	False	v11_val	val	v12_family	1137
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	2	6	0		0	False	v11_val	val	v12_family	399
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	3	6	0		0	False	v11_val	val	v12_family	400
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	4	6	0		0	False	v11_val	val	v12_family	401
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	5	6	0		0	False	v11_val	val	v12_family	423
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	6	6	0		0	False	v11_val	val	v12_family	424
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	7	6	0		0	False	v11_val	val	v12_family	425
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	8	6	0		0	False	v11_val	val	v12_family	426
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	9	6	0		0	False	v11_val	val	v12_family	427
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	10	6	0		0	False	v11_val	val	v12_family	457
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	11	6	0		0	False	v11_val	val	v12_family	458
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	12	6	0		0	False	v11_val	val	v12_family	459
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	13	6	0		0	False	v11_val	val	v12_family	455
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	14	6	0		0	False	v11_val	val	v12_family	456
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	15	6	0		0	False	v11_val	val	v12_family	482
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	16	6	0		0	False	v11_val	val	v12_family	483
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	17	6	0		0	False	v11_val	val	v12_family	484
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	18	6	0		0	False	v11_val	val	v12_family	485
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	19	6	0		0	False	v11_val	val	v12_family	486
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	20	6	0		0	False	v11_val	val	v12_family	487
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	21	6	0		0	False	v11_val	val	v12_family	529
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	22	6	0		0	False	v11_val	val	v12_family	530
+M-AMD-N153-L_crop_0912-1329-0709_Vglut3	23	6	0		0	False	v11_val	val	v12_family	531
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	1	6	4	model_miss	4	False	v11_val	val	v12_family	866
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	3	6	0		0	False	v11_val	val	v12_family	869
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	4	6	0		0	False	v11_val	val	v12_family	870
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	5	6	0		0	False	v11_val	val	v12_family	871
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	6	6	0		0	False	v11_val	val	v12_family	859
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	7	6	0		0	False	v11_val	val	v12_family	860
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	8	6	0		0	False	v11_val	val	v12_family	861
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	9	6	0		0	False	v11_val	val	v12_family	862
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	10	6	0		0	False	v11_val	val	v12_family	863
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	12	6	4	merge	4	False	v11_val	val	v12_family	846
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	13	6	0		0	False	v11_val	val	v12_family	853
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	14	6	0		0	False	v11_val	val	v12_family	864
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	15	6	0		0	False	v11_val	val	v12_family	865
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	16	6	0		0	False	v11_val	val	v12_family	854
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	17	6	1	merge	1	False	v11_val	val	v12_family	847
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	18	6	0		0	False	v11_val	val	v12_family	292
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	19	6	0		0	False	v11_val	val	v12_family	855
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	20	6	0		0	False	v11_val	val	v12_family	529
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	21	6	0		0	False	v11_val	val	v12_family	856
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	22	6	2	merge	2	False	v11_val	val	v12_family	502
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	23	6	6	merge	6	True	v11_val	val	v12_family	399
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	24	6	0		0	False	v11_val	val	v12_family	850
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	25	6	0		0	False	v11_val	val	v12_family	858
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	26	6	0		0	False	v11_val	val	v12_family	852
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	27	6	0		0	False	v11_val	val	v12_family	849
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	28	6	1	merge	1	False	v11_val	val	v12_family	851
+M-AMD-N89-L_crop_1245-1102-1004_Vglut3	30	6	3	merge	3	False	v11_val	val	v12_family	450
+M-LR-000171-R_apex_01_Vglut3	1	6	1	model_miss	1	False	v11_val	val	v12_family	22
+M-LR-000171-R_apex_01_Vglut3	2	6	0		0	False	v11_val	val	v12_family	17
+M-LR-000171-R_apex_01_Vglut3	3	6	4	model_miss	4	False	v11_val	val	v12_family	20
+M-LR-000171-R_apex_01_Vglut3	4	6	0		0	False	v11_val	val	v12_family	18
+M-LR-000171-R_apex_01_Vglut3	5	6	0		0	False	v11_val	val	v12_family	16
+M-LR-000171-R_apex_01_Vglut3	6	6	0		0	False	v11_val	val	v12_family	21
+M-LR-000171-R_apex_01_Vglut3	7	6	0		0	False	v11_val	val	v12_family	23
+M-LR-000171-R_apex_01_Vglut3	8	6	0		0	False	v11_val	val	v12_family	19
+M-LR-000171-R_apex_01_Vglut3	9	6	0		0	False	v11_val	val	v12_family	25
+M-LR-000171-R_apex_01_Vglut3	10	6	0		0	False	v11_val	val	v12_family	24
+M-LR-000171-R_apex_01_Vglut3	11	6	0		0	False	v11_val	val	v12_family	13
+M-LR-000171-R_apex_01_Vglut3	12	6	0		0	False	v11_val	val	v12_family	26
+M-LR-000171-R_apex_01_Vglut3	13	6	0		0	False	v11_val	val	v12_family	15
+M-LR-000171-R_apex_01_Vglut3	14	6	0		0	False	v11_val	val	v12_family	12
+M-LR-000171-R_apex_01_Vglut3	15	6	1	model_miss	1	False	v11_val	val	v12_family	29
+M-LR-000171-R_apex_01_Vglut3	16	6	0		0	False	v11_val	val	v12_family	14
+M-LR-000171-R_apex_01_Vglut3	17	6	0		0	False	v11_val	val	v12_family	27
+M-LR-000171-R_apex_01_Vglut3	18	6	0		0	False	v11_val	val	v12_family	30
+M-LR-000171-R_apex_01_Vglut3	19	6	0		0	False	v11_val	val	v12_family	28
+M-LR-000171-R_apex_01_Vglut3	20	6	0		0	False	v11_val	val	v12_family	11
+M-LR-000171-R_apex_01_Vglut3	21	6	0		0	False	v11_val	val	v12_family	10
+M-LR-000171-R_apex_01_Vglut3	22	6	0		0	False	v11_val	val	v12_family	32
+M-LR-000171-R_apex_01_Vglut3	23	6	0		0	False	v11_val	val	v12_family	9
+M-LR-000171-R_apex_01_Vglut3	24	6	0		0	False	v11_val	val	v12_family	33
+M-LR-000171-R_apex_01_Vglut3	25	6	0		0	False	v11_val	val	v12_family	31
+M-LR-000171-R_apex_01_Vglut3	26	6	0		0	False	v11_val	val	v12_family	34
+M-LR-000171-R_apex_01_Vglut3	27	6	0		0	False	v11_val	val	v12_family	6
+M-LR-000171-R_apex_01_Vglut3	28	6	0		0	False	v11_val	val	v12_family	5
+M-LR-000171-R_apex_01_Vglut3	29	6	0		0	False	v11_val	val	v12_family	8
+M-LR-000171-R_apex_01_Vglut3	30	6	0		0	False	v11_val	val	v12_family	4
+M-LR-000171-R_apex_01_Vglut3	31	6	0		0	False	v11_val	val	v12_family	3
+M-LR-000171-R_apex_01_Vglut3	32	6	0		0	False	v11_val	val	v12_family	36
+M-LR-000171-R_apex_01_Vglut3	33	6	0		0	False	v11_val	val	v12_family	35
+M-LR-000171-R_apex_01_Vglut3	34	6	0		0	False	v11_val	val	v12_family	37
+M-LR-000171-R_apex_01_Vglut3	36	6	0		0	False	v11_val	val	v12_family	2
+M-LR-000171-R_apex_01_Vglut3	37	6	0		0	False	v11_val	val	v12_family	38
+M-LR-000171-R_apex_01_Vglut3	38	6	0		0	False	v11_val	val	v12_family	39
+M-LR-000171-R_apex_01_Vglut3	40	6	0		0	False	v11_val	val	v12_family	40
+M-LR-000171-R_apex_01_Vglut3	41	6	0		0	False	v11_val	val	v12_family	41

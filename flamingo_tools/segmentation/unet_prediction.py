@@ -18,6 +18,7 @@ from scipy import ndimage
 from bioimage_cpp.filters import gaussian_smoothing
 from bioimage_cpp.utils import Blocking
 
+from elf.parallel.size_filter import segmentation_filter
 from elf.wrapper import ThresholdWrapper, SimpleTransformationWrapper, SimpleTransformationWrapperWithHalo
 from elf.wrapper.base import MultiTransformationWrapper
 from elf.wrapper.resized_volume import ResizedVolume
@@ -601,6 +602,33 @@ def find_mask(
     return None
 
 
+def _size_filter(segmentation, min_size, block_shape, mask, n_threads):
+    """Set the objects with fewer than `min_size` voxels to 0 and relabel the other objects 1..n, in place.
+
+    The new ids keep the order of the old ids. Voxels outside `mask` do not change.
+    `elf.parallel.size_filter` is not used: with a mask, elf 0.9.2 maps the first kept object to 0 if no voxel in
+    the mask has the label 0, so it removes a valid object. This happens in a crop in which the watershed labels
+    every foreground voxel.
+    """
+    ids, counts = parallel.unique(
+        segmentation, return_counts=True, block_shape=block_shape, n_threads=n_threads, mask=mask, verbose=True,
+    )
+    kept = ids[(ids != 0) & (counts >= min_size)]
+
+    def relabel(block, block_mask):
+        index = np.searchsorted(kept, block)
+        is_kept = index < len(kept)
+        is_kept[is_kept] = kept[index[is_kept]] == block[is_kept]
+        relabeled = np.where(is_kept, index + 1, 0).astype(block.dtype)
+        if block_mask is not None:
+            relabeled[~block_mask] = block[~block_mask]
+        return relabeled
+
+    return segmentation_filter(
+        segmentation, segmentation, relabel, block_shape=block_shape, n_threads=n_threads, mask=mask, verbose=True,
+    )
+
+
 def distance_watershed_implementation(
     input_path: str,
     output_folder: Optional[str] = None,
@@ -719,12 +747,8 @@ def distance_watershed_implementation(
         n_threads=n_threads,
     )
 
-    # Apply size filter.
     if min_size > 0:
-        parallel.size_filter(
-            seg, seg, min_size=min_size, block_shape=block_shape, mask=mask,
-            verbose=True, n_threads=n_threads, relabel=True,
-        )
+        _size_filter(seg, min_size, block_shape=block_shape, mask=mask, n_threads=n_threads)
 
     # Reshape to original shape if given.
     if original_shape is not None:

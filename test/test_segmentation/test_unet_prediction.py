@@ -520,7 +520,7 @@ class TestWatershedHalo(unittest.TestCase):
     # The seeds (normalized center distance < 0.4) lie 9-47 voxels before the face at z = 128.
     centers = [(100, 32, 32), (100, 32, 96), (156, 96, 32), (156, 96, 96)]
 
-    def _segment(self, tmp_dir, halo=None, distance_smoothing=0.0):
+    def _segment(self, tmp_dir, halo=None, distance_smoothing=0.0, min_size=0):
         from flamingo_tools.segmentation.unet_prediction import distance_watershed_implementation
 
         grid = np.meshgrid(*[np.arange(sh) for sh in self.shape], indexing="ij")
@@ -537,7 +537,7 @@ class TestWatershedHalo(unittest.TestCase):
             f.create_dataset("prediction", data=prediction, chunks=(1, 128, 128, 128))
         kwargs = {} if halo is None else {"halo": halo}
         distance_watershed_implementation(
-            path, tmp_dir, min_size=0, center_distance_threshold=0.4, boundary_distance_threshold=0.5,
+            path, tmp_dir, min_size=min_size, center_distance_threshold=0.4, boundary_distance_threshold=0.5,
             distance_smoothing=distance_smoothing, **kwargs
         )
         with open_file(os.path.join(tmp_dir, "segmentation.zarr"), "r") as f:
@@ -561,6 +561,41 @@ class TestWatershedHalo(unittest.TestCase):
             with self.subTest(distance_smoothing=distance_smoothing), tempfile.TemporaryDirectory() as tmp_dir:
                 cells, seg = self._segment(tmp_dir, halo=(2, 8, 8), distance_smoothing=distance_smoothing)
                 self.assertTrue(np.any(seg[cells > 0] == 0))
+
+    def test_size_filter_keeps_all_cells(self):
+        """The watershed labels every mask voxel here, so the mask has no voxel with label 0."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cells, seg = self._segment(tmp_dir, min_size=1)
+            self.assertEqual(np.unique(seg[seg > 0]).tolist(), list(range(1, len(self.centers) + 1)))
+            for cell_id in range(1, len(self.centers) + 1):
+                self.assertEqual(np.unique(seg[cells == cell_id]).tolist(), [cell_id])
+
+
+class TestSizeFilter(unittest.TestCase):
+    """The size filter keeps every large object, also if no voxel in the mask has label 0."""
+
+    def _segmentation(self):
+        seg = np.zeros((8, 32, 32), dtype="uint64")
+        seg[:, :8, :8] = 5
+        seg[:, :8, 10:18] = 7
+        seg[:, 20:28, :8] = 9
+        seg[0, 30, 30] = 3
+        return seg
+
+    def test_size_filter(self):
+        from flamingo_tools.segmentation.unet_prediction import _size_filter
+
+        seg = self._segmentation()
+        for use_mask in (True, False):
+            for min_size, kept in ((1, [3, 5, 7, 9]), (2, [5, 7, 9]), (10 ** 6, [])):
+                with self.subTest(use_mask=use_mask, min_size=min_size):
+                    mask = seg > 0 if use_mask else None
+                    out = _size_filter(seg.copy(), min_size, block_shape=(4, 8, 8), mask=mask, n_threads=2)
+                    # The kept objects get the ids 1..n in the order of their old ids.
+                    expected = np.zeros_like(seg)
+                    for new_id, old_id in enumerate(kept, 1):
+                        expected[seg == old_id] = new_id
+                    np.testing.assert_array_equal(out, expected)
 
 
 if __name__ == "__main__":

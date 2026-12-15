@@ -108,6 +108,114 @@ python apply_version.py record --base IHC_v12              # needs a build and a
 - Then update the readers (`util.COCHLEA_DICT`, `util.VALUE_DICT`, `plot_mwfls.SYNAPSE_MODELS`,
   `run_evaluation.py`); `apply_version.py readers` prints the counts.
 
+## Model choice before step 6: `model_comparison.py`
+
+`model_comparison.py` compares IHC_v12 with IHC_v11 and its training iterations before the choice of the base.
+The groups are `v11` (the production weights: IHC_v11, IHC_v11b, IHC_v11b_pp1), `v11-x` (IHC_v11-1..4, 2026-07-28)
+and `v12-x` (IHC_v12-0..4, 2026-12-06). The spread of the v12 replicates is judged against the spread of v11-1..4.
+- v11-1..4 have the split of IHC_v11: 75 train and 14 val crops of the flat root `IHC_v11_2026-07`. Thus v11-1..4
+  and v12-0..4 are both seed replicates of one split.
+- The parameters of v11-1..4 come from a gridsearch on the old `IHC_v11_2026-07/val`, which overlaps their training
+  split. The v12 parameters come from V.
+- The split files of the v11 models name 25 crops by their names of 2026-07 (for example `G_EK_000233_L_crop_...`).
+  `--splits` cannot match these names. A check by hand puts all 25 on the same side as in IHC_v12, so no V crop is
+  in a training split.
+
+```
+python model_comparison.py v            # V: own best, LOAO choice, cross matrix, paired deltas, replicate spread
+python model_comparison.py planes       # T planes; reproduces the published keys of IHC_3D.json
+python model_comparison.py rows         # ihc_row_quality of the 4 T rows (about 1 min per row for the ellipsoids)
+python model_comparison.py stability    # count classes, their spread, pairwise instance agreement
+python model_comparison.py annotations  # annotated cells by source: shape, screen flags, contacts, volumes
+python model_comparison.py figures
+# After the cluster jobs (the sbatch files 2026-12-12_sbatch_*_model_comparison.sbatch in the repository root):
+python model_comparison.py v -r v11-1=<folder> ... v11-ens=<folder> v12-ens=<folder> --splits <split folder>
+python model_comparison.py cells --crops <crop prediction folder> --splits <split folder>
+# The second grid (min_size 1000, one result folder per block of center thresholds), only the models with
+# results on it. The folders of the first grids (min_size 0) are not merged with it:
+python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <split folder> \
+    -r v11=<block 1>,<block 2>,<block 3>,<block 4> v11-ens=<...> v12-ens=<...>
+# Does the V choice transfer to a new source? The same folders:
+python model_comparison.py validity --label V2 --splits <split folder> -r v11=<...> v11-ens=<...> v12-ens=<...>
+# The T sweep of v12-ens (2026-12-14_sbatch_*_IHC_v12-ens_T_sweep.sbatch), with the V scores of its combinations
+# from the second grid:
+python model_comparison.py sweep --sweep <sweep download> --splits <split folder> -r v11=<...> v12-ens=<...>
+```
+
+- `-r <model>=<folder>,<folder>` merges the result folders of one model. A combination in more than one folder is
+  kept once; the step prints the largest Dice difference of the repeats. All folders must come from one search
+  setting (`min_size`, `fg_threshold`); else the step raises an error.
+- The gridsearch scores the segmentation after the size filter. The first grids (until 2026-12-13) used
+  min_size 0; the production segment jobs use 1000. At the same model and parameters, the per-crop Dice of the two
+  differs by -0.14 to +0.22, and the mean by -0.025 to +0.017 per model. Thus the decision uses the second grid,
+  with min_size 1000 (the default of `gridsearch_ihc.py` since 2026-12-13).
+- Until 2026-12-13 the size filter of the watershed (elf `parallel.size_filter` with a mask) also removed one valid
+  cell in a crop in which the watershed labels every foreground voxel. The crop predictions of 2026-12-12 (step
+  `cells`) have this error. The gridsearch results of min_size 0 do not.
+- The step `v` compares the models on the combinations that all of them have (the shared grid). The column
+  `edges` of the summary names each parameter whose best value on the shared grid is at a grid edge
+  (`gridsearch.grid_edges`); `full_edges` does the same for the full grid of the model. If a best combination is
+  at an edge, extend the grid before a decision: the first grids (center 0.4 to 0.7, smoothing up to 1.0) put the
+  best combination of v11, v11-ens and v12-ens at the same corner.
+- Searches from 2026-12-13 on also record the instance F1 at IoU 0.5 per combination. The step `v` then reports
+  the F1 at the combination that the Dice chooses (`own_f1`, `loao_f1`), with paired deltas. The mean F1 is NaN
+  if a chosen combination has no F1.
+- The paired deltas (`gridsearch.animal_delta`) give the 95% CI from resampling the animals
+  (`ci_low`, `ci_high`), the t-interval over the per-animal means (`t_low`, `t_high`), the number of animals
+  with a positive delta and the p-value of the exact sign-flip test of the per-animal means (`p_signflip`, all 2^n
+  sign patterns). With 9 animals or fewer the bootstrap CI is too narrow; the t-interval and the sign-flip test are
+  checks. The sign-flip p-value cannot go below 2 / 2^n (0.0039 for 9 animals).
+- The measure `loao_vs_production` compares the LOAO score of a model with the reference at its production
+  combination (MODELS). For v11 this is 0.7/0.6/1.0 (IHC_v11b), chosen before V existed. The LOAO score of a model
+  with a flat Dice surface follows noise, so the LOAO of v11 is below v11 at 0.7/0.6/1.0 on the second grid.
+- The step `v` also writes the combination that each LOAO fold chooses (`<label>_loao_choices`), the best Dice per
+  center threshold (`<label>_center_profile`) and the LOAO deltas on the sub-grids of `SUBGRIDS`
+  (`<label>_subgrids`). A result that holds on all sub-grids does not depend on single grid values.
+- An extrapolation of the grid does not replace a search. A test on the 6 models with center 0.3 predicted their
+  results at 0.3 from center 0.4 to 0.7: the error of the best mean Dice was up to 0.02, and the predicted best
+  boundary and smoothing were wrong for 4 of 6 models. A linear interpolation is accurate along the smoothing
+  (error 0.002 or less), but not along the boundary threshold, whose peak is narrower than the step 0.1.
+- The LOAO score chooses the parameters for the crops of one animal on the crops of the other animals. The own
+  best combination is chosen on the scored crops, so it is optimistic.
+- The step `validity` tests the transfer of the V choice to a new source. The sources (`domains`) are the PELCOfHC
+  annotations and the mouse and gerbil annotations of IHC_v11. Per model it writes `<label>_validity_*`:
+  - `per_crop`: the Dice and F1 per crop at the V choice, the LOAO and LOSO choices, `DEFAULT` (0.5/0.6/0.6, the
+    IHC default of slurm-workflows) and 0.7/0.6/1.0.
+  - `domains`: the best combination per source, its plateau (the combinations within 0.005 and 0.01 Dice of the
+    best), and the ranks of the V choice and of `DEFAULT`.
+  - `loso`: the choice on two sources and its score on the third (leave one source out).
+  - `against_default`: the paired deltas against `DEFAULT` (own, LOAO, LOSO).
+  - `influence`: the V choice without each crop.
+  - `selection`: the result of the gridsearch selection rule (`gridsearch.select_combination`).
+  - `sources`: the source and the animal per crop, the `--sources` file of `gridsearch_ihc.py` for these crops.
+- LOAO cannot show a choice that depends on one source if the source has more animals than one fold leaves out.
+  On V, each LOAO fold keeps at least 4 of the 6 PELCOfHC crops, and they decide the sharp optimum of v12-ens.
+  Leave one source out shows it: the choice on two sources beats `DEFAULT` on only 1 of 3 sources.
+- The step `planes` also scores the subset `no_overlap`. It removes the points and objects in the 3 T crops of
+  M_LR_000226_L, which are training data of IHC_v11 and IHC_v12 (`frozen_test.overlap_mask`).
+- The per-object tables (`rows_objects`, `rows_windows`, `annotations_cells`, `annotations_volumes`, `cells_cells`)
+  stay in the output folder (`-o`). The other tables go to `results/` and to the output folder. With `--models`,
+  the step `rows` replaces only the rows of these models. Run `stability` with all models.
+- The step `sweep` scores the T sweep of v12-ens: the production watershed of one prediction per T cochlea at
+  several combinations. Each combination folder has the MoBIE default table and the T planes, but no segmentation.
+  - The rows are replayed with the settings of the IHC_v12-ens entry of the cochlea, along its row path
+    (`replay_row`).
+  - Without the segmentation there are no ellipsoids, so the screen gives no class 'shape'. `flagged_no_shape` is
+    thus lower than the flagged count of the step `rows`. The classes 'merged' and 'fragment' do not change.
+  - The error events count a split cell once (`comparison_utils.error_events`).
+  - The combinations 0.35/0.55/1.5 and 0.5/0.6/0.6 must give the two earlier T runs of v12-ens again. The step
+    prints the check.
+  - Tables: `T_sweep_rows` (per cochlea and combination), `T_sweep_planes`, `T_sweep_summary` (per combination;
+    with `-r` also the V Dice, its rank, the Dice per source and the paired delta against `DEFAULT`) and
+    `T_sweep_factors` (per parameter: the highest minus the lowest value, the other two parameters fixed).
+- v11-1..4 have no processing entry. The step `rows` replays them with the `label_components` settings of the
+  IHC_v12-0 entry of the cochlea. The path components are the seed components along the IHC_v12-0 row path. The S3
+  component numbers of v11-1..4 come from an older labeling and do not map to the seed components.
+- The production row of IHC_v11b in M_LR_000226_L has only component 1 and is about 530 um shorter than the other
+  rows. Compare its count in this cochlea per path length, or with IHC_v11.
+- An exported ensemble (`model_utils.export_ensemble`) loads from its model folder: since #186,
+  `load_model_from_path` loads a folder like its file `best.pt`.
+
 ## Outputs and records
 
 - Local output folder: `version_source.version_output(<base>)`. It holds the base copies (`base/`), the versions in
@@ -138,6 +246,8 @@ python apply_version.py record --base IHC_v12              # needs a build and a
 | `apply_version.py` | CLI of the application |
 | `frozen_test.py` | CLI of T |
 | `shape_files.py` | CLI of the shape files |
+| `model_comparison.py` | CLI of the model comparison before step 6; panels in `model_comparison_figures.py` |
+| `comparison_utils.py` | pure helpers of the model comparison (tests: `test_model_comparison_utils.py`) |
 
 ## Shape files
 
