@@ -137,6 +137,9 @@ python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <s
     -r v11=<block 1>,<block 2>,<block 3>,<block 4> v11-ens=<...> v12-ens=<...>
 # Does the V choice transfer to a new source? The same folders:
 python model_comparison.py validity --label V2 --splits <split folder> -r v11=<...> v11-ens=<...> v12-ens=<...>
+# The T sweep of v12-ens (2026-12-14_sbatch_*_IHC_v12-ens_T_sweep.sbatch), with the V scores of its combinations
+# from the second grid:
+python model_comparison.py sweep --sweep <sweep download> --splits <split folder> -r v11=<...> v12-ens=<...>
 ```
 
 - `-r <model>=<folder>,<folder>` merges the result folders of one model. A combination in more than one folder is
@@ -193,6 +196,18 @@ python model_comparison.py validity --label V2 --splits <split folder> -r v11=<.
 - The per-object tables (`rows_objects`, `rows_windows`, `annotations_cells`, `annotations_volumes`, `cells_cells`)
   stay in the output folder (`-o`). The other tables go to `results/` and to the output folder. With `--models`,
   the step `rows` replaces only the rows of these models. Run `stability` with all models.
+- The step `sweep` scores the T sweep of v12-ens: the production watershed of one prediction per T cochlea at
+  several combinations. Each combination folder has the MoBIE default table and the T planes, but no segmentation.
+  - The rows are replayed with the settings of the IHC_v12-ens entry of the cochlea, along its row path
+    (`replay_row`).
+  - Without the segmentation there are no ellipsoids, so the screen gives no class 'shape'. `flagged_no_shape` is
+    thus lower than the flagged count of the step `rows`. The classes 'merged' and 'fragment' do not change.
+  - The error events count a split cell once (`comparison_utils.error_events`).
+  - The combinations 0.35/0.55/1.5 and 0.5/0.6/0.6 must give the two earlier T runs of v12-ens again. The step
+    prints the check.
+  - Tables: `T_sweep_rows` (per cochlea and combination), `T_sweep_planes`, `T_sweep_summary` (per combination;
+    with `-r` also the V Dice, its rank, the Dice per source and the paired delta against `DEFAULT`) and
+    `T_sweep_factors` (per parameter: the highest minus the lowest value, the other two parameters fixed).
 - v11-1..4 have no processing entry. The step `rows` replays them with the `label_components` settings of the
   IHC_v12-0 entry of the cochlea. The path components are the seed components along the IHC_v12-0 row path. The S3
   component numbers of v11-1..4 come from an older labeling and do not map to the seed components.

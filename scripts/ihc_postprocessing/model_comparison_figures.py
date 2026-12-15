@@ -297,6 +297,56 @@ def panel_agreement(output):
     ps.save_panel(fig, os.path.join(output, "T_agreement"))
 
 
+BOUNDARY_COLORS = {0.55: ps.COLORS["orange"], 0.6: ps.COLORS["blue"]}
+SWEEP_REFERENCE = "0.5/0.6/0.6"
+
+
+def panel_t_sweep(output):
+    """The T sweep of v12-ens, one color per boundary threshold.
+
+    Left: the error events of each combination per T cochlea, relative to 0.5/0.6/0.6 in the same cochlea (one
+    symbol per cochlea). Right: the mean V Dice against the error events on T (sum of the 4 cochleae).
+    """
+    rows = table("T_sweep_rows")
+    summary = table("T_sweep_summary")
+    if rows is None or summary is None:
+        return
+    order = summary.sort_values(["boundary_distance_threshold", "center_distance_threshold",
+                                 "distance_smoothing"])["combination"].tolist()
+    reference = rows[rows["combination"] == SWEEP_REFERENCE].set_index("cochlea")["error_events"]
+    relative = rows.assign(relative=rows["error_events"] / rows["cochlea"].map(reference))
+    has_v = "v_dice" in summary
+    fig, axes = ps.new_panel(170, 70, ncols=2 if has_v else 1,
+                             **({"gridspec_kw": {"width_ratios": [1.25, 1]}} if has_v else {}))
+    axes = np.atleast_1d(axes)
+    ax = axes[0]
+    ax.set_xlim(-0.6, len(order) - 0.4)
+    ax.set_ylim(*limits(relative["relative"].tolist() + [1.0]))
+    ax.axhline(1.0, color=ps.REFERENCE_COLOR, linestyle="--", linewidth=ps.AXIS_LINE_WIDTH, zorder=1)
+    for position, name in enumerate(order):
+        part = relative[relative["combination"] == name]
+        ps.dot_plot(ax, part["relative"].to_numpy(), position,
+                    BOUNDARY_COLORS[float(part["boundary_distance_threshold"].iloc[0])], mean_half_width=0.2)
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels(order, rotation=45, ha="right")
+    ax.set_xlabel(f"Center / boundary / smoothing (n = {rows['cochlea'].nunique()} cochleae each)")
+    ax.set_ylabel(f"Error events on the T rows\nrelative to {SWEEP_REFERENCE}")
+    handles = [Line2D([], [], marker="o", linestyle="", color=color, markersize=ps.MARKER_SIZE,
+                      label=f"boundary {boundary:g}") for boundary, color in BOUNDARY_COLORS.items()]
+    ax.legend(handles=handles, frameon=False, loc="upper right")
+    if has_v:
+        ax = axes[1]
+        x, y = summary["error_events"].to_numpy(float), summary["v_dice"].to_numpy(float)
+        ax.set_xlim(*limits(x, pad=0.15))
+        ax.set_ylim(*limits(y, pad=0.15))
+        colors = [BOUNDARY_COLORS[float(b)] for b in summary["boundary_distance_threshold"]]
+        ax.scatter(x, y, c=colors, s=ps.MARKER_SIZE ** 2, zorder=3)
+        ax.set_xlabel("Error events on T (4 cochleae)")
+        ax.set_ylabel("Mean Dice on V (19 crops)")
+        ps.label_points(ax, x, y, summary["combination"].tolist())
+    ps.save_panel(fig, os.path.join(output, "T_sweep"))
+
+
 def group_of(model):
     if model in ENSEMBLES:
         return "ensemble"
@@ -308,6 +358,6 @@ def main(output):
     os.makedirs(folder, exist_ok=True)
     with ps.style():
         for panel in (panel_v, panel_v2_deltas, panel_v2_center, panel_v2_validity, panel_t, panel_rows,
-                      panel_agreement):
+                      panel_agreement, panel_t_sweep):
             panel(folder)
     print(f"Panels in {folder}")

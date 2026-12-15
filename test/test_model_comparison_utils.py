@@ -153,6 +153,30 @@ class TestInstances(unittest.TestCase):
         self.assertEqual(classes["class"].tolist(), ["row", "near", "near_small", "far", "far_small"])
         self.assertAlmostEqual(classes["distance"].iloc[3], 50.0)
 
+    def test_error_events(self):
+        row = pd.DataFrame({
+            "class": ["normal", "fragment", "fragment", "merged", "fragment", "fragment", "fragment"],
+            "s": [0.0, 10.0, 18.0, 30.0, 60.0, 100.0, 120.0],
+            "n_rel": [1.0, 0.45, 0.5, 2.9, 0.3, 0.5, 0.5],
+            "n_cells": [1, 1, 1, 3, 1, 1, 1],
+        })
+        events = cu.error_events(row)
+        # Split: the halves at 10 and 18 um. Single: 60 um (40 um to the next fragment), 100 and 120 um (20 um
+        # apart). Merge: 3 cells count 2 errors.
+        self.assertEqual(events, {"merged": 1, "merge_errors": 2, "fragments": 5, "split_events": 1,
+                                  "single_fragments": 3, "error_events": 6})
+
+    def test_error_events_pairs_each_fragment_once(self):
+        row = pd.DataFrame({"class": ["fragment"] * 3, "s": [0.0, 8.0, 16.0], "n_rel": [0.5, 0.5, 0.5],
+                            "n_cells": [1, 1, 1]})
+        events = cu.error_events(row)
+        self.assertEqual((events["split_events"], events["single_fragments"]), (1, 1))
+
+    def test_parse_combination(self):
+        self.assertEqual(cu.parse_combination("c0.35_b0.55_s1.5"), (0.35, 0.55, 1.5))
+        with self.assertRaises(ValueError):
+            cu.parse_combination("c0.35_b0.55")
+
     def test_mean_subset_range(self):
         self.assertAlmostEqual(cu.mean_subset_range([1, 2, 3, 10], 3), 7.0)
         self.assertAlmostEqual(cu.mean_subset_range([1, 2, 3, 10], 4), 9.0)

@@ -1,10 +1,12 @@
-"""Pure helpers of model_comparison.py: gridsearch tables, instance matching between models and count classes.
+"""Pure helpers of model_comparison.py: gridsearch tables, instance matching between models, count classes and the
+error events of a row.
 
 The module imports no S3 or script code, so that the unit tests stay small.
 """
 import itertools
 import json
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -212,6 +214,54 @@ def count_classes(table, row_ids, path, max_distance, min_size):
     near = distance <= max_distance
     classes = np.select([in_row, near & large, near, large], ["row", "near", "near_small", "far"], "far_small")
     return pd.DataFrame({"class": classes, "distance": distance}, index=table.index)
+
+
+# Two fragments are the halves of one split cell if they are neighbours along the row path, at most
+# SPLIT_PAIR_DISTANCE um apart, and their summed relative size is a normal size (the size range of the pp1 screen).
+SPLIT_PAIR_DISTANCE = 12.0
+SPLIT_SIZE_SUM = (0.58, 1.42)
+
+
+def error_events(row):
+    """The segmentation errors of a row, from the classes of `ihc_row_quality`.
+
+    The screen flags both halves of a split cell, but only one instance for a merge of two cells. The error count
+    removes this double count:
+    - A 'merged' instance counts n_cells - 1 errors, at least 1.
+    - Two neighbouring 'fragment' instances (along the path, see SPLIT_PAIR_DISTANCE and SPLIT_SIZE_SUM) count 1
+      split. Each fragment is in one pair at most.
+    - Each other fragment counts 1 error.
+
+    Args:
+        row: The row instances (class not 'extra') with 'class', 's', 'n_rel' and 'n_cells'.
+
+    Returns:
+        Dict with 'merged', 'merge_errors', 'fragments', 'split_events', 'single_fragments' and 'error_events'.
+    """
+    merged = row[row["class"] == "merged"]
+    fragments = row[row["class"] == "fragment"].sort_values("s", kind="stable")
+    s, n_rel = fragments["s"].to_numpy(float), fragments["n_rel"].to_numpy(float)
+    used = np.zeros(len(fragments), dtype=bool)
+    splits = 0
+    for i in range(len(fragments) - 1):
+        j = i + 1
+        if used[i] or used[j] or s[j] - s[i] > SPLIT_PAIR_DISTANCE:
+            continue
+        if SPLIT_SIZE_SUM[0] <= n_rel[i] + n_rel[j] <= SPLIT_SIZE_SUM[1]:
+            used[i] = used[j] = True
+            splits += 1
+    merge_errors = int((merged["n_cells"] - 1).clip(lower=1).sum())
+    single = int((~used).sum())
+    return {"merged": len(merged), "merge_errors": merge_errors, "fragments": len(fragments), "split_events": splits,
+            "single_fragments": single, "error_events": merge_errors + splits + single}
+
+
+def parse_combination(name):
+    """The combination (center, boundary, smoothing) of a sweep folder 'c<center>_b<boundary>_s<smoothing>'."""
+    match = re.fullmatch(r"c([0-9.]+)_b([0-9.]+)_s([0-9.]+)", name)
+    if match is None:
+        raise ValueError(f"{name!r} is not a combination name 'c<center>_b<boundary>_s<smoothing>'.")
+    return tuple(float(value) for value in match.groups())
 
 
 def mean_subset_range(values, size):

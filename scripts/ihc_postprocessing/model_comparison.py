@@ -29,6 +29,10 @@ Steps:
   guide the row (`seed_path_components`).
 - stability: the count classes (row, near, far), their spread per group, and the pairwise instance agreement:
   within a replicate group, against v11b, between the groups, and of an ensemble against its members.
+- sweep: the T sweep of v12-ens (production watershed at several combinations on the 4 T cochleae): which
+  parameter changes the errors of the iDISCO rows? Rows replayed along the IHC_v12-ens row path, the row screen
+  without the class 'shape', the error events, the T planes, the V scores of the same combinations
+  (`step_sweep`). The combinations of the two earlier T runs must reproduce them.
 - annotations: the annotated cells of the IHC_v12 crops by source (shape, screen flags, contacts, volume against
   the model instance).
 - cells: the per-cell causes of `endpoints.instance_scores` for the crop predictions of the cluster job, and the
@@ -672,33 +676,43 @@ def plane_delta(measured, model, reference):
     return {"f1_delta": delta(names), "ci_low": low, "ci_high": high}
 
 
+def plane_annotations():
+    """The T planes of `evaluation_planes`, each with its annotated points."""
+    return [(info, pd.read_csv(info["path"]).drop(columns=["index", "axis-0"], errors="ignore"))
+            for info in evaluation_planes()]
+
+
+def subset_scores(labels, annotations, plane_info):
+    """The `score_plane` scores of the row labels of a plane, for the subsets 'all' and 'no_overlap'."""
+    name, cochlea, z = plane_info["name"], plane_info["cochlea"], plane_info["z"]
+    drop_points, drop_labels = overlap_mask(cochlea, z, labels, annotations[["axis-1", "axis-2"]].values)
+    check_overlap(name, drop_points)
+    reduced = np.where(np.isin(labels, drop_labels), 0, labels)
+    return {"all": score_plane(labels, annotations),
+            "no_overlap": score_plane(reduced, annotations[~drop_points].reset_index(drop=True))}
+
+
 def step_planes(output):
     cache = os.path.join(output, "cache")
     os.makedirs(cache, exist_ok=True)
     with open(ACCURACY) as f:
         published = json.load(f)
     rows = []
-    for plane_info in evaluation_planes():
+    for plane_info, annotations in plane_annotations():
         name, cochlea, z = plane_info["name"], plane_info["cochlea"], plane_info["z"]
-        annotations = pd.read_csv(plane_info["path"]).drop(columns=["index", "axis-0"], errors="ignore")
-        points = annotations[["axis-1", "axis-2"]].values
         for model in PLANE_MODELS:
             segmentation = source(model)
             plane = read_volume(cochlea, segmentation, z, os.path.join(cache, f"{cochlea}_{segmentation}_z{z}.tif"))
             labels = np.where(np.isin(plane, s3_row_ids(cochlea, segmentation)), plane, 0).astype("int64")
-            scores = score_plane(labels, annotations)
+            scores = subset_scores(labels, annotations, plane_info)
             key = segmentation[len("IHC_"):]
             equal = np.nan
             if key in published and name in published[key]["crops"]:
                 index = published[key]["crops"].index(name)
-                equal = all(scores[c] == published[key][c][index] for c in ("tp", "fp", "fn"))
+                equal = all(scores["all"][c] == published[key][c][index] for c in ("tp", "fp", "fn"))
             info = {"name": name, "cochlea": cochlea, "z": z, "model": model, "group": group(model)}
-            rows.append({**info, "subset": "all", **scores, "published_equal": equal})
-            drop_points, drop_labels = overlap_mask(cochlea, z, labels, points)
-            check_overlap(name, drop_points)
-            reduced = np.where(np.isin(labels, drop_labels), 0, labels)
-            rows.append({**info, "subset": "no_overlap",
-                         **score_plane(reduced, annotations[~drop_points].reset_index(drop=True))})
+            rows.append({**info, "subset": "all", **scores["all"], "published_equal": equal})
+            rows.append({**info, "subset": "no_overlap", **scores["no_overlap"]})
         print(f"{name}: {len(PLANE_MODELS)} models scored.")
     table = pd.DataFrame(rows)
     save("T_planes", table, output)
@@ -741,9 +755,9 @@ def step_planes(output):
 
 # Step rows.
 
-def replay_settings(cochlea):
-    """The labeling settings of the PATH_REFERENCE entry of a cochlea, without its component lists."""
-    template = entry(cochlea, PATH_REFERENCE)
+def replay_settings(cochlea, reference=PATH_REFERENCE):
+    """The labeling settings of the `reference` entry of a cochlea, without its component lists."""
+    template = entry(cochlea, reference)
     keys = (STEP_KEYS["label_components"] | {"cell_type"}) - {"component_list_path"}
     return {key: value for key, value in template.items() if key in keys}
 
@@ -767,6 +781,31 @@ def seed_path_components(seed, reference_path, max_distance, min_instances, min_
     return [component for _, component in sorted(selected)]
 
 
+def replay_row(cochlea, table, reference=PATH_REFERENCE):
+    """The row of a segmentation table, labeled with the settings and along the row path of `reference`.
+
+    The component numbers of the table do not map to the components of the `reference` entry, so the seed
+    components along the `reference` row path form the row (`seed_path_components`).
+
+    Returns:
+        The labeled table, the row label ids, the path, the component of each path point, the row component list
+        and the seed components of the path.
+    """
+    settings = replay_settings(cochlea, reference)
+    seed_settings = {key: value for key, value in settings.items() if key not in ("refine_row", "max_path_deviation")}
+    seed = label_components_table(table, **seed_settings).seed
+    _, _, reference_path = production_row(cochlea, reference)
+    min_instances = settings.get("min_component_length", 10)
+    path_components = seed_path_components(seed, reference_path, MAX_PATH_DEVIATION, min_instances)
+    labeling = label_components_table(table, component_list_path=path_components, **settings)
+    labeled = labeling.table
+    components = sorted(int(c) for c in labeled["component_labels"].unique() if c > 0)
+    row_ids = np.sort(labeled.loc[labeled["component_labels"].isin(components), "label_id"].to_numpy()
+                      .astype("int64"))
+    path, path_point_components = linked_row_path(labeling.seed, path_components, return_components=True)
+    return labeled, row_ids, path, path_point_components, components, path_components
+
+
 @lru_cache(maxsize=None)
 def model_row(cochlea, model):
     """The row of a model: the processing entry (as `common.production_row`), else a replay with the v12 settings.
@@ -782,18 +821,7 @@ def model_row(cochlea, model):
         return (table, row_ids, path, production_path_components(cochlea, segmentation), components,
                 {"labeling": "processing entry", "s3_row": len(s3_row_ids(cochlea, segmentation))})
     table = s3_table(cochlea, segmentation)
-    settings = replay_settings(cochlea)
-    seed_settings = {key: value for key, value in settings.items() if key not in ("refine_row", "max_path_deviation")}
-    seed = label_components_table(table, **seed_settings).seed
-    _, _, reference_path = production_row(cochlea, PATH_REFERENCE)
-    min_instances = settings.get("min_component_length", 10)
-    path_components = seed_path_components(seed, reference_path, MAX_PATH_DEVIATION, min_instances)
-    labeling = label_components_table(table, component_list_path=path_components, **settings)
-    labeled = labeling.table
-    components = sorted(int(c) for c in labeled["component_labels"].unique() if c > 0)
-    row_ids = np.sort(labeled.loc[labeled["component_labels"].isin(components), "label_id"].to_numpy()
-                      .astype("int64"))
-    path, path_point_components = linked_row_path(labeling.seed, path_components, return_components=True)
+    labeled, row_ids, path, path_point_components, components, path_components = replay_row(cochlea, table)
     s3_ids = s3_row_ids(cochlea, segmentation)
     info = {"labeling": f"replay with the {PATH_REFERENCE} settings and path, path components {path_components}",
             "s3_row": len(s3_ids), "replay_and_s3": len(np.intersect1d(row_ids, s3_ids))}
@@ -969,6 +997,263 @@ def step_stability(output, models):
         print(agreement.to_string(index=False))
         against = pairs[pairs["kind"] == "against_v11b"]
         print(against[["cochlea", "a", "b", "agreement", "median_size_ratio_b_to_a"]].to_string(index=False))
+
+
+# Step sweep.
+
+# The T sweep of v12-ens (sbatch files 2026-12-14_sbatch_{predict,segment}_IHC_v12-ens_T_sweep): one prediction per
+# T cochlea, the production watershed at several combinations, the MoBIE default table and the T planes of each.
+SWEEP_MODEL = "v12-ens"
+SWEEP_SOURCE = MODELS[SWEEP_MODEL][1]
+SWEEP = os.path.join(REPOSITORY, "T_sweep")
+# The count columns of a row in the sweep, summed over the cochleae in the summary.
+SWEEP_COUNTS = ["instances", "row", "not_in_row", "merged", "merge_errors", "fragments", "split_events",
+                "single_fragments", "error_events", "off_row", "flagged_no_shape", "gap_cells", "extra", "near",
+                "near_small", "far", "far_small"]
+PARAMETER_NAMES = {"center_distance_threshold": "center", "boundary_distance_threshold": "boundary",
+                   "distance_smoothing": "smoothing"}
+
+
+def sweep_records(output):
+    """The earlier T runs of SWEEP_MODEL that a sweep combination must reproduce: combination -> (run, folder).
+
+    The folder holds the rows_counts and T_planes tables of the run: RESULTS for the rerun at the MODELS
+    combination (2026-12-14), the record folder for the run at DEFAULT (2026-12-13).
+    """
+    return {tuple(MODELS[SWEEP_MODEL][2]): ("rerun", RESULTS),
+            DEFAULT: ("fallback", os.path.join(output, "fallback_0.5-0.6-0.6"))}
+
+
+def sweep_folders(sweep):
+    """The combination folders of the sweep: {(cochlea, combination): folder}.
+
+    Raises:
+        ValueError: If a T cochlea has no folder or other combinations than the others.
+        FileNotFoundError: If a combination folder has no 'default.tsv'.
+    """
+    folders = {}
+    for cochlea in COCHLEAE:
+        for folder in sorted(glob(os.path.join(sweep, cochlea, "sweep", "c*"))):
+            folders[cochlea, cu.parse_combination(os.path.basename(folder))] = folder
+    per_cochlea = {cochlea: frozenset(values for c, values in folders if c == cochlea) for cochlea in COCHLEAE}
+    if not folders or len(set(per_cochlea.values())) != 1:
+        found = {cochlea: len(values) for cochlea, values in per_cochlea.items()}
+        raise ValueError(f"{sweep} needs the same combinations for each T cochlea; combinations found: {found}.")
+    missing = [folder for folder in folders.values() if not os.path.exists(os.path.join(folder, "default.tsv"))]
+    if missing:
+        raise FileNotFoundError(f"No default.tsv in {missing}.")
+    return folders
+
+
+def sweep_row(cochlea, folder, screen):
+    """The replayed row of one sweep combination and its row measures (without the class 'shape')."""
+    table = pd.read_csv(os.path.join(folder, "default.tsv"), sep="\t")
+    labeled, row_ids, path, path_components, components, seed_components = replay_row(cochlea, table, SWEEP_SOURCE)
+    # No segmentation volume, so no ellipsoids: the screen gives no instance the class 'shape'.
+    objects, _ = ihc_row_quality(labeled, components, None, max_path_distance=MAX_PATH_DEVIATION, path=path,
+                                 path_components=path_components, **screen)
+    row = objects[objects["class"] != "extra"]
+    classes = cu.count_classes(table, row_ids, path, MAX_PATH_DEVIATION, MIN_IHC_SIZE)["class"].value_counts()
+    length = float(arc_length(path)[-1])
+    events = cu.error_events(row)
+    off_row = int((row["class"] == "off_row").sum())
+    record = {"instances": len(table), "row": len(row), "not_in_row": len(table) - len(row), **events,
+              "off_row": off_row, "flagged_no_shape": events["merged"] + events["fragments"] + off_row,
+              "gap_cells": int(row["missed"].sum()), "extra": int((objects["class"] == "extra").sum()),
+              **{name: int(classes.get(name, 0)) for name in cu.COUNT_CLASSES if name != "row"},
+              "row_length_um": length, "row_per_mm": 1000 * len(row) / length,
+              "path_components": str(seed_components)}
+    return record, row_ids
+
+
+def sweep_v_scores(combinations, extra_results, splits_folder):
+    """The V scores of SWEEP_MODEL at the sweep combinations, from its gridsearch results.
+
+    Per combination: the mean Dice and F1 over the V crops, the rank of the mean Dice in the grid (1 = best), the
+    mean Dice per source (`domains`), and the paired delta against DEFAULT per animal (`animal_delta`), for the Dice
+    and the F1.
+    """
+    tables, _, info, setting, n_shared = v_tables(extra_results, splits_folder, list(extra_results))
+    table = tables[SWEEP_MODEL]
+    info["domain"] = domains(info)
+    means = grid_means(table)
+    f1 = table.groupby(list(cu.PARAMETERS))["f1"].mean()
+    f1.index = f1.index.map(lambda key: tuple(np.round(key, 6)))
+    sources = {name: grid_means(table[table["crop"].isin(info.index[info["domain"] == name])])
+               for name in sorted(info["domain"].unique())}
+    records = []
+    for values in combinations:
+        key = tuple(np.round(values, 6))
+        if key not in means.index:
+            raise ValueError(f"The V grid of {SWEEP_MODEL} has no combination {combination_name(values)}.")
+        record = {"combination": combination_name(values), "v_dice": float(means.loc[key]),
+                  "v_rank": rank_of(means, values), "v_combinations": len(means), "v_f1": float(f1.loc[key]),
+                  **{f"v_dice_{name}": float(source_means.loc[key]) for name, source_means in sources.items()}}
+        for metric in ("dice", "f1"):
+            delta = column_at(table, values, metric) - column_at(table, DEFAULT, metric)
+            result = animal_delta(delta, info.loc[delta.index, "animal"])
+            record.update({f"v_{metric}_{name}_vs_default": result[name]
+                           for name in ("delta", "ci_low", "ci_high", "t_low", "t_high", "positive_animals",
+                                        "p_signflip")})
+        records.append(record)
+    print(f"V: {SWEEP_MODEL} on {table['crop'].nunique()} crops, {n_shared} combinations, min_size "
+          f"{setting['min_size']}.")
+    return pd.DataFrame(records)
+
+
+def sweep_factors(frame, measures):
+    """The effect of each parameter: the combinations that differ only in it, its highest minus its lowest value.
+
+    Args:
+        frame: One row per cochlea and combination, with 'cochlea', the PARAMETERS columns and `measures`.
+        measures: The columns to compare.
+
+    Returns:
+        One row per parameter, pair and cochlea, with 'delta_<measure>' (the value at the highest minus the value
+        at the lowest value of the parameter).
+    """
+    records = []
+    for parameter in cu.PARAMETERS:
+        others = [name for name in cu.PARAMETERS if name != parameter]
+        for fixed, part in frame.groupby(others):
+            levels = np.sort(part[parameter].unique())
+            if len(levels) < 2:
+                continue
+            low = part[np.isclose(part[parameter], levels[0])].set_index("cochlea")
+            high = part[np.isclose(part[parameter], levels[-1])].set_index("cochlea")
+            fixed_name = ", ".join(f"{PARAMETER_NAMES[name]} {value:g}" for name, value in zip(others, fixed))
+            for cochlea in low.index:
+                records.append({"parameter": PARAMETER_NAMES[parameter], "low": levels[0], "high": levels[-1],
+                                "fixed": fixed_name, "cochlea": cochlea,
+                                **{f"delta_{m}": high.loc[cochlea, m] - low.loc[cochlea, m] for m in measures}})
+    return pd.DataFrame(records)
+
+
+def check_sweep_records(rows, planes, s3_equal, output):
+    """Print whether the sweep reproduces the rows and the T plane scores of the earlier runs (`sweep_records`)."""
+    columns = {"instances": "instances", "row": "row", "merged": "merged", "fragment": "fragments",
+               "gap_cells": "gap_cells"}
+    for values, (run, folder) in sweep_records(output).items():
+        name = combination_name(values)
+        own_rows = rows[rows["combination"] == name].set_index("cochlea")
+        if own_rows.empty:
+            print(f"WARNING: the sweep has no combination {name} of the {run} run.")
+            continue
+        counts = pd.read_csv(os.path.join(folder, results_name("rows_counts")), sep="\t")
+        counts = counts[counts["model"] == SWEEP_MODEL].set_index("cochlea")
+        differ = [f"{cochlea} {column}: {counts.loc[cochlea, column]} against {own_rows.loc[cochlea, own]}"
+                  for cochlea in own_rows.index for column, own in columns.items()
+                  if counts.loc[cochlea, column] != own_rows.loc[cochlea, own]]
+        recorded = pd.read_csv(os.path.join(folder, results_name("T_planes")), sep="\t")
+        recorded = recorded[recorded["model"] == SWEEP_MODEL].set_index(["name", "subset"])[["tp", "fp", "fn"]]
+        own_planes = planes[planes["combination"] == name].set_index(["name", "subset"])[["tp", "fp", "fn"]]
+        recorded = recorded.reindex(own_planes.index)
+        differ += [f"plane {index}" for index in own_planes.index[(own_planes != recorded).any(axis=1)]]
+        if differ:
+            print(f"WARNING: {name} differs from the {run} run ({folder}): " + "; ".join(differ))
+        else:
+            print(f"{name} reproduces the {run} run: instances, row, merged, fragments and gap cells in "
+                  f"{len(own_rows)} cochleae, tp/fp/fn of {len(own_planes)} plane scores.")
+    differ = [cochlea for cochlea, equal in s3_equal.items() if not equal]
+    if differ:
+        print(f"WARNING: the row of {combination_name(MODELS[SWEEP_MODEL][2])} differs from the S3 row of "
+              f"{SWEEP_SOURCE} in {differ}.")
+    elif s3_equal:
+        print(f"{combination_name(MODELS[SWEEP_MODEL][2])}: the row ids equal the S3 row of {SWEEP_SOURCE} in "
+              f"{len(s3_equal)} cochleae.")
+
+
+def step_sweep(output, sweep, extra_results, splits_folder):
+    """The T sweep of SWEEP_MODEL: which watershed parameter changes the errors on the iDISCO rows?
+
+    T is a diagnostic here, not a selection set (REPORT, section "The T sweep"). Per cochlea and combination, the
+    row is replayed with the settings and along the row path of SWEEP_SOURCE (`replay_row`). Measures: the row
+    screen of `ihc_row_quality` without the class 'shape' (no segmentation volumes, so no ellipsoids), the error
+    events (`comparison_utils.error_events`), the count classes, and the T planes (`score_plane` of the row
+    labels). With `extra_results` (the gridsearch results of SWEEP_MODEL and REFERENCE on one grid), also the V
+    scores of each combination (`sweep_v_scores`).
+
+    Tables: T_sweep_rows (cochlea x combination), T_sweep_planes (plane x combination x subset), T_sweep_summary
+    (per combination, summed over the cochleae) and T_sweep_factors (`sweep_factors`, per cochlea and 'all').
+    """
+    if extra_results and (SWEEP_MODEL not in extra_results or REFERENCE not in extra_results):
+        raise ValueError(f"The V scores need the gridsearch results of {SWEEP_MODEL} and {REFERENCE} on one grid "
+                         f"(-r {REFERENCE}=... {SWEEP_MODEL}=...).")
+    folders = sweep_folders(sweep)
+    screen = load_method()["screen"]
+    planes_by_cochlea = {}
+    for plane_info, annotations in plane_annotations():
+        planes_by_cochlea.setdefault(plane_info["cochlea"], []).append((plane_info, annotations))
+    rerun = tuple(MODELS[SWEEP_MODEL][2])
+    row_records, plane_records, s3_equal = [], [], {}
+    for (cochlea, values), folder in sorted(folders.items()):
+        name = combination_name(values)
+        info = {"cochlea": cochlea, "combination": name, **combination(values)}
+        record, row_ids = sweep_row(cochlea, folder, screen)
+        if np.allclose(values, rerun):
+            s3_equal[cochlea] = np.array_equal(row_ids, production_row(cochlea, SWEEP_SOURCE)[1])
+        own_planes = []
+        for plane_info, annotations in planes_by_cochlea[cochlea]:
+            z = plane_info["z"]
+            plane = tifffile.imread(os.path.join(folder, "planes", f"{cochlea}_{os.path.basename(folder)}_z{z}.tif"))
+            labels = np.where(np.isin(plane, row_ids), plane, 0).astype("int64")
+            for subset, scores in subset_scores(labels, annotations, plane_info).items():
+                own_planes.append({**info, "name": plane_info["name"], "z": z, "subset": subset, **scores})
+        plane_records += own_planes
+        own_planes = pd.DataFrame(own_planes)
+        scores = pooled(amended(own_planes[own_planes["subset"] == "all"]))
+        record.update({"t_f1": scores["f1"], "t_precision": scores["precision"], "t_recall": scores["recall"]})
+        row_records.append({**info, **record})
+        print(f"{cochlea} {name}: row {record['row']}, error events {record['error_events']} (merge "
+              f"{record['merge_errors']}, split {record['split_events']}, single {record['single_fragments']}), "
+              f"T F1 {scores['f1']:.3f}")
+    rows, planes = pd.DataFrame(row_records), pd.DataFrame(plane_records)
+    check_sweep_records(rows, planes, s3_equal, output)
+
+    combinations = sorted({values for _, values in folders}, key=lambda values: (values[1], values[0], values[2]))
+    summary = []
+    for values in combinations:
+        name = combination_name(values)
+        part = rows[rows["combination"] == name]
+        selected = planes[planes["combination"] == name]
+        record = {"combination": name, **combination(values), **part[SWEEP_COUNTS].sum().to_dict()}
+        record["flagged_fraction_no_shape"] = record["flagged_no_shape"] / record["row"]
+        for measure, measured in (("amended", amended(selected)), ("frozen", selected)):
+            for subset in ("all", "no_overlap"):
+                scores = pooled(measured[measured["subset"] == subset])
+                suffix = "" if (measure, subset) == ("amended", "all") else f"_{measure}_{subset}"
+                if suffix:
+                    record[f"t_f1{suffix}"] = scores["f1"]
+                else:
+                    record.update({f"t_{key}": scores[key] for key in ("f1", "precision", "recall", "tp", "fp", "fn",
+                                                                       "fn_miss", "fn_merge")})
+        summary.append(record)
+    summary = pd.DataFrame(summary)
+    if extra_results:
+        summary = summary.merge(sweep_v_scores(combinations, extra_results, splits_folder), on="combination")
+    measures = ["error_events", "merge_errors", "split_events", "single_fragments", "fragments", "row", "t_f1"]
+    factors = pd.concat([sweep_factors(rows, measures), sweep_factors(summary.assign(cochlea="all"), measures)],
+                        ignore_index=True)
+    save("T_sweep_rows", rows, output)
+    save("T_sweep_planes", planes, output)
+    save("T_sweep_summary", summary, output)
+    save("T_sweep_factors", factors, output)
+
+    per_cochlea = factors[factors["cochlea"] != "all"]
+    effects = per_cochlea.groupby("parameter").agg(
+        pairs=("delta_error_events", "size"), more_events=("delta_error_events", lambda d: int((d > 0).sum())),
+        fewer_events=("delta_error_events", lambda d: int((d < 0).sum())),
+        mean_delta_events=("delta_error_events", "mean"), mean_delta_fragments=("delta_fragments", "mean"),
+        mean_delta_merge_errors=("delta_merge_errors", "mean"), mean_delta_t_f1=("delta_t_f1", "mean"))
+    columns = ["combination", "error_events", "merge_errors", "split_events", "single_fragments", "fragments",
+               "gap_cells", "not_in_row", "t_f1", "t_precision", "t_recall"]
+    columns += [column for column in ("v_dice", "v_rank", "v_f1", "v_dice_delta_vs_default") if column in summary]
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 3):
+        print(summary[columns].sort_values("error_events").to_string(index=False))
+        print(rows.pivot(index="combination", columns="cochlea", values="error_events").to_string())
+        print("Per parameter, the pairs of combinations that differ only in it (highest minus lowest value), per "
+              "cochlea:")
+        print(effects.to_string())
 
 
 # Step annotations.
@@ -1165,23 +1450,26 @@ def parse_results(values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("step", choices=["v", "validity", "planes", "rows", "stability", "annotations", "cells",
-                                         "figures"])
+    parser.add_argument("step", choices=["v", "validity", "planes", "rows", "stability", "sweep", "annotations",
+                                         "cells", "figures"])
     parser.add_argument("-o", "--output", default=OUTPUT)
     parser.add_argument("-r", "--results", nargs="*", default=None,
-                        help="More gridsearch result folders as '<model>=<folder>[,<folder>...]' (steps v and "
-                             "validity), e.g. the downloaded results of the cluster job for v11-1..4 and the "
+                        help="More gridsearch result folders as '<model>=<folder>[,<folder>...]' (steps v, validity "
+                             "and sweep), e.g. the downloaded results of the cluster job for v11-1..4 and the "
                              "ensembles. The folders of one model are merged, e.g. one folder per block of center "
                              "thresholds. They replace the default folder of the model.")
     parser.add_argument("--splits", default=None,
                         help="The folder of the split files <checkpoint folder>.json of the cluster job (steps v, "
-                             "validity and cells). A model does not score V crops of its training split.")
+                             "validity, sweep and cells). A model does not score V crops of its training split.")
     parser.add_argument("--crops", default=None,
                         help="The folder of the crop predictions <model>/<crop>.tif (step cells). "
                              "Default: <output>/crops.")
     parser.add_argument("--models", nargs="*", default=None,
                         help="The models of the steps v, validity, rows and stability. Default: all models with "
                              "results (v), VALIDITY_MODELS (validity), ROW_MODELS (rows, stability).")
+    parser.add_argument("--sweep", default=SWEEP,
+                        help="The downloaded T sweep (step sweep): <cochlea>/sweep/c<center>_b<boundary>_s<smoothing>/ "
+                             "with default.tsv and planes/. Default: T_sweep in the repository root.")
     parser.add_argument("--label", default="V",
                         help="The name of the tables of the steps v and validity, e.g. V2 for a search on another "
                              "grid. Default: V.")
@@ -1197,6 +1485,8 @@ def main():
         step_rows(args.output, args.models or ROW_MODELS)
     elif args.step == "stability":
         step_stability(args.output, args.models or ROW_MODELS)
+    elif args.step == "sweep":
+        step_sweep(args.output, args.sweep, parse_results(args.results), args.splits)
     elif args.step == "annotations":
         step_annotations(args.output)
     elif args.step == "cells":
