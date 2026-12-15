@@ -132,5 +132,23 @@
 			"max_path_deviation": 15.0,
 			"refine_row": true
 		}
+	},
+	{
+		"dataset_name": "M_LR_000227_R",
+		"segmentation_channel": "IHC_v12-ens",
+		"cell_type": "ihc",
+		"component_list": [
+			1
+		],
+		"label_components": {
+			"min_size": 5000,
+			"min_component_length": 50,
+			"max_edge_distance": 30,
+			"component_list_path": [
+				1
+			],
+			"max_path_deviation": 15.0,
+			"refine_row": true
+		}
 	}
 ]
