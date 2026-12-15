@@ -182,9 +182,8 @@ python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <s
   component numbers of v11-1..4 come from an older labeling and do not map to the seed components.
 - The production row of IHC_v11b in M_LR_000226_L has only component 1 and is about 530 um shorter than the other
   rows. Compare its count in this cochlea per path length, or with IHC_v11.
-- An exported ensemble (`model_utils.export_ensemble`) loads only from its file. `load_model_from_path` passes a
-  folder to torch_em as a trainer checkpoint. Thus a production run of an ensemble folder needs a change of the
-  loader first.
+- An exported ensemble (`model_utils.export_ensemble`) loads from its model folder: since #186,
+  `load_model_from_path` loads a folder like its file `best.pt`.
 
 ## Outputs and records
 

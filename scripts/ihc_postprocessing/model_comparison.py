@@ -7,7 +7,8 @@ The models (MODELS) form groups:
   IHC_v11_2026-07/val, which overlaps their training split.
 - 'v12-x': the seed replicates IHC_v12-0..4 (2026-12-06) of one nested split 103/20, with the parameters of the
   gridsearch on the 20 val crops (V).
-- 'ensemble': the mean ensembles v11-ens and v12-ens (cluster job; V and crops only).
+- 'ensemble': the mean ensembles v11-ens and v12-ens (cluster job). v12-ens also segmented the 4 T cochleae
+  (S3 source IHC_v12-ens, 2026-12-14); v11-ens has V and the crops only.
 
 Steps:
 - v: the gridsearch results on V. Each model at its own best combination, at its production combination, at
@@ -16,13 +17,15 @@ Steps:
   exact sign-flip test, also against v11 at its production combination; the deltas on the sub-grids of SUBGRIDS;
   the replicate spread per crop.
 - planes: the 12 consensus planes of T (scripts/validation/IHCs/run_evaluation.py), scored with
-  `frozen_test.score_plane` on the S3 rows. The published keys of IHC_3D.json must be reproduced. The subset
+  `frozen_test.score_plane` on the S3 rows. The published keys of IHC_3D.json must be reproduced. The F1 deltas are
+  against v11b, and of PLANE_PAIRS (v12-ens against the production base v11b_pp1). The subset
   'no_overlap' leaves out the points and objects in the 3 T crops of M_LR_000226_L, which both IHC_v11 and IHC_v12
   trained on (`frozen_test.overlap_mask`).
 - rows: `ihc_row_quality` of the whole rows on the 4 T cochleae. v11-1..4 have no processing entry; they are
   replayed with the settings of the IHC_v12-0 entry of the cochlea, and the seed components along its row path
   guide the row (`seed_path_components`).
-- stability: the count classes (row, near, far), their spread per group, and the pairwise instance agreement.
+- stability: the count classes (row, near, far), their spread per group, and the pairwise instance agreement:
+  within a replicate group, against v11b, between the groups, and of an ensemble against its members.
 - annotations: the annotated cells of the IHC_v12 crops by source (shape, screen flags, contacts, volume against
   the model instance).
 - cells: the per-cell causes of `endpoints.instance_scores` for the crop predictions of the cluster job, and the
@@ -83,6 +86,7 @@ PATH_REFERENCE = "IHC_v12-0"
 # agree with the segment jobs of 2026-12-10/11 (job archive), the one of v11b with its segment jobs of 2026-11-25.
 # The ensembles have their own best on V in the second grid (min_size 1000, 360 combinations, 2026-12-13). The crop
 # predictions of 2026-12-12 used the combinations of the first grid (min_size 0): 0.3/0.6/0.8 and 0.3/0.6/1.0.
+# v11-ens has no S3 source: it is not applied to the T cochleae.
 MODELS = {
     "v11": ("v11", "IHC_v11", FIXED),
     "v11b": ("v11", "IHC_v11b", FIXED),
@@ -97,12 +101,12 @@ MODELS = {
     "v12-3": ("v12-x", "IHC_v12-3", (0.4, 0.5, 1.0)),
     "v12-4": ("v12-x", "IHC_v12-4", (0.4, 0.5, 0.8)),
     "v11-ens": ("ensemble", None, (0.25, 0.6, 0.6)),
-    "v12-ens": ("ensemble", None, (0.35, 0.55, 1.5)),
+    "v12-ens": ("ensemble", "IHC_v12-ens", (0.35, 0.55, 1.5)),
 }
 V11_X = [f"v11-{i}" for i in range(1, 5)]
 V12_X = [f"v12-{i}" for i in range(5)]
-ROW_MODELS = ["v11", "v11b"] + V11_X + V12_X
-PLANE_MODELS = ["v11", "v11b", "v11b_pp1"] + V11_X + V12_X
+ROW_MODELS = ["v11", "v11b"] + V11_X + V12_X + ["v12-ens"]
+PLANE_MODELS = ["v11", "v11b", "v11b_pp1"] + V11_X + V12_X + ["v12-ens"]
 CHECKPOINTS = {
     "v11": "v11_cochlea_distance_unet_IHC_supervised_2026-07-20",
     **{name: f"{name}_cochlea_distance_unet_IHC_supervised_2026-07-28" for name in V11_X},
@@ -112,6 +116,9 @@ ENSEMBLE_MEMBERS = {"v11-ens": ["v11"] + V11_X, "v12-ens": V12_X}
 # The step `v` gives paired deltas of every model against REFERENCE and of these pairs (model, reference).
 # v12-ens against v11-ens separates the effect of the training data from the effect of the ensemble.
 PAIRS = [("v12-ens", "v11-ens")]
+# The step `planes` gives F1 deltas of every model against PLANE_REFERENCE and of these pairs (model, reference).
+# v11b_pp1 is the production base; v12-ens has no pp1 version, so this pair is for information only.
+PLANE_PAIRS = [("v12-ens", "v11b_pp1")]
 # Sub-grids of the second grid (step `v`, table <label>_subgrids): does the LOAO result depend on the grid values?
 # 'grid1_common' has the values that the first grid (min_size 0) shares with the second grid.
 SUBGRIDS = {
@@ -459,6 +466,19 @@ def amended(table):
     return table.assign(fp=table["fp"] - table["fp_artifact"], n_objects=table["n_objects"] - table["fp_artifact"])
 
 
+def plane_delta(measured, model, reference):
+    """The pooled F1 of `model` minus the pooled F1 of `reference`, with a bootstrap CI over the planes."""
+    reference_part = measured[measured["model"] == reference].set_index("name")
+    part = measured[measured["model"] == model].set_index("name").loc[reference_part.index]
+    names = np.asarray(reference_part.index)
+
+    def delta(selected):
+        return pooled(part.loc[selected])["f1"] - pooled(reference_part.loc[selected])["f1"]
+
+    low, high = bootstrap_ci(names, delta)
+    return {"f1_delta": delta(names), "ci_low": low, "ci_high": high}
+
+
 def step_planes(output):
     cache = os.path.join(output, "cache")
     os.makedirs(cache, exist_ok=True)
@@ -501,22 +521,17 @@ def step_planes(output):
     measures = (("frozen", table), ("amended", amended(table)))
     for (measure, measured_all), subset in itertools.product(measures, ("all", "no_overlap")):
         measured = measured_all[measured_all["subset"] == subset]
-        reference_measured = measured[measured["model"] == PLANE_REFERENCE].set_index("name")
         for model, part in measured.groupby("model", sort=False):
             labels = {"measure": measure, "subset": subset, "model": model, "group": group(model)}
             summary.append({**labels, "stratum": "all", **pooled(part)})
             for cochlea, cochlea_part in part.groupby("cochlea"):
                 summary.append({**labels, "stratum": cochlea, **pooled(cochlea_part)})
-            if model == PLANE_REFERENCE:
-                continue
-            part = part.set_index("name").loc[reference_measured.index]
-            names = np.asarray(reference_measured.index)
-
-            def delta(selected):
-                return pooled(part.loc[selected])["f1"] - pooled(reference_measured.loc[selected])["f1"]
-
-            low, high = bootstrap_ci(names, delta)
-            deltas.append({**labels, "f1_delta": delta(names), "ci_low": low, "ci_high": high})
+        models = list(measured["model"].unique())
+        pairs = [(model, PLANE_REFERENCE) for model in models if model != PLANE_REFERENCE]
+        pairs += [pair for pair in PLANE_PAIRS if set(pair) <= set(models)]
+        for model, reference in pairs:
+            deltas.append({"measure": measure, "subset": subset, "model": model, "group": group(model),
+                           "reference": reference, **plane_delta(measured, model, reference)})
     summary, deltas = pd.DataFrame(summary), pd.DataFrame(deltas)
     groups = (summary[summary["stratum"] == "all"].groupby(["measure", "subset", "group"])
               .agg(models=("model", "size"), f1_mean=("f1", "mean"), f1_sd=("f1", "std"),
@@ -673,6 +688,25 @@ def step_rows(output, models):
 
 # Step stability.
 
+def pair_kind(a, b):
+    """The kind of a model pair in the step `stability`, and the pair in the order of the table.
+
+    Kinds: within a replicate group ('v11-x', 'v12-x'), 'against_v11b' (v11b first), 'between' the replicate
+    groups, and 'ensemble_member' (the ensemble first). Other pairs give the kind None.
+    """
+    if group(a) == group(b) and group(a) in ("v11-x", "v12-x"):
+        return group(a), a, b
+    if "v11b" in (a, b):
+        return "against_v11b", "v11b", b if a == "v11b" else a
+    if {group(a), group(b)} == {"v11-x", "v12-x"}:
+        return "between", a, b
+    if b in ENSEMBLE_MEMBERS.get(a, ()):
+        return "ensemble_member", a, b
+    if a in ENSEMBLE_MEMBERS.get(b, ()):
+        return "ensemble_member", b, a
+    return None, a, b
+
+
 def step_stability(output, models):
     objects = load("rows_objects", output)
     classes, sizes = [], []
@@ -714,13 +748,8 @@ def step_stability(output, models):
         rows = {model: row_objects[(row_objects["cochlea"] == cochlea) & (row_objects["model"] == model)]
                 .reset_index(drop=True) for model in models}
         for a, b in itertools.combinations(models, 2):
-            if group(a) == group(b) and group(a) in ("v11-x", "v12-x"):
-                kind = group(a)
-            elif "v11b" in (a, b):
-                kind, (a, b) = "against_v11b", (("v11b", b) if a == "v11b" else ("v11b", a))
-            elif {group(a), group(b)} == {"v11-x", "v12-x"}:
-                kind = "between"
-            else:
+            kind, a, b = pair_kind(a, b)
+            if kind is None:
                 continue
             index_a, index_b = cu.match_instances(rows[a], rows[b])
             ratio = rows[b]["n_pixels"].to_numpy(float)[index_b] / rows[a]["n_pixels"].to_numpy(float)[index_a]

@@ -54,6 +54,18 @@ def group_axis(ax, groups, values_by_group, ylabel, reference=None, ylim=None):
     ax.set_ylabel(ylabel)
 
 
+def draw_ensemble(ax, model, x, value, label=True):
+    """An ensemble: a diamond in the color of its family, with the label 'ens' to its right.
+
+    The label is to the right, not above: above, it can sit next to a replicate symbol and name the wrong point.
+    """
+    family, marker = ENSEMBLES[model]
+    ax.scatter(x, value, marker=marker, color=GROUP_COLORS[family], s=ps.MARKER_SIZE ** 2, zorder=3)
+    if label:
+        ax.annotate("ens", (x, value), xytext=(5, 0), textcoords="offset points", ha="left", va="center",
+                    color=ps.COLORS["dark_gray"])
+
+
 def panel_v(output):
     summary = table("V_summary")
     if summary is None:
@@ -64,13 +76,10 @@ def panel_v(output):
     for ax, column, title in zip(axes, ("own", "loao"), titles):
         values = {name: summary.loc[summary["group"] == name, column].tolist() for name in GROUPS}
         group_axis(ax, GROUPS, values, "Mean Dice on V", ylim=shared)
-        for model, (family, marker) in ENSEMBLES.items():
+        for model, (family, _) in ENSEMBLES.items():
             row = summary[summary["model"] == model]
             if len(row):
-                ax.scatter(GROUPS.index(family) + 0.3, row[column].iloc[0], marker=marker,
-                           color=GROUP_COLORS[family], s=ps.MARKER_SIZE ** 2, zorder=3)
-                ax.annotate("ens", (GROUPS.index(family) + 0.3, row[column].iloc[0]), xytext=(0, 5),
-                            textcoords="offset points", ha="center", va="bottom", color=ps.COLORS["dark_gray"])
+                draw_ensemble(ax, model, GROUPS.index(family) + 0.3, row[column].iloc[0])
         ax.set_title(title)
     ps.save_panel(fig, os.path.join(output, "V_dice"))
 
@@ -155,37 +164,59 @@ def panel_t(output):
                       & (summary.get("subset", "all") == "all")]
     reference = summary[summary["model"] == "v11b_pp1"]
     summary = summary[summary["model"] != "v11b_pp1"]
+    ensembles = summary[summary["model"].isin(ENSEMBLES)]
     fig, axes = ps.new_panel(165, 55, ncols=3)
     for ax, column, label in zip(axes, ("f1", "precision", "recall"), ("F1 on T", "Precision on T", "Recall on T")):
         values = {name: summary.loc[summary["group"] == name, column].tolist() for name in GROUPS}
         ref = ("v11b_pp1", float(reference[column].iloc[0])) if len(reference) else None
-        group_axis(ax, GROUPS, values, label, reference=ref)
+        ylim = limits(summary[column].tolist() + ([ref[1]] if ref else []))
+        group_axis(ax, GROUPS, values, label, reference=ref, ylim=ylim)
+        for _, row in ensembles.iterrows():
+            draw_ensemble(ax, row["model"], GROUPS.index(ENSEMBLES[row["model"]][0]) + 0.3, row[column])
     ps.save_panel(fig, os.path.join(output, "T_scores"))
 
 
 def per_cochlea_axis(ax, frame, column, ylabel, key="group", categories=GROUPS, colors=None):
-    """Per cochlea: one dot plot per category of the column `key`, side by side."""
+    """Per cochlea: one dot plot per category of the column `key`, side by side.
+
+    A row whose column 'model' names an ensemble is a diamond to the right of its family, not part of a dot plot.
+    """
     colors = colors or GROUP_COLORS
     cochleae = sorted(frame["cochlea"].unique())
     width = 0.8 / len(categories)
     offsets = {name: (index - (len(categories) - 1) / 2) * width for index, name in enumerate(categories)}
+    models = frame["model"] if "model" in frame else pd.Series(None, index=frame.index, dtype=object)
+    is_ensemble = models.isin(ENSEMBLES)
+    ensembles = frame[is_ensemble & models.map(lambda model: ENSEMBLES.get(model, (None,))[0] in offsets)]
+    frame = frame[~is_ensemble]
     rows = [(cochlea, name, frame.loc[(frame["cochlea"] == cochlea) & (frame[key] == name), column].to_numpy(float))
             for cochlea in cochleae for name in categories]
     ax.set_xlim(-0.6, len(cochleae) - 0.4)
-    ax.set_ylim(*limits([v for _, _, values in rows for v in values]))
+    ax.set_ylim(*limits([v for _, _, values in rows for v in values] + ensembles[column].tolist()))
     for cochlea, name, values in rows:
         if len(values):
             ps.dot_plot(ax, values, cochleae.index(cochlea) + offsets[name], colors[name],
                         mean_half_width=width / 3, show_sd=len(values) > 1)
+    for _, row in ensembles.iterrows():
+        x = cochleae.index(row["cochlea"]) + offsets[ENSEMBLES[row["model"]][0]] + width / 2
+        draw_ensemble(ax, row["model"], x, row[column], label=False)
     ax.set_xticks(range(len(cochleae)))
     ax.set_xticklabels([COCHLEAE_SHORT.get(c, c) for c in cochleae])
     ax.set_ylabel(ylabel)
 
 
-def legend(ax, labels, colors, loc="best"):
+def legend(ax, labels, colors, loc="best", ensembles=()):
     handles = [Line2D([], [], marker="o", linestyle="", color=colors[name], markersize=ps.MARKER_SIZE,
                       label=labels.get(name, name)) for name in colors]
+    handles += [Line2D([], [], marker=ENSEMBLES[name][1], linestyle="", color=GROUP_COLORS[ENSEMBLES[name][0]],
+                       markersize=ps.MARKER_SIZE, label=name) for name in ensembles]
     ax.legend(handles=handles, frameon=False, loc=loc)
+
+
+def ensembles_in(*frames):
+    """The ensembles with a row in one of the frames (column 'model'), in the order of ENSEMBLES."""
+    models = set().union(*(frame["model"] for frame in frames if "model" in frame))
+    return [name for name in ENSEMBLES if name in models]
 
 
 def panel_rows(output):
@@ -198,12 +229,12 @@ def panel_rows(output):
     per_cochlea_axis(axes[0], counts, "row", "Row instances")
     per_cochlea_axis(axes[1], classes, "instances", "All instances")
     per_cochlea_axis(axes[2], counts, "flagged_fraction", "Flagged row instances (fraction)")
-    legend(axes[2], {}, GROUP_COLORS, loc="upper right")
+    legend(axes[2], {}, GROUP_COLORS, loc="upper right", ensembles=ensembles_in(counts, classes))
     ps.save_panel(fig, os.path.join(output, "T_rows"))
 
 
 def panel_agreement(output):
-    """Left: the pairs within a group. Right: each model against IHC_v11b."""
+    """Left: the pairs within a group; an ensemble with its members. Right: each model against IHC_v11b."""
     pairs = table("stability_pairs")
     if pairs is None:
         return
@@ -212,20 +243,25 @@ def panel_agreement(output):
     # One value per run (the mean over its pairs), so that the symbols are not counted twice.
     per_run = pd.concat([within.rename(columns={"a": "run"}), within.rename(columns={"b": "run"})])
     per_run = per_run.groupby(["cochlea", "kind", "run"], as_index=False)["agreement"].mean()
+    # An ensemble: the mean agreement with its members, next to the runs of its family.
+    members = pairs[pairs["kind"] == "ensemble_member"]
+    per_ensemble = members.groupby(["cochlea", "a"], as_index=False)["agreement"].mean().rename(columns={"a": "model"})
+    per_run = pd.concat([per_run, per_ensemble.assign(kind="ensemble")], ignore_index=True)
     colors = {name: GROUP_COLORS[name] for name in ("v11-x", "v12-x")}
     per_cochlea_axis(axes[0], per_run, "agreement", "Mean agreement with the other runs", key="kind",
                      categories=("v11-x", "v12-x"), colors=colors)
-    axes[0].set_title("Training runs of a group")
-    against = pairs[pairs["kind"] == "against_v11b"].assign(group=lambda frame: frame["b"].map(group_of))
+    axes[0].set_title("Training runs of a group (ensemble: with its members)")
+    against = pairs[pairs["kind"] == "against_v11b"].assign(group=lambda frame: frame["b"].map(group_of),
+                                                            model=lambda frame: frame["b"])
     per_cochlea_axis(axes[1], against, "agreement", "Agreement with v11b", key="group", categories=GROUPS)
     axes[1].set_title("Each model against v11b")
-    legend(axes[1], {}, GROUP_COLORS, loc="lower right")
+    legend(axes[1], {}, GROUP_COLORS, loc="lower right", ensembles=ensembles_in(against))
     ps.save_panel(fig, os.path.join(output, "T_agreement"))
 
 
 def group_of(model):
     if model in ENSEMBLES:
-        return ENSEMBLES[model][0]
+        return "ensemble"
     return "v11" if model in ("v11", "v11b") else model[:3] + "-x"
 
 

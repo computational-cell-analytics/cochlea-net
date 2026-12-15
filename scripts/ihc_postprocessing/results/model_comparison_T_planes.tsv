@@ -23,6 +23,8 @@ MLR226L_VGlut3_z1200_3turns_full	M_LR_000226_L	1200	v12-3	v12-x	all	27	6	7	4	3	3
 MLR226L_VGlut3_z1200_3turns_full	M_LR_000226_L	1200	v12-3	v12-x	no_overlap	27	6	7	4	3	33	34	0	
 MLR226L_VGlut3_z1200_3turns_full	M_LR_000226_L	1200	v12-4	v12-x	all	28	6	6	4	2	34	34	1	
 MLR226L_VGlut3_z1200_3turns_full	M_LR_000226_L	1200	v12-4	v12-x	no_overlap	28	6	6	4	2	34	34	1	
+MLR226L_VGlut3_z1200_3turns_full	M_LR_000226_L	1200	v12-ens	ensemble	all	28	4	6	4	2	32	34	0	
+MLR226L_VGlut3_z1200_3turns_full	M_LR_000226_L	1200	v12-ens	ensemble	no_overlap	28	4	6	4	2	32	34	0	
 MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v11	v11	all	4	2	3	0	3	6	7	1	True
 MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v11	v11	no_overlap	2	2	2	0	2	4	4	1	
 MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v11b	v11	all	4	2	3	0	3	6	7	1	True
@@ -47,6 +49,8 @@ MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v12-3	v12-x	all	6	
 MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v12-3	v12-x	no_overlap	3	1	1	0	1	4	4	0	
 MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v12-4	v12-x	all	7	1	0	0	0	8	7	0	
 MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v12-4	v12-x	no_overlap	4	0	0	0	0	4	4	0	
+MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v12-ens	ensemble	all	7	1	0	0	0	8	7	0	
+MLR226L_VGlut3_z2214_midmidiolarstyle_full	M_LR_000226_L	2214	v12-ens	ensemble	no_overlap	4	0	0	0	0	4	4	0	
 MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v11	v11	all	21	5	14	13	1	26	35	0	False
 MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v11	v11	no_overlap	18	4	4	3	1	22	22	0	
 MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v11b	v11	all	21	6	14	13	1	27	35	0	True
@@ -71,6 +75,8 @@ MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v12-3	v12-x	all	21	10	14	13	1	31
 MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v12-3	v12-x	no_overlap	18	7	4	3	1	25	22	0	
 MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v12-4	v12-x	all	21	12	14	13	1	33	35	1	
 MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v12-4	v12-x	no_overlap	18	9	4	3	1	27	22	1	
+MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v12-ens	ensemble	all	21	9	14	13	1	30	35	1	
+MLR226L_VGlut3_z485_1row_full	M_LR_000226_L	485	v12-ens	ensemble	no_overlap	18	6	4	3	1	24	22	1	
 MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v11	v11	all	6	1	3	0	3	7	9	1	True
 MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v11	v11	no_overlap	6	1	3	0	3	7	9	1	
 MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v11b	v11	all	7	1	2	0	2	8	9	1	True
@@ -95,6 +101,8 @@ MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v12-3	v12-x	all	7	
 MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v12-3	v12-x	no_overlap	7	1	2	0	2	8	9	1	
 MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v12-4	v12-x	all	7	1	2	0	2	8	9	1	
 MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v12-4	v12-x	no_overlap	7	1	2	0	2	8	9	1	
+MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v12-ens	ensemble	all	7	1	2	0	2	8	9	1	
+MLR226R_VGlut3_z2042_midmidiolarstyle_full	M_LR_000226_R	2042	v12-ens	ensemble	no_overlap	7	1	2	0	2	8	9	1	
 MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v11	v11	all	29	0	2	2	0	29	31	0	True
 MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v11	v11	no_overlap	29	0	2	2	0	29	31	0	
 MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v11b	v11	all	29	0	2	2	0	29	31	0	True
@@ -119,6 +127,8 @@ MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v12-3	v12-x	all	28	0	3	3	0	2
 MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v12-3	v12-x	no_overlap	28	0	3	3	0	28	31	0	
 MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v12-4	v12-x	all	29	0	2	2	0	29	31	0	
 MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v12-4	v12-x	no_overlap	29	0	2	2	0	29	31	0	
+MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v12-ens	ensemble	all	28	0	3	3	0	28	31	0	
+MLR226R_VGlut3_z2912_3turns_full	M_LR_000226_R	2912	v12-ens	ensemble	no_overlap	28	0	3	3	0	28	31	0	
 MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v11	v11	all	30	1	3	1	2	31	33	0	True
 MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v11	v11	no_overlap	30	1	3	1	2	31	33	0	
 MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v11b	v11	all	30	1	3	1	2	31	33	0	True
@@ -143,6 +153,8 @@ MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v12-3	v12-x	all	28	2	5	2	3	30	33
 MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v12-3	v12-x	no_overlap	28	2	5	2	3	30	33	0	
 MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v12-4	v12-x	all	31	2	2	2	0	33	33	1	
 MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v12-4	v12-x	no_overlap	31	2	2	2	0	33	33	1	
+MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v12-ens	ensemble	all	30	2	3	2	1	32	33	0	
+MLR226R_VGlut3_z859_1row_full	M_LR_000226_R	859	v12-ens	ensemble	no_overlap	30	2	3	2	1	32	33	0	
 MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v11	v11	all	8	0	2	0	2	8	10	0	True
 MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v11	v11	no_overlap	8	0	2	0	2	8	10	0	
 MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v11b	v11	all	8	0	2	0	2	8	10	0	True
@@ -167,6 +179,8 @@ MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v12-3	v12-x	all	8	
 MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v12-3	v12-x	no_overlap	8	0	2	0	2	8	10	0	
 MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v12-4	v12-x	all	9	0	1	0	1	9	10	0	
 MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v12-4	v12-x	no_overlap	9	0	1	0	1	9	10	0	
+MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v12-ens	ensemble	all	8	0	2	0	2	8	10	0	
+MLR227L_VGlut3_z1346_midmidiolarstyle_full	M_LR_000227_L	1346	v12-ens	ensemble	no_overlap	8	0	2	0	2	8	10	0	
 MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v11	v11	all	28	2	10	2	8	30	38	1	True
 MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v11	v11	no_overlap	28	2	10	2	8	30	38	1	
 MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v11b	v11	all	28	2	10	2	8	30	38	1	True
@@ -191,6 +205,8 @@ MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v12-3	v12-x	all	29	2	9	2	7	3
 MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v12-3	v12-x	no_overlap	29	2	9	2	7	31	38	0	
 MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v12-4	v12-x	all	29	3	9	2	7	32	38	1	
 MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v12-4	v12-x	no_overlap	29	3	9	2	7	32	38	1	
+MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v12-ens	ensemble	all	28	2	10	2	8	30	38	1	
+MLR227L_VGlut3_z2495_3turns_full	M_LR_000227_L	2495	v12-ens	ensemble	no_overlap	28	2	10	2	8	30	38	1	
 MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v11	v11	all	42	0	5	4	1	42	47	0	True
 MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v11	v11	no_overlap	42	0	5	4	1	42	47	0	
 MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v11b	v11	all	45	0	2	2	0	45	47	0	True
@@ -215,6 +231,8 @@ MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v12-3	v12-x	all	45	0	2	2	0	45	4
 MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v12-3	v12-x	no_overlap	45	0	2	2	0	45	47	0	
 MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v12-4	v12-x	all	45	0	2	2	0	45	47	0	
 MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v12-4	v12-x	no_overlap	45	0	2	2	0	45	47	0	
+MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v12-ens	ensemble	all	45	0	2	2	0	45	47	0	
+MLR227L_VGlut3_z772_2rows_full	M_LR_000227_L	772	v12-ens	ensemble	no_overlap	45	0	2	2	0	45	47	0	
 MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v11	v11	all	33	1	4	3	1	34	37	0	True
 MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v11	v11	no_overlap	33	1	4	3	1	34	37	0	
 MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v11b	v11	all	33	1	4	3	1	34	37	0	True
@@ -239,6 +257,8 @@ MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v12-3	v12-x	all	34	1	3	2	1	3
 MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v12-3	v12-x	no_overlap	34	1	3	2	1	35	37	0	
 MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v12-4	v12-x	all	35	1	2	2	0	36	37	1	
 MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v12-4	v12-x	no_overlap	35	1	2	2	0	36	37	1	
+MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v12-ens	ensemble	all	33	2	4	3	1	35	37	0	
+MLR227R_VGlut3_z1178_3turns_full	M_LR_000227_R	1178	v12-ens	ensemble	no_overlap	33	2	4	3	1	35	37	0	
 MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v11	v11	all	4	0	1	0	1	4	5	0	True
 MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v11	v11	no_overlap	4	0	1	0	1	4	5	0	
 MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v11b	v11	all	4	0	1	0	1	4	5	0	True
@@ -263,6 +283,8 @@ MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v12-3	v12-x	all	5	
 MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v12-3	v12-x	no_overlap	5	0	0	0	0	5	5	0	
 MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v12-4	v12-x	all	5	0	0	0	0	5	5	0	
 MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v12-4	v12-x	no_overlap	5	0	0	0	0	5	5	0	
+MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v12-ens	ensemble	all	5	0	0	0	0	5	5	0	
+MLR227R_VGlut3_z2459_midmidiolarstyle_full	M_LR_000227_R	2459	v12-ens	ensemble	no_overlap	5	0	0	0	0	5	5	0	
 MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v11	v11	all	32	0	2	2	0	32	34	0	True
 MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v11	v11	no_overlap	32	0	2	2	0	32	34	0	
 MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v11b	v11	all	32	0	2	2	0	32	34	0	True
@@ -287,3 +309,5 @@ MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v12-3	v12-x	all	32	1	2	2	0	33	34
 MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v12-3	v12-x	no_overlap	32	1	2	2	0	33	34	0	
 MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v12-4	v12-x	all	32	0	2	2	0	32	34	0	
 MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v12-4	v12-x	no_overlap	32	0	2	2	0	32	34	0	
+MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v12-ens	ensemble	all	32	0	2	2	0	32	34	0	
+MLR227R_VGlut3_z770_1row_full	M_LR_000227_R	770	v12-ens	ensemble	no_overlap	32	0	2	2	0	32	34	0	
