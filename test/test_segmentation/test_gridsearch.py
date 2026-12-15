@@ -308,6 +308,60 @@ class TestIHCGridsearch(unittest.TestCase):
             self.assertEqual(get_or_compute_best_params(model_path, val_dir, grid_search_values=larger,
                                                         params_path=params_path), (params, score))
 
+    def test_get_or_compute_best_params_with_sources(self):
+        import pandas as pd
+        from flamingo_tools.segmentation.gridsearch import get_or_compute_best_params
+        reference = {"center_distance_threshold": 0.6, "boundary_distance_threshold": 0.6, "distance_smoothing": 0.5}
+        sources = pd.DataFrame({"source": ["S1", "S2"], "animal": ["A", "B"]},
+                               index=pd.Index(["sample_00", "sample_01"], name="crop"))
+        kwargs = dict(grid_search_values=self.GRID_SEARCH_VALUES, block_shape=(32, 64, 64), halo=(4, 8, 8))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            val_dir = self._create_val_dir(tmp_dir, n_images=2)
+            model_path = self._create_model(tmp_dir)
+            params_path = os.path.join(tmp_dir, "best_params.json")
+            result_dir = os.path.join(tmp_dir, "results")
+
+            params, score = get_or_compute_best_params(model_path, val_dir, params_path=params_path,
+                                                       result_dir=result_dir, sources=sources, reference=reference,
+                                                       **kwargs)
+            with open(params_path) as fh:
+                data = json.load(fh)
+            self.assertEqual(data["params"], params)
+            self.assertEqual(data["reference"], reference)
+            self.assertEqual(data["sources"], {"sample_00": {"source": "S1", "animal": "A"},
+                                               "sample_01": {"source": "S2", "animal": "B"}})
+            selection = data["selection"]
+            self.assertEqual(set(selection["per_source"]), {"S1", "S2"})
+            expected = selection["best"] if selection["rule"] == "best" else reference
+            self.assertEqual(params, expected)
+
+            # The same search loads the file. A search without the selection, or with another reference, raises.
+            self.assertEqual(get_or_compute_best_params(model_path, val_dir, params_path=params_path,
+                                                        sources=sources, reference=reference, **kwargs),
+                             (params, score))
+            other = dict(reference, center_distance_threshold=0.4)
+            for extra in ({}, {"sources": sources, "reference": other}):
+                with self.subTest(**{key: str(value) for key, value in extra.items()}), \
+                        self.assertRaises(ValueError):
+                    get_or_compute_best_params(model_path, val_dir, params_path=params_path, **kwargs, **extra)
+
+            # A file of a plain search does not serve a selection.
+            plain_path = os.path.join(tmp_dir, "plain.json")
+            get_or_compute_best_params(model_path, val_dir, params_path=plain_path, result_dir=result_dir, **kwargs)
+            with self.assertRaises(ValueError):
+                get_or_compute_best_params(model_path, val_dir, params_path=plain_path, sources=sources, **kwargs)
+
+            # These calls fail before the search: no model is read.
+            new_path = os.path.join(tmp_dir, "new.json")
+            for extra in ({"reference": reference},
+                          {"sources": sources, "reference": dict(reference, distance_smoothing=1.0)},
+                          {"sources": sources.drop("sample_01")}):
+                with self.subTest(**{key: str(value) for key, value in extra.items()}), \
+                        self.assertRaises(ValueError):
+                    get_or_compute_best_params("nonexistent_model.pt", val_dir, params_path=new_path, **kwargs,
+                                               **extra)
+            self.assertFalse(os.path.exists(new_path))
+
     def test_load_gridsearch_results_raises_for_incomplete_combinations(self):
         from flamingo_tools.segmentation.gridsearch import load_gridsearch_results
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -332,6 +386,119 @@ class TestIHCGridsearch(unittest.TestCase):
         table.loc[1, "min_size"] = 0
         with self.assertRaises(ValueError):
             search_setting(table)
+
+
+CENTER, BOUNDARY, SMOOTHING = "center_distance_threshold", "boundary_distance_threshold", "distance_smoothing"
+
+
+def _center_table(scores):
+    """A search table from {crop: (dice at center 0.4, dice at center 0.5)}; boundary 0.6 and smoothing 0.6."""
+    import pandas as pd
+    return pd.DataFrame([{"crop": crop, CENTER: center, BOUNDARY: 0.6, SMOOTHING: 0.6, "dice": dice}
+                         for crop, values in scores.items() for center, dice in zip((0.4, 0.5), values)])
+
+
+class TestSourceSelection(unittest.TestCase):
+    # Three sources with two animals each; animal 'a' has two images.
+    SOURCES = {"a1": ("S1", "a"), "a2": ("S1", "a"), "b1": ("S1", "b"), "c1": ("S2", "c"), "d1": ("S2", "d"),
+               "e1": ("S3", "e"), "f1": ("S3", "f")}
+    REFERENCE = {CENTER: 0.5, BOUNDARY: 0.6, SMOOTHING: 0.6}
+
+    def sources(self):
+        import pandas as pd
+        return pd.DataFrame(self.SOURCES.values(), columns=["source", "animal"],
+                            index=pd.Index(list(self.SOURCES), name="crop"))
+
+    def test_leave_one_group_out(self):
+        from flamingo_tools.segmentation.gridsearch import leave_one_group_out
+        # S1 has a sharp optimum at center 0.4; S2 and S3 prefer 0.5 a little.
+        table = _center_table({crop: (1.0, 0.8) if source == "S1" else (0.78, 0.8)
+                               for crop, (source, _) in self.SOURCES.items()})
+        groups = {crop: source for crop, (source, _) in self.SOURCES.items()}
+        loso = leave_one_group_out(table, groups)
+        self.assertEqual(loso.index.tolist(), sorted(self.SOURCES))
+        # S2 and S3 select 0.5 for S1; S1 and S3 (mean 0.912 at 0.4) select 0.4 for S2.
+        self.assertEqual(loso.loc[["a1", "a2", "b1"], CENTER].tolist(), [0.5] * 3)
+        self.assertEqual(loso.loc[["c1", "d1", "e1", "f1"], CENTER].tolist(), [0.4] * 4)
+        self.assertEqual(loso.loc["c1", "dice"], 0.78)
+        self.assertEqual(loso.loc["a1", "group"], "S1")
+
+        with self.assertRaises(ValueError):
+            leave_one_group_out(table, {crop: group for crop, group in groups.items() if crop != "a1"})
+        with self.assertRaises(ValueError):
+            leave_one_group_out(table, {crop: "S1" for crop in groups})
+
+    def test_plateau(self):
+        from flamingo_tools.segmentation.gridsearch import plateau
+        table = _center_table({"a1": (0.80, 0.797), "b1": (0.70, 0.699)})
+        self.assertEqual(plateau(table, 0.005)[CENTER].tolist(), [0.4, 0.5])
+        self.assertEqual(plateau(table, 0.001)[CENTER].tolist(), [0.4])
+        self.assertAlmostEqual(plateau(table, 0.001)["dice"].iloc[0], 0.75)
+
+    def test_source_delta_weights_sources_and_animals(self):
+        import pandas as pd
+        from flamingo_tools.segmentation.gridsearch import source_delta
+        delta = pd.Series({"a1": 0.1, "a2": 0.3, "b1": 0.0, "c1": 0.4, "d1": 0.4})
+        result = source_delta(delta, self.sources())
+        # S1: animal a 0.2 and b 0.0, so 0.1 (the image mean is 0.133). S2: 0.4. The sources have equal weight.
+        self.assertAlmostEqual(result["per_source"]["S1"], 0.1)
+        self.assertAlmostEqual(result["delta"], 0.25)
+        self.assertEqual((result["sources"], result["positive_sources"]), (2, 2))
+        self.assertLessEqual(result["ci_low"], result["delta"])
+        self.assertGreaterEqual(result["ci_high"], result["delta"])
+        # The same value for all animals of a source gives no variation.
+        constant = source_delta(pd.Series({"a1": 0.1, "b1": 0.1, "c1": -0.2, "d1": -0.2}), self.sources())
+        self.assertAlmostEqual(constant["ci_low"], -0.05)
+        self.assertAlmostEqual(constant["ci_high"], -0.05)
+
+    def test_select_combination_keeps_the_reference(self):
+        from flamingo_tools.segmentation.gridsearch import select_combination
+        # The sharp optimum of S1 decides the best combination (0.4), but on S2 and S3 it loses 0.02.
+        table = _center_table({crop: (1.0, 0.8) if source == "S1" else (0.78, 0.8)
+                               for crop, (source, _) in self.SOURCES.items()})
+        selection = select_combination(table, self.sources(), self.REFERENCE)
+        self.assertEqual(selection["best"][CENTER], 0.4)
+        self.assertEqual(selection["rule"], "reference")
+        self.assertEqual(selection["params"], self.REFERENCE)
+        self.assertAlmostEqual(selection["score"], 0.8)
+        self.assertAlmostEqual(selection["loso_gain"], -0.04 / 3)
+        s1 = selection["per_source"]["S1"]
+        self.assertEqual((s1["crops"], s1["animals"], s1["plateau_size"]), (3, 2, 1))
+        self.assertEqual(s1["loso_choice"][CENTER], 0.5)
+        self.assertAlmostEqual(selection["per_source"]["S2"]["loso_score"], 0.78)
+
+    def test_select_combination_takes_the_best(self):
+        from flamingo_tools.segmentation.gridsearch import select_combination
+        gains = {"a": 0.05, "b": 0.03, "c": 0.04, "d": 0.06, "e": 0.02, "f": 0.05}
+        table = _center_table({crop: (0.8 + gains[animal], 0.8) for crop, (_, animal) in self.SOURCES.items()})
+        selection = select_combination(table, self.sources())
+        self.assertEqual(selection["rule"], "best")
+        self.assertEqual(selection["params"][CENTER], 0.4)
+        self.assertGreater(selection["loso_gain_ci"][0], 0)
+        self.assertGreater(selection["score"], selection["reference_score"])
+
+    def test_select_combination_errors(self):
+        from flamingo_tools.segmentation.gridsearch import select_combination
+        table = _center_table({crop: (0.8, 0.7) for crop in self.SOURCES})
+        with self.assertRaises(ValueError):
+            select_combination(table, self.sources().drop("a1"))
+        with self.assertRaises(ValueError):
+            select_combination(table, self.sources(), dict(self.REFERENCE, distance_smoothing=1.0))
+
+    def test_read_sources(self):
+        from flamingo_tools.segmentation.gridsearch import read_sources
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = os.path.join(tmp_dir, "sources.tsv")
+            with open(path, "w") as fh:
+                fh.write("crop\tsource\tanimal\textra\na1\tS1\ta\tx\nc1\tS2\tc\ty\n")
+            sources = read_sources(path)
+            self.assertEqual(sources.columns.tolist(), ["source", "animal"])
+            self.assertEqual(sources.loc["c1", "source"], "S2")
+            for content in ("crop\tsource\na1\tS1\n", "crop\tsource\tanimal\na1\tS1\ta\na1\tS2\tb\n"):
+                with open(path, "w") as fh:
+                    fh.write(content)
+                with self.subTest(content=content), self.assertRaises(ValueError):
+                    read_sources(path)
 
 
 def _load_compare_script():

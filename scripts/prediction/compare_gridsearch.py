@@ -16,16 +16,15 @@ import argparse
 import os
 from glob import glob
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
-from flamingo_tools.segmentation.gridsearch import (
-    PARAMETERS, best_combination, grid_edges, load_gridsearch_results, scores_at, search_setting,
+# animal_delta and sign_flip_p are re-exported for model_comparison.py and the tests.
+from flamingo_tools.segmentation.gridsearch import (  # noqa: F401
+    N_BOOTSTRAP, PARAMETERS, animal_delta, best_combination, grid_edges, load_gridsearch_results, scores_at,
+    search_setting, sign_flip_p,
 )
 
 ANNOTATION_SUFFIX = "_annotations"
-N_BOOTSTRAP = 2000
 
 
 def parse_results(values):
@@ -57,47 +56,6 @@ def crop_info(crops, crops_file=None):
             cochlea, source = crop.split("_")[0], "unknown"
         rows.append({"crop": crop, "cochlea": cochlea, "animal": cochlea.rsplit("-", 1)[0], "source": source})
     return pd.DataFrame(rows).set_index("crop")
-
-
-def sign_flip_p(values, max_exact=20):
-    """The two-sided p-value of the exact sign-flip test of the mean of `values` against 0.
-
-    Under the null hypothesis each value has a symmetric distribution around 0, so every sign pattern is equally
-    likely. The p-value is the fraction of the 2^n patterns whose absolute mean is at least the observed one.
-
-    Raises:
-        ValueError: For more than `max_exact` values (2^n patterns).
-    """
-    values = np.asarray(values, dtype=float)
-    if len(values) > max_exact:
-        raise ValueError(f"{len(values)} values: the exact test enumerates 2^n patterns, at most 2^{max_exact}.")
-    signs = 1 - 2 * ((np.arange(2 ** len(values))[:, None] >> np.arange(len(values))) & 1)
-    means = np.abs(signs @ values) / len(values)
-    # The tolerance keeps the observed pattern in the count despite rounding.
-    return float(np.mean(means >= abs(values.mean()) - 1e-12))
-
-
-def animal_delta(delta, animals, seed=0):
-    """The mean over the animals of the per-animal mean delta, with two 95% intervals.
-
-    'ci_low'/'ci_high' come from resampling the animals. 't_low'/'t_high' are the t-interval over the per-animal
-    means (NaN for one animal); with few animals the bootstrap interval is narrower. 'positive_animals' is the
-    number of animals with a mean delta above 0. 'p_signflip' is the two-sided p-value of the exact sign-flip test
-    of the per-animal means (all 2^n sign patterns): it needs no normal approximation, but with n animals it cannot
-    go below 2 / 2^n.
-    """
-    per_animal = delta.groupby(animals).mean().to_numpy()
-    n_animals = len(per_animal)
-    rng = np.random.default_rng(seed)
-    estimates = per_animal[rng.integers(n_animals, size=(N_BOOTSTRAP, n_animals))].mean(axis=1)
-    low, high = np.percentile(estimates, [2.5, 97.5])
-    mean = float(per_animal.mean())
-    half_width = np.nan
-    if n_animals > 1:
-        half_width = stats.t.ppf(0.975, n_animals - 1) * per_animal.std(ddof=1) / np.sqrt(n_animals)
-    return {"crops": len(delta), "animals": n_animals, "delta": mean, "ci_low": float(low), "ci_high": float(high),
-            "t_low": float(mean - half_width), "t_high": float(mean + half_width),
-            "positive_animals": int((per_animal > 0).sum()), "p_signflip": sign_flip_p(per_animal)}
 
 
 def compare(results, val_dir, reference, fixed=None, crops_file=None):

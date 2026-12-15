@@ -155,7 +155,7 @@ python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <s
 - Searches from 2026-12-13 on also record the instance F1 at IoU 0.5 per combination. The step `v` then reports
   the F1 at the combination that the Dice chooses (`own_f1`, `loao_f1`), with paired deltas. The mean F1 is NaN
   if a chosen combination has no F1.
-- The paired deltas (`animal_delta` of `compare_gridsearch.py`) give the 95% CI from resampling the animals
+- The paired deltas (`gridsearch.animal_delta`) give the 95% CI from resampling the animals
   (`ci_low`, `ci_high`), the t-interval over the per-animal means (`t_low`, `t_high`), the number of animals
   with a positive delta and the p-value of the exact sign-flip test of the per-animal means (`p_signflip`, all 2^n
   sign patterns). With 9 animals or fewer the bootstrap CI is too narrow; the t-interval and the sign-flip test are

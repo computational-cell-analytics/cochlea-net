@@ -1,7 +1,8 @@
 import argparse
 
 from flamingo_tools.segmentation.gridsearch import (
-    DEFAULT_FG_THRESHOLD, DEFAULT_GRID_SEARCH_VALUES, DEFAULT_MIN_SIZE, get_or_compute_best_params,
+    DEFAULT_FG_THRESHOLD, DEFAULT_GRID_SEARCH_VALUES, DEFAULT_MIN_SIZE, DEFAULT_REFERENCE, get_or_compute_best_params,
+    read_sources,
 )
 
 
@@ -12,7 +13,8 @@ def main():
                     "and 'distance_smoothing' are optimized during the process. "
                     "Images whose annotation has no object are skipped. "
                     "The best parameters are saved to '--params_file', with the grid, min_size and fg_threshold. "
-                    "If this file exists for the same search, the script loads it and does not search again."
+                    "If this file exists for the same search, the script loads it and does not search again. "
+                    "With '--sources', the best combination must also beat a reference combination on new sources."
     )
     parser.add_argument("-i", "--input", required=True,
                         help="The folder with the validation tifs and their '<name>_annotations.tif' labels.")
@@ -41,8 +43,20 @@ def main():
     parser.add_argument("--min_size", default=DEFAULT_MIN_SIZE, type=int,
                         help=f"The minimal object size of the watershed. Default: {DEFAULT_MIN_SIZE}, the min_size of "
                              "the production IHC segment jobs. Searches before 2026-12-13 used 0.")
+    parser.add_argument("--sources", default=None,
+                        help="A TSV file with the columns 'crop' (the image name without '.tif'), 'source' and "
+                             "'animal'. It turns on the selection against '--reference': the params file gets the "
+                             "best combination only if it beats the reference on new sources (leave one source out, "
+                             "95%% interval of the gain above 0). Else it gets the reference.")
+    parser.add_argument("--reference", default=None, type=float, nargs=3,
+                        metavar=("CENTER", "BOUNDARY", "SMOOTHING"),
+                        help="The reference combination of the selection. It must be in the grid. Default: "
+                             f"{'/'.join(f'{value:g}' for value in DEFAULT_REFERENCE.values())}, the IHC default "
+                             "of the slurm-workflows deployment. Needs '--sources'.")
 
     args = parser.parse_args()
+    if args.reference is not None and args.sources is None:
+        parser.error("--reference needs --sources.")
 
     grid_search_values = dict(DEFAULT_GRID_SEARCH_VALUES)
     for name in ("center_distance_threshold", "boundary_distance_threshold", "distance_smoothing"):
@@ -59,6 +73,8 @@ def main():
         halo=None if args.halo is None else tuple(args.halo),
         fg_threshold=args.fg_threshold,
         min_size=args.min_size,
+        sources=None if args.sources is None else read_sources(args.sources),
+        reference=None if args.reference is None else dict(zip(DEFAULT_REFERENCE, args.reference)),
     )
 
 
