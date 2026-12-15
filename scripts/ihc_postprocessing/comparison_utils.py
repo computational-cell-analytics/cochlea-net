@@ -10,9 +10,9 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
-# best_combination and scores_at are re-exported for model_comparison.py.
+# best_combination, leave_one_group_out and scores_at are re-exported for model_comparison.py.
 from flamingo_tools.segmentation.gridsearch import (  # noqa: F401
-    PARAMETERS, best_combination, load_gridsearch_results, scores_at, search_setting,
+    PARAMETERS, best_combination, leave_one_group_out, load_gridsearch_results, scores_at, search_setting,
 )
 from flamingo_tools.validation import match_detections
 
@@ -130,29 +130,17 @@ def loao_scores(table, animals):
     """The Dice of each crop at the combination that the crops of the other animals select.
 
     The own best combination of a model is chosen on the same crops that score it, which makes its mean
-    optimistic. Here the combination for the crops of one animal comes from the crops of all other animals.
+    optimistic. Here the combination for the crops of one animal comes from the crops of all other animals
+    (`leave_one_group_out` with the animals as groups).
 
     Args:
-        table: Gridsearch table of one model ('crop', PARAMETERS, 'dice').
+        table: Gridsearch table of one model ('crop', PARAMETERS, 'dice'; optional 'f1').
         animals: Crop name -> animal.
 
     Returns:
-        One row per crop with 'dice' and the chosen combination.
+        One row per crop with 'animal', 'dice' (and 'f1') and the chosen combination.
     """
-    crops = pd.Series(sorted(table["crop"].unique()))
-    crop_animals = crops.map(animals)
-    if crop_animals.isna().any():
-        raise ValueError(f"No animal for the crops {crops[crop_animals.isna()].tolist()}.")
-    rows = []
-    for animal in sorted(crop_animals.unique()):
-        held_out = set(crops[crop_animals == animal])
-        if len(held_out) == len(crops):
-            raise ValueError("A leave-one-animal-out choice needs at least two animals.")
-        combination, _ = best_combination(table[~table["crop"].isin(held_out)])
-        scores = scores_at(table[table["crop"].isin(held_out)], combination)
-        for crop, dice in scores.items():
-            rows.append({"crop": crop, "animal": animal, "dice": float(dice), **combination})
-    return pd.DataFrame(rows).set_index("crop").loc[crops]
+    return leave_one_group_out(table, animals).rename(columns={"group": "animal"})
 
 
 def split_train_crops(path):

@@ -16,6 +16,9 @@ Steps:
   combination that each LOAO fold chooses; paired deltas against v11 with an animal bootstrap, a t-interval and an
   exact sign-flip test, also against v11 at its production combination; the deltas on the sub-grids of SUBGRIDS;
   the replicate spread per crop.
+- validity: does the V choice of the watershed parameters transfer to a new data source? The V choice, the LOAO
+  choice and the leave-one-domain-out choice against the slurm-workflows default DEFAULT, per domain (PELCOfHC,
+  mouse and gerbil crops of IHC_v11), with the plateau and the influence of each crop (`step_validity`).
 - planes: the 12 consensus planes of T (scripts/validation/IHCs/run_evaluation.py), scored with
   `frozen_test.score_plane` on the S3 rows. The published keys of IHC_3D.json must be reproduced. The F1 deltas are
   against v11b, and of PLANE_PAIRS (v12-ens against the production base v11b_pp1). The subset
@@ -54,7 +57,7 @@ from flamingo_tools.postprocessing.ihc_quality import ihc_row_quality
 from flamingo_tools.postprocessing.label_components import label_components_table, linked_row_path
 from flamingo_tools.postprocessing.measurements import compute_object_measures_impl
 from flamingo_tools.s3_utils import default_table_path, read_table
-from flamingo_tools.segmentation.gridsearch import grid_edges
+from flamingo_tools.segmentation.gridsearch import grid_edges, select_combination
 
 import comparison_utils as cu
 import endpoints as ep
@@ -129,6 +132,11 @@ SUBGRIDS = {
     "boundary_step_0.1": {"boundary_distance_threshold": [0.5, 0.6, 0.7, 0.8]},
     "smoothing_0.6-1.0": {"distance_smoothing": [0.6, 0.8, 1.0]},
 }
+# The IHC watershed default of slurm-workflows (WATERSHED_DEFAULTS, chosen for IHC_v4b). A model folder without a
+# parameter file gets it; the first T run of v12-ens used it by accident (2026-12-13).
+DEFAULT = (0.5, 0.6, 0.6)
+# Step validity: the models of the second grid.
+VALIDITY_MODELS = ["v11", "v11-ens", "v12-ens"]
 # The models that did not train on the PELCOfHC crops judge their annotations in the step `cells`.
 V11_FAMILY = ["v11"] + V11_X + ["v11-ens"]
 V12_FAMILY = V12_X + ["v12-ens"]
@@ -302,8 +310,15 @@ def subgrid_deltas(tables, info):
     return pd.DataFrame(rows)
 
 
-def step_v(output, extra_results, splits_folder, models=None, label="V"):
-    """The step v. `models` limits the models, `label` names the tables (<label>_summary, ...)."""
+def v_tables(extra_results, splits_folder, models=None):
+    """The gridsearch tables of the steps v and validity, on the grid that all models share.
+
+    A model does not score the V crops of its training split.
+
+    Returns:
+        The tables on the shared grid, the full tables, the crop information ('cochlea', 'animal', 'source',
+        'species'), the search setting and the number of shared combinations.
+    """
     folders = {name: [os.path.join(GRIDSEARCH, name, "gridsearch_results")] for name in [REFERENCE] + V12_X}
     folders = {name: paths for name, paths in folders.items() if os.path.isdir(paths[0])}
     for name, paths in extra_results.items():
@@ -321,7 +336,6 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
     crops = sorted(next(iter(tables.values()))["crop"].unique())
     info = crop_info(crops, CROPS_FILE)
     info["species"] = np.where(info.index.str.startswith("G-"), "gerbil", "mouse")
-    animals = info["animal"].to_dict()
     print(f"{len(tables)} models, {len(crops)} crops, {info['animal'].nunique()} animals, {n_shared} shared "
           f"combinations; min_size {setting['min_size']}, fg_threshold {setting['fg_threshold']}.")
 
@@ -331,7 +345,13 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
             print(f"{name}: {len(names)} V crops are in its training split and are left out.")
     tables = {name: table[~table["crop"].isin(excluded[name])] for name, table in tables.items()}
     full = {name: table[~table["crop"].isin(excluded[name])] for name, table in full.items()}
+    return tables, full, info, setting, n_shared
 
+
+def step_v(output, extra_results, splits_folder, models=None, label="V"):
+    """The step v. `models` limits the models, `label` names the tables (<label>_summary, ...)."""
+    tables, full, info, setting, n_shared = v_tables(extra_results, splits_folder, models)
+    animals = info["animal"].to_dict()
     best = {name: cu.best_combination(table) for name, table in tables.items()}
     per_crop, summary, choices, profile = info.copy(), [], [], []
     for name, table in tables.items():
@@ -428,6 +448,179 @@ def step_v(output, extra_results, splits_folder, models=None, label="V"):
         if len(spread):
             print(spread.to_string(index=False))
         print(groups.to_string(index=False))
+
+
+# Step validity.
+
+def domains(info):
+    """The data source of each crop: 'PELCOfHC' for the PELCOfHC annotations, else the species of the v11 annotations
+    ('mouse_v11', 'gerbil')."""
+    pelcofhc = info["source"].str.contains("PELCOfHC").to_numpy()
+    return pd.Series(np.where(pelcofhc, "PELCOfHC", np.where(info["species"] == "gerbil", "gerbil", "mouse_v11")),
+                     index=info.index)
+
+
+def column_at(table, values, column):
+    """`column` per crop at one combination (values in PARAMETERS order)."""
+    selected = np.logical_and.reduce([np.isclose(table[name], value) for name, value in zip(cu.PARAMETERS, values)])
+    return table[selected].set_index("crop")[column]
+
+
+def combination_name(values):
+    return "/".join(f"{float(value):g}" for value in values)
+
+
+def rank_of(means, values):
+    """The rank of a combination by its mean Dice (1 = best); ties get the best rank."""
+    return int((means > means.loc[tuple(np.round(values, 6))] + 1e-12).sum() + 1)
+
+
+def grid_means(table):
+    means = table.groupby(list(cu.PARAMETERS))["dice"].mean()
+    means.index = means.index.map(lambda key: tuple(np.round(key, 6)))
+    return means
+
+
+def domain_row(table, choice, label, means=None):
+    """The best combination, the plateau and the scores of the V choice and of DEFAULT on one set of crops.
+
+    `means` replaces the mean over the crops, for example by the mean of the domain means.
+    """
+    means = grid_means(table) if means is None else means
+    best = means.idxmax()
+    row = {"domain": label, "crops": int(table["crop"].nunique()), "best": combination_name(best),
+           "best_dice": float(means.max()),
+           **{f"plateau_{delta}": int((means >= means.max() - delta).sum()) for delta in (0.005, 0.01)},
+           "choice_dice": float(means.loc[tuple(np.round(choice, 6))]),
+           "default_dice": float(means.loc[tuple(np.round(DEFAULT, 6))]),
+           "choice_rank": rank_of(means, choice), "default_rank": rank_of(means, DEFAULT)}
+    if "f1" in table and label != "balanced":
+        f1 = table.groupby(list(cu.PARAMETERS))["f1"].mean()
+        f1.index = f1.index.map(lambda key: tuple(np.round(key, 6)))
+        row.update({"choice_f1": float(f1.loc[tuple(np.round(choice, 6))]),
+                    "default_f1": float(f1.loc[tuple(np.round(DEFAULT, 6))])})
+    return row
+
+
+def validity_tables(name, table, info):
+    """The tables of the step validity for one model (see `step_validity`)."""
+    animals, domain = info["animal"].to_dict(), info["domain"].to_dict()
+    choice = tuple(cu.best_combination(table)[0].values())
+    crops = sorted(table["crop"].unique())
+    loao = cu.loao_scores(table, animals)
+    loso = cu.leave_one_group_out(table, domain)
+    crop_best = table.loc[table.groupby("crop")["dice"].idxmax()].set_index("crop")
+    per_crop = info.loc[crops, ["cochlea", "animal", "domain"]].copy()
+    per_crop.insert(0, "model", name)
+    per_crop["choice"] = combination_name(choice)
+    for metric in ("dice", "f1"):
+        per_crop[f"{metric}_own"] = column_at(table, choice, metric)
+        per_crop[f"{metric}_loao"] = loao[metric]
+        per_crop[f"{metric}_loso"] = loso[metric]
+        per_crop[f"{metric}_default"] = column_at(table, DEFAULT, metric)
+        per_crop[f"{metric}_fixed"] = column_at(table, FIXED, metric)
+    per_crop["loso_choice"] = [combination_name(values) for values in loso[list(cu.PARAMETERS)].to_numpy()]
+    per_crop["dice_crop_best"] = crop_best["dice"]
+    per_crop["crop_best"] = [combination_name(values) for values in crop_best.loc[crops, list(cu.PARAMETERS)]
+                             .to_numpy()]
+
+    with_domain = table.assign(domain=table["crop"].map(domain))
+    domain_rows = [domain_row(table, choice, "all")]
+    domain_rows += [domain_row(part, choice, label) for label, part in with_domain.groupby("domain")]
+    balanced = with_domain.groupby(list(cu.PARAMETERS) + ["domain"])["dice"].mean().groupby(list(cu.PARAMETERS)).mean()
+    balanced.index = balanced.index.map(lambda key: tuple(np.round(key, 6)))
+    domain_rows.append(domain_row(table, choice, "balanced", means=balanced))
+    domain_rows = pd.DataFrame(domain_rows).assign(model=name, choice=combination_name(choice))
+
+    loso_rows = []
+    for label, part in per_crop.groupby("domain"):
+        others = with_domain[with_domain["domain"] != label]
+        train_means = grid_means(others)
+        test_means = grid_means(with_domain[with_domain["domain"] == label])
+        loso_choice = tuple(loso.loc[part.index[0], list(cu.PARAMETERS)])
+        loso_rows.append({
+            "model": name, "test_domain": label, "test_crops": len(part), "test_animals": part["animal"].nunique(),
+            "loso_choice": combination_name(loso_choice),
+            "train_dice_choice": float(train_means.max()),
+            "train_dice_default": float(train_means.loc[tuple(np.round(DEFAULT, 6))]),
+            "test_dice_choice": float(part["dice_loso"].mean()),
+            "test_dice_default": float(part["dice_default"].mean()),
+            "test_f1_choice": float(part["f1_loso"].mean()), "test_f1_default": float(part["f1_default"].mean()),
+            "test_best": combination_name(test_means.idxmax()), "test_dice_best": float(test_means.max()),
+            **{f"dice_{key}": value for key, value in
+               animal_delta(part["dice_loso"] - part["dice_default"], part["animal"]).items()}})
+
+    default_rows = []
+    strata = [("all", per_crop.index)] + list(per_crop.groupby("domain").groups.items())
+    for measure, metric in itertools.product(("own", "loao", "loso"), ("dice", "f1")):
+        delta = per_crop[f"{metric}_{measure}"] - per_crop[f"{metric}_default"]
+        for stratum, index in strata:
+            default_rows.append({"model": name, "measure": measure, "metric": metric, "stratum": stratum,
+                                 **animal_delta(delta[index], per_crop.loc[index, "animal"])})
+
+    influence = []
+    for crop in crops:
+        rest = table[table["crop"] != crop]
+        without = tuple(cu.best_combination(rest)[0].values())
+        influence.append({"model": name, "crop": crop, "domain": domain[crop],
+                          "choice_without": combination_name(without),
+                          "changed": not np.allclose(without, choice),
+                          "delta_dice_own": float(per_crop.loc[crop, "dice_own"] - per_crop.loc[crop, "dice_default"]),
+                          "rest_delta_dice": float((column_at(rest, without, "dice")
+                                                    - column_at(rest, DEFAULT, "dice")).mean())})
+    sources = info.loc[crops, ["domain", "animal"]].rename(columns={"domain": "source"})
+    selection = select_combination(table, sources, combination(DEFAULT))
+    selection_row = {"model": name, "rule": selection["rule"],
+                     "selected": combination_name(selection["params"].values()),
+                     "selected_dice": selection["score"], "best": combination_name(selection["best"].values()),
+                     "best_dice": selection["best_score"], "reference_dice": selection["reference_score"],
+                     "loso_gain": selection["loso_gain"], "loso_gain_low": selection["loso_gain_ci"][0],
+                     "loso_gain_high": selection["loso_gain_ci"][1],
+                     **{f"gain_{source}": values["loso_score"] - values["reference_score"]
+                        for source, values in selection["per_source"].items()}}
+    return (per_crop.reset_index(), domain_rows, pd.DataFrame(loso_rows), pd.DataFrame(default_rows),
+            pd.DataFrame(influence), pd.DataFrame([selection_row]))
+
+
+def step_validity(output, extra_results, splits_folder, models=None, label="V2"):
+    """Is the V choice of the watershed parameters valid beyond the V crops? (REPORT, "Validity of the gridsearch")
+
+    The crops have three domains (`domains`): the PELCOfHC annotations, and the mouse and gerbil annotations of
+    IHC_v11. For each model, the V choice (own best) is compared with DEFAULT on the crops that choose it (own), on
+    a new animal (LOAO) and on a new domain (leave-one-domain-out, LOSO). Tables <label>_validity_*:
+    - per_crop: Dice and F1 per crop at the V choice, the LOAO and LOSO choices, DEFAULT and 0.7/0.6/1.0, and the
+      crop's own best combination.
+    - domains: per domain, the best combination, the plateau (combinations within 0.005 and 0.01 Dice of the best),
+      and the V choice and DEFAULT with their ranks. 'balanced' is the mean of the domain means.
+    - loso: the choice on two domains, its score on the third, DEFAULT and the own best of the third.
+    - against_default: the paired delta (V choice, LOAO or LOSO choice) minus DEFAULT, Dice and F1, per stratum,
+      with the animal bootstrap CI, the t-interval and the sign-flip p.
+    - influence: the V choice without each crop, and the mean Dice delta of that choice against DEFAULT on the
+      other crops.
+    - selection: the result of the gridsearch selection rule (`select_combination`, reference DEFAULT, the domains
+      as sources): the selected combination, the LOSO gain with its interval and the gain per domain.
+    - sources: the domain and the animal per crop, the '--sources' file of gridsearch_ihc.py for the IHC_v12 val
+      crops.
+    """
+    models = models or VALIDITY_MODELS
+    tables, _, info, setting, n_shared = v_tables(extra_results, splits_folder, models)
+    info["domain"] = domains(info)
+    results = [validity_tables(name, table, info) for name, table in tables.items()]
+    names = ("per_crop", "domains", "loso", "against_default", "influence", "selection")
+    combined = {key: pd.concat([result[i] for result in results], ignore_index=True) for i, key in enumerate(names)}
+    for key, table in combined.items():
+        save(f"{label}_validity_{key}", table, output)
+    sources = info[["domain", "animal"]].rename(columns={"domain": "source"}).rename_axis("crop").reset_index()
+    save(f"{label}_validity_sources", sources, output)
+    print(f"Default {combination_name(DEFAULT)}; {n_shared} combinations; min_size {setting['min_size']}.")
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.precision", 3):
+        print(combined["domains"].to_string(index=False))
+        print(combined["loso"].to_string(index=False))
+        against = combined["against_default"]
+        print(against[against["metric"] == "dice"].to_string(index=False))
+        influence = combined["influence"]
+        print(influence[influence["changed"]].to_string(index=False))
+        print(combined["selection"].to_string(index=False))
 
 
 # Step planes.
@@ -972,28 +1165,32 @@ def parse_results(values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("step", choices=["v", "planes", "rows", "stability", "annotations", "cells", "figures"])
+    parser.add_argument("step", choices=["v", "validity", "planes", "rows", "stability", "annotations", "cells",
+                                         "figures"])
     parser.add_argument("-o", "--output", default=OUTPUT)
     parser.add_argument("-r", "--results", nargs="*", default=None,
-                        help="More gridsearch result folders as '<model>=<folder>[,<folder>...]' (step v), e.g. the "
-                             "downloaded results of the cluster job for v11-1..4 and the ensembles. The folders of "
-                             "one model are merged, e.g. one folder per block of center thresholds. They replace the "
-                             "default folder of the model.")
+                        help="More gridsearch result folders as '<model>=<folder>[,<folder>...]' (steps v and "
+                             "validity), e.g. the downloaded results of the cluster job for v11-1..4 and the "
+                             "ensembles. The folders of one model are merged, e.g. one folder per block of center "
+                             "thresholds. They replace the default folder of the model.")
     parser.add_argument("--splits", default=None,
-                        help="The folder of the split files <checkpoint folder>.json of the cluster job (steps v and "
-                             "cells). A model does not score V crops of its training split.")
+                        help="The folder of the split files <checkpoint folder>.json of the cluster job (steps v, "
+                             "validity and cells). A model does not score V crops of its training split.")
     parser.add_argument("--crops", default=None,
                         help="The folder of the crop predictions <model>/<crop>.tif (step cells). "
                              "Default: <output>/crops.")
     parser.add_argument("--models", nargs="*", default=None,
-                        help="The models of the steps v, rows and stability. Default: all models with results (v), "
-                             "ROW_MODELS (rows, stability).")
+                        help="The models of the steps v, validity, rows and stability. Default: all models with "
+                             "results (v), VALIDITY_MODELS (validity), ROW_MODELS (rows, stability).")
     parser.add_argument("--label", default="V",
-                        help="The name of the tables of the step v, e.g. V2 for a search on another grid. Default: V.")
+                        help="The name of the tables of the steps v and validity, e.g. V2 for a search on another "
+                             "grid. Default: V.")
     args = parser.parse_args()
 
     if args.step == "v":
         step_v(args.output, parse_results(args.results), args.splits, args.models, args.label)
+    elif args.step == "validity":
+        step_validity(args.output, parse_results(args.results), args.splits, args.models, args.label)
     elif args.step == "planes":
         step_planes(args.output)
     elif args.step == "rows":

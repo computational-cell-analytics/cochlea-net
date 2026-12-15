@@ -156,6 +156,44 @@ def panel_v2_center(output):
     ps.save_panel(fig, os.path.join(output, f"{GRID2}_center_profile"))
 
 
+DOMAINS = ("PELCOfHC", "mouse_v11", "gerbil")
+DOMAIN_LABELS = {"PELCOfHC": "PELCOfHC", "mouse_v11": "mouse (v11)", "gerbil": "gerbil (v11)"}
+
+
+def panel_v2_validity(output):
+    """The Dice delta per crop of the chosen combination against the default 0.5/0.6/0.6, per source and model.
+
+    Left: the V choice (chosen on all crops). Right: the choice on the other two sources (leave one source out).
+    """
+    per_crop = table(f"{GRID2}_validity_per_crop")
+    if per_crop is None:
+        return
+    models = [model for model in MODEL_COLORS if model in set(per_crop["model"])]
+    offsets = dict(zip(models, np.linspace(-0.27, 0.27, len(models))))
+    deltas = {measure: per_crop[f"dice_{measure}"] - per_crop["dice_default"] for measure in ("own", "loso")}
+    ylim = limits(np.concatenate([values.to_numpy() for values in deltas.values()] + [[0.0]]))
+    fig, axes = ps.new_panel(170, 65, ncols=2)
+    titles = {"own": "V choice (all 19 crops)", "loso": "Choice on the other two sources"}
+    for ax, (measure, delta) in zip(axes, deltas.items()):
+        ax.set_xlim(-0.6, len(DOMAINS) - 0.4)
+        ax.set_ylim(*ylim)
+        ax.axhline(0.0, color=ps.REFERENCE_COLOR, linestyle="--", linewidth=ps.AXIS_LINE_WIDTH, zorder=1)
+        for position, domain in enumerate(DOMAINS):
+            for model in models:
+                selected = (per_crop["domain"] == domain) & (per_crop["model"] == model)
+                ps.dot_plot(ax, delta[selected].to_numpy(), position + offsets[model], MODEL_COLORS[model],
+                            marker=MODEL_MARKERS[model], mean_half_width=0.1)
+        counts = per_crop[per_crop["model"] == models[0]]["domain"].value_counts()
+        ax.set_xticks(range(len(DOMAINS)))
+        ax.set_xticklabels([f"{DOMAIN_LABELS[domain]}\nn = {counts.get(domain, 0)}" for domain in DOMAINS])
+        ax.set_title(titles[measure])
+    axes[0].set_ylabel("Dice delta per crop\nagainst 0.5/0.6/0.6")
+    handles = [Line2D([], [], color=MODEL_COLORS[model], marker=MODEL_MARKERS[model], linestyle="none",
+                      markersize=ps.MARKER_SIZE, label=model) for model in models]
+    axes[1].legend(handles=handles, loc="upper right", frameon=False)
+    ps.save_panel(fig, os.path.join(output, f"{GRID2}_validity"))
+
+
 def panel_t(output):
     summary = table("T_summary")
     if summary is None:
@@ -269,6 +307,7 @@ def main(output):
     folder = os.path.join(output, "figures")
     os.makedirs(folder, exist_ok=True)
     with ps.style():
-        for panel in (panel_v, panel_v2_deltas, panel_v2_center, panel_t, panel_rows, panel_agreement):
+        for panel in (panel_v, panel_v2_deltas, panel_v2_center, panel_v2_validity, panel_t, panel_rows,
+                      panel_agreement):
             panel(folder)
     print(f"Panels in {folder}")

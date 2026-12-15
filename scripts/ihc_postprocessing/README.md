@@ -135,6 +135,8 @@ python model_comparison.py cells --crops <crop prediction folder> --splits <spli
 # results on it. The folders of the first grids (min_size 0) are not merged with it:
 python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <split folder> \
     -r v11=<block 1>,<block 2>,<block 3>,<block 4> v11-ens=<...> v12-ens=<...>
+# Does the V choice transfer to a new source? The same folders:
+python model_comparison.py validity --label V2 --splits <split folder> -r v11=<...> v11-ens=<...> v12-ens=<...>
 ```
 
 - `-r <model>=<folder>,<folder>` merges the result folders of one model. A combination in more than one folder is
@@ -172,6 +174,20 @@ python model_comparison.py v --label V2 --models v11 v11-ens v12-ens --splits <s
   (error 0.002 or less), but not along the boundary threshold, whose peak is narrower than the step 0.1.
 - The LOAO score chooses the parameters for the crops of one animal on the crops of the other animals. The own
   best combination is chosen on the scored crops, so it is optimistic.
+- The step `validity` tests the transfer of the V choice to a new source. The sources (`domains`) are the PELCOfHC
+  annotations and the mouse and gerbil annotations of IHC_v11. Per model it writes `<label>_validity_*`:
+  - `per_crop`: the Dice and F1 per crop at the V choice, the LOAO and LOSO choices, `DEFAULT` (0.5/0.6/0.6, the
+    IHC default of slurm-workflows) and 0.7/0.6/1.0.
+  - `domains`: the best combination per source, its plateau (the combinations within 0.005 and 0.01 Dice of the
+    best), and the ranks of the V choice and of `DEFAULT`.
+  - `loso`: the choice on two sources and its score on the third (leave one source out).
+  - `against_default`: the paired deltas against `DEFAULT` (own, LOAO, LOSO).
+  - `influence`: the V choice without each crop.
+  - `selection`: the result of the gridsearch selection rule (`gridsearch.select_combination`).
+  - `sources`: the source and the animal per crop, the `--sources` file of `gridsearch_ihc.py` for these crops.
+- LOAO cannot show a choice that depends on one source if the source has more animals than one fold leaves out.
+  On V, each LOAO fold keeps at least 4 of the 6 PELCOfHC crops, and they decide the sharp optimum of v12-ens.
+  Leave one source out shows it: the choice on two sources beats `DEFAULT` on only 1 of 3 sources.
 - The step `planes` also scores the subset `no_overlap`. It removes the points and objects in the 3 T crops of
   M_LR_000226_L, which are training data of IHC_v11 and IHC_v12 (`frozen_test.overlap_mask`).
 - The per-object tables (`rows_objects`, `rows_windows`, `annotations_cells`, `annotations_volumes`, `cells_cells`)
