@@ -325,6 +325,32 @@ def _set_cohort_ylim(ax, value_sets, min_upper: float = 0.0):
     ax.set_ylim(0, nice_upper(max(upper, min_upper)))
 
 
+def _set_count_ylim(ax, ylim, y_ticks, groups):
+    """Set the fixed y range and ticks of a count axis, see COUNT_PANELS.
+
+    The range ends on its last tick. If a value or a mean + SD of the groups is above the range, the range
+    grows by whole tick steps until it holds them. Thus the range stays the same for the data that it was
+    made for.
+
+    Args:
+        ax: The axis.
+        ylim: The lower and upper end of the range.
+        y_ticks: The ticks, at equal steps up to the upper end.
+        groups: Pairs of the values and the outlier values of each dot plot on the axis.
+    """
+    highest = ylim[1]
+    for values, outliers in groups:
+        highest = max([highest, *values, *outliers])
+        if len(values) > 1:
+            highest = max(highest, np.mean(values) + np.std(values, ddof=1))
+    ticks = list(y_ticks)
+    step = ticks[1] - ticks[0]
+    while ticks[-1] < highest:
+        ticks.append(ticks[-1] + step)
+    ax.set_yticks(ticks)
+    ax.set_ylim(ylim[0], max(ylim[1], ticks[-1]))
+
+
 def cochlea_value(tables: dict, structure: str, cochlea: str):
     """Return the SGN or IHC count of a cochlea, or its mean number of synapses per IHC for "synapse".
 
@@ -485,11 +511,10 @@ def plot_counts_by_cohort(
     fig, axes = new_panel(*PANEL_SIZES["cohort_counts"], ncols=len(COUNT_PANELS))
     for ax, (structure, (title, ylim, y_ticks)) in zip(axes, COUNT_PANELS.items()):
         _set_cohort_xaxis(ax, COHORTS, n_cochleae, show_labels=cohort_labels == "axis")
-        ax.set_yticks(list(y_ticks))
-        ax.set_ylim(*ylim)
+        groups = [cohort_values(tables, structure, cohort, remove_outliers) for cohort in COHORTS]
+        _set_count_ylim(ax, ylim, y_ticks, groups)
         ax.set_title(title)
-        for position, cohort in zip(_cohort_positions(COHORTS), COHORTS):
-            values, outliers = cohort_values(tables, structure, cohort, remove_outliers)
+        for position, cohort, (values, outliers) in zip(_cohort_positions(COHORTS), COHORTS, groups):
             _draw_cohort_points(ax, values, position, cohort, outliers)
         # The SGN label sits below the band at the right, where no SGN count is.
         reference_band(ax, *literature_reference_values(structure), label="literature" if structure == "SGN" else None)
@@ -649,8 +674,8 @@ def draw_counts_by_model(ax, tables_by_model: dict, structure: str, remove_outli
         _set_cohort_ylim(ax, [list(values.values()) for values, _ in groups.values()],
                          min_upper=max([literature[1], *outlier_values]))
     else:
-        ax.set_yticks(list(y_ticks))
-        ax.set_ylim(*ylim)
+        value_sets = [(list(values.values()), list(outliers.values())) for values, outliers in groups.values()]
+        _set_count_ylim(ax, ylim, y_ticks, value_sets)
     ax.set_title(title)
     points = draw_paired_groups(ax, groups, positions)
     reference_band(ax, *literature, label="literature" if structure == "SGN" else None)

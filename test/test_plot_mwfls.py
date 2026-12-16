@@ -198,6 +198,25 @@ class TestPlotMwfls(unittest.TestCase):
         with self.assertRaises(ValueError):
             plot_mwfls.plot_counts_by_cohort(tables, "unused", cohort_labels="ticks")
 
+    def test_set_count_ylim(self):
+        import matplotlib.pyplot as plt
+
+        plot_mwfls = self.plot_mwfls
+        _, ylim, y_ticks = plot_mwfls.COUNT_PANELS["SGN"]
+        fig, ax = plt.subplots()
+        # Values inside the range keep it.
+        plot_mwfls._set_count_ylim(ax, ylim, y_ticks, [([9000, 10000, 11000], []), ([7000], [])])
+        self.assertEqual(ax.get_ylim(), ylim)
+        self.assertEqual(list(ax.get_yticks()), list(y_ticks))
+        # A mean + SD above the range adds one tick step.
+        plot_mwfls._set_count_ylim(ax, ylim, y_ticks, [([11400, 11900, 12040, 10930], [])])
+        self.assertEqual(ax.get_ylim(), (ylim[0], 14000))
+        self.assertEqual(list(ax.get_yticks()), [*y_ticks, 14000])
+        # An outlier above the range also counts.
+        plot_mwfls._set_count_ylim(ax, ylim, y_ticks, [([9000, 10000], [15000])])
+        self.assertEqual(ax.get_ylim(), (ylim[0], 16000))
+        plt.close(fig)
+
     def test_measurements_table(self):
         plot_mwfls = self.plot_mwfls
         _, tables = self._tables(["mwfls"])
