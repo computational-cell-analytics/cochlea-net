@@ -740,12 +740,12 @@ def literature_reference_values(structure, animal="mouse"):
 # blue of panel_style.COLORS. This module does not import panel_style, because the tests load it
 # by its file path.
 # reproducibility/cohorts.json documents the membership of every cochlea, including the cohorts
-# that no figure draws. test/test_cohorts.py fails if the two disagree.
+# that no figure draws. test/test_cohorts.py fails if the members or the labels of the two disagree.
 # TODO: populate "cochleae" from reproducibility/cohorts.json, which is repo local and therefore
 # readable from here, and keep only the presentation keys in this dict.
 COHORT_DICT = {
     "idisco": {
-        "label": "iDISCO", "animal": "mouse", "color": "#33A02C",
+        "label": "iDISCO+", "animal": "mouse", "color": "#33A02C",
         "cochleae": ["M_LR_000226_L", "M_LR_000226_R", "M_LR_000227_L", "M_LR_000227_R"],
     },
     "mwfls": {

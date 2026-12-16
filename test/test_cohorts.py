@@ -110,6 +110,8 @@ class TestCohorts(unittest.TestCase):
             self.assertIn(name, groups, f"cohort {name} of COHORT_DICT is not documented")
             self.assertEqual(set(util.cohort_cochleae(name)), groups[name],
                              f"members of cohort {name} differ")
+            self.assertEqual(util.COHORT_DICT[name]["label"], self.axes["group"][name]["label"],
+                             f"labels of cohort {name} differ")
 
     def test_covers_the_reproducibility_parameter_files(self):
         classified = set()
