@@ -253,11 +253,13 @@ class TestPlotMwfls(unittest.TestCase):
         ])
         first, last = formatted.iloc[0], formatted.iloc[-1]
         self.assertEqual(first["SGN #"], "100")
-        self.assertEqual(first["SGN intensity"], f"50 ± {np.std(np.arange(1, 100), ddof=1):.0f}")
-        self.assertEqual(first["IHC intensity"], "50 ± 0")
-        self.assertEqual(first["Synapse #"], "0.0 ± 0.0")
+        self.assertEqual(first["SGN intensity"], f"50±{np.std(np.arange(1, 100), ddof=1):.0f}")
+        self.assertEqual(first["IHC intensity"], "50±0")
+        self.assertEqual(first["Synapse #"], "0.0±0.0")
         self.assertEqual(first["Synapse intensity"], "")
-        self.assertEqual(last["Synapse #"], f"2.5 ± {np.std(indices, ddof=1):.1f}")
+        self.assertEqual(last["Synapse #"], f"2.5±{np.std(indices, ddof=1):.1f}")
+        # The manuscript style has a thousands separator.
+        self.assertEqual(plot_mwfls._format_cell(10140.4, 1705.2, 0), "10,140±1,705")
 
         # A structure without intensities, e.g. IHC_v11b without Vglut3 measures, has empty intensity cells.
         tables["IHC"] = {name: table.drop(columns="intensity") for name, table in tables["IHC"].items()}

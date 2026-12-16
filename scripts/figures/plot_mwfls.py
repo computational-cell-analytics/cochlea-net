@@ -460,15 +460,16 @@ def measurements_table(tables: dict) -> pd.DataFrame:
 def _format_cell(mean, sd, decimals: int) -> str:
     if pd.isna(mean):
         return ""
-    text = f"{mean:.{decimals}f}"
-    return text if pd.isna(sd) else f"{text} ± {sd:.{decimals}f}"
+    # The number style of the manuscript: a thousands separator and no spaces around the plus-minus sign.
+    text = f"{mean:,.{decimals}f}"
+    return text if pd.isna(sd) else f"{text}±{sd:,.{decimals}f}"
 
 
 def format_measurements_table(table: pd.DataFrame) -> pd.DataFrame:
     """Format the output of measurements_table in the layout of the manuscript table.
 
-    A cell shows "mean +/- SD" (with the plus-minus sign) and the decimals of TABLE_COLUMNS. A cell
-    without an SD shows only the mean. A cell without a mean is empty.
+    A cell shows "mean+/-SD" (with the plus-minus sign, e.g. "10,140±1,705") and the decimals of
+    TABLE_COLUMNS. A cell without an SD shows only the mean. A cell without a mean is empty.
     """
     formatted = {"Sample": table["sample"]}
     for key, (header, decimals) in TABLE_COLUMNS.items():
