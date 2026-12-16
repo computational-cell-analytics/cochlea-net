@@ -736,8 +736,9 @@ Do not use it together with `--synapse_model`.
 The main panels use the current models for both cohorts: `SGN_v3`, `IHC_v11b_pp1` and `synapse_v12_ihc_v11b_pp1`.
 Thus the iDISCO+ cohort also uses `SGN_v3`, and not the `SGN_v2` of `SGN_VERSION`.
 The supplement compares the CochleaNet models with the current models, see `MANUSCRIPT_MODELS`.
-The tick labels are `I` and `II`, because the model names do not fit between the ticks.
-The synapse accuracy of `II` is the score of v12-ens, because the synapse test crops do not test the IHC post-processing.
+The tick labels are `published` and `adapted`, the names of the manuscript text, because the version names do not fit between the ticks.
+The count panel rotates them by 45 degrees (`MANUSCRIPT_COUNT_TICK_ROTATION`), because they do not fit there horizontally.
+The synapse accuracy of `adapted` is the score of v12-ens, because the synapse test crops do not test the IHC post-processing.
 ```bash
 python plot_mwfls.py -f <plots_manuscript> --manuscript
 ```

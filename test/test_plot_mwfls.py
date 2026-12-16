@@ -467,16 +467,18 @@ class TestPlotMwfls(unittest.TestCase):
         _, tables = self._tables(plot_mwfls.COHORTS)
         n_cochleae = sum(len(plot_mwfls.cohort_cochleae(cohort)) for cohort in plot_mwfls.COHORTS)
 
-        cases = [(models, None) for models in plot_mwfls.SUPPLEMENT_MODELS.values()]
-        cases.append((plot_mwfls.MANUSCRIPT_MODELS, plot_mwfls.MANUSCRIPT_LABELS))
-        for models, tick_labels in cases:
+        cases = [(models, None, 0) for models in plot_mwfls.SUPPLEMENT_MODELS.values()]
+        cases.append(
+            (plot_mwfls.MANUSCRIPT_MODELS, plot_mwfls.MANUSCRIPT_LABELS, plot_mwfls.MANUSCRIPT_COUNT_TICK_ROTATION)
+        )
+        for models, tick_labels, tick_rotation in cases:
             tables_by_model = {model: tables for model in models}
             for remove_outliers, structures in ((False, ("SGN", "IHC", "synapse")), (True, ("synapse",))):
                 figures = []
                 with mock.patch.object(plot_mwfls, "save_panel", side_effect=lambda fig, *args: figures.append(fig)):
                     plot_mwfls.plot_counts_by_model(
                         tables_by_model, "unused", remove_outliers=remove_outliers, structures=structures,
-                        labels=tick_labels,
+                        labels=tick_labels, tick_rotation=tick_rotation,
                     )
                 fig, = figures
                 fig.canvas.draw()
@@ -488,8 +490,18 @@ class TestPlotMwfls(unittest.TestCase):
                         labels = [plot_mwfls.VERSION_LABELS[plot_mwfls.MODEL_VERSIONS[model][structure]]
                                   for model in axis_models]
                     else:
-                        labels = ["I", "II"]
-                    self.assertEqual([label.get_text() for label in ax.get_xticklabels()], labels * 2)
+                        labels = [tick_labels[model] for model in axis_models]
+                    tick_texts = ax.get_xticklabels()
+                    self.assertEqual([label.get_text() for label in tick_texts], labels * 2)
+                    self.assertTrue(all(label.get_rotation() == tick_rotation for label in tick_texts))
+                    # The model labels do not overlap. The cohort labels start below their boxes, also when
+                    # they are rotated.
+                    renderer = fig.canvas.get_renderer()
+                    boxes = [label.get_window_extent(renderer) for label in tick_texts]
+                    self.assertTrue(all(left.x1 < right.x0 for left, right in zip(boxes, boxes[1:])))
+                    groups, = ax.child_axes
+                    cohort_boxes = [label.get_window_extent(renderer) for label in groups.get_xticklabels()]
+                    self.assertLessEqual(max(box.y1 for box in cohort_boxes), min(box.y0 for box in boxes) + 1e-6)
                     # One gray line per cochlea joins its values, also for an outlier.
                     lines = [line for line in ax.get_lines() if line.get_gid() == "cochlea_pair"]
                     self.assertEqual(len(lines), n_cochleae)
@@ -525,7 +537,8 @@ class TestPlotMwfls(unittest.TestCase):
         self.assertEqual(table_manuscript["structure"].tolist(), table["structure"].tolist())
         fig, = figures
         axes = [ax for ax in fig.axes if ax.get_title()]
-        self.assertEqual([[label.get_text() for label in ax.get_xticklabels()] for ax in axes], [["I", "II"]] * 3)
+        self.assertEqual([[label.get_text() for label in ax.get_xticklabels()] for ax in axes],
+                         [list(plot_mwfls.MANUSCRIPT_LABELS.values())] * 3)
         plt.close(fig)
 
     def test_plot_synapses_by_tonotopy_outliers(self):

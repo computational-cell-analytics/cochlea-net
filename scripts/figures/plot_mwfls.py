@@ -3,7 +3,9 @@ import os
 
 import numpy as np
 import pandas as pd
+from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
+from matplotlib.textpath import TextPath
 
 from flamingo_tools.analysis.central_path_utils import mean_by_offset
 from flamingo_tools.postprocessing.synapse_per_ihc_utils import SYNAPSE_DICT
@@ -85,10 +87,13 @@ ACCURACY_ENTRIES = {
 }
 # The model generations of the manuscript panels (--manuscript): the published CochleaNet models and the
 # current models. The main panels use the current models for both cohorts. The supplement labels the
-# generations with roman numerals, because the model names do not fit between the ticks, and "MWfLS" is
-# also a cohort label. The figure legend names the models.
+# generations with the names of the manuscript text, "published" and "adapted". The version names do not
+# fit between the ticks, and "MWfLS" is also a cohort label.
 MANUSCRIPT_MODELS = ("cochleanet", "mwfls_v12_pp1")
-MANUSCRIPT_LABELS = {"cochleanet": "I", "mwfls_v12_pp1": "II"}
+MANUSCRIPT_LABELS = {"cochleanet": "published", "mwfls_v12_pp1": "adapted"}
+# The rotation in degrees of the MANUSCRIPT_LABELS tick labels of the count panel (Supp Fig 1B). Its ticks are
+# about 9.5 mm apart, too close for the horizontal labels. The accuracy panel has the space.
+MANUSCRIPT_COUNT_TICK_ROTATION = 45
 # The outputs of --manuscript. These are the panels of the manuscript draft and Table 3. The variants of the
 # internal comparison are left out.
 MANUSCRIPT_OUTPUTS = (
@@ -574,18 +579,34 @@ def _model_label(model: str, structure: str, labels=None) -> str:
     return labels[model] if labels is not None else VERSION_LABELS[MODEL_VERSIONS[model][structure]]
 
 
-def _set_model_xaxis(ax, positions: dict, structure: str, labels=None):
-    """Label each position with the model version or its value in labels, and each cohort below its positions."""
+def _set_model_xaxis(ax, positions: dict, structure: str, labels=None, rotation: float = 0):
+    """Label each position with the model version or its value in labels, and each cohort below its positions.
+
+    A rotation in degrees turns the model labels counterclockwise, with their end at the tick. The cohort labels
+    then move down by the extra height of the rotated labels.
+    """
     ax.set_xlim(min(positions.values()) - 0.6, max(positions.values()) + 0.6)
     ax.set_xticks(list(positions.values()))
-    ax.set_xticklabels([_model_label(model, structure, labels) for _, model in positions])
+    tick_labels = [_model_label(model, structure, labels) for _, model in positions]
+    ax.set_xticklabels(tick_labels)
+    pad = FONT_SIZE + 5
+    if rotation:
+        for text in ax.get_xticklabels():
+            text.set_rotation(rotation)
+            text.set_horizontalalignment("right")
+            text.set_rotation_mode("anchor")
+        # The height in points of the longest label after the rotation, in the current font.
+        width = max(TextPath((0, 0), text, prop=FontProperties(size=FONT_SIZE)).get_extents().width
+                    for text in tick_labels)
+        angle = np.deg2rad(rotation)
+        pad += width * np.sin(angle) + FONT_SIZE * np.cos(angle) - FONT_SIZE
     centers = {
         cohort: np.mean([x for (name, _), x in positions.items() if name == cohort]) for cohort in COHORTS
     }
     groups = ax.secondary_xaxis("bottom")
     groups.set_xticks(list(centers.values()))
     groups.set_xticklabels([COHORT_DICT[cohort]["label"] for cohort in centers])
-    groups.tick_params(length=0, pad=FONT_SIZE + 5)
+    groups.tick_params(length=0, pad=pad)
     groups.spines["bottom"].set_visible(False)
 
 
@@ -607,6 +628,7 @@ def plot_counts_by_model(
     remove_outliers: bool = False,
     structures=tuple(COUNT_PANELS),
     labels=None,
+    tick_rotation: float = 0,
 ):
     """Compare the model generations in the SGN count, the IHC count and the mean number of synapses per IHC.
 
@@ -625,6 +647,7 @@ def plot_counts_by_model(
         structures: Keys of COUNT_PANELS, one axis each.
         labels: Optional mapping of a model generation to its tick label, e.g. MANUSCRIPT_LABELS. By default,
             the tick label is the version of the source.
+        tick_rotation: Rotation of the model tick labels in degrees, e.g. MANUSCRIPT_COUNT_TICK_ROTATION.
     """
     size = PANEL_SIZES["model_counts" if len(structures) > 1 else "model_counts_single"]
     # The width of an axis follows its x range, so that the version labels of every axis have the same space.
@@ -632,7 +655,7 @@ def plot_counts_by_model(
     fig, axes = new_panel(*size, ncols=len(structures), squeeze=False, gridspec_kw={"width_ratios": widths})
     axes = axes[0]
     for ax, structure in zip(axes, structures):
-        draw_counts_by_model(ax, tables_by_model, structure, remove_outliers, labels)
+        draw_counts_by_model(ax, tables_by_model, structure, remove_outliers, labels, tick_rotation)
 
     _set_count_ylabels(axes, structures)
     _cohort_legend(fig, COHORTS, [len(cohort_cochleae(cohort)) for cohort in COHORTS])
@@ -672,7 +695,7 @@ def draw_paired_groups(ax, groups: dict, positions: dict) -> dict:
 
 
 def draw_counts_by_model(
-    ax, tables_by_model: dict, structure: str, remove_outliers: bool = False, labels=None,
+    ax, tables_by_model: dict, structure: str, remove_outliers: bool = False, labels=None, tick_rotation: float = 0,
 ) -> dict:
     """Draw one axis of plot_counts_by_model: the values of one structure for each model generation.
 
@@ -683,13 +706,14 @@ def draw_counts_by_model(
         remove_outliers: Draw the cochleae of OUTLIER_DICT as an outlier cross and leave them out of the
             mean and the SD.
         labels: Optional mapping of a model generation to its tick label, see plot_counts_by_model.
+        tick_rotation: Rotation of the model tick labels in degrees, see plot_counts_by_model.
 
     Returns:
         The output of draw_paired_groups, with the (cohort, model) pairs of the positions.
     """
     title, ylim, y_ticks = COUNT_PANELS[structure]
     positions = _model_positions(_axis_models(tables_by_model, structure))
-    _set_model_xaxis(ax, positions, structure, labels)
+    _set_model_xaxis(ax, positions, structure, labels, tick_rotation)
     literature = literature_reference_values(structure)
     groups = {
         (cohort, model): _cohort_values_by_name(tables_by_model[model], structure, cohort, remove_outliers)
@@ -1142,7 +1166,7 @@ def plot_intensity_by_tonotopy(structure_tables: dict, save_path: str, n_bins: i
     save_panel(fig, save_path, plot)
 
 
-def _plot_supplement(out, plot: bool, models, labels=None, wanted=lambda name: True):
+def _plot_supplement(out, plot: bool, models, labels=None, wanted=lambda name: True, count_tick_rotation: float = 0):
     """Plot the supplementary comparison of model generations and print its values.
 
     Args:
@@ -1151,6 +1175,7 @@ def _plot_supplement(out, plot: bool, models, labels=None, wanted=lambda name: T
         models: Keys of MODEL_VERSIONS, in the order of the x axes.
         labels: Optional mapping of a model generation to its tick label, see plot_counts_by_model.
         wanted: Function that tells if an output name is written.
+        count_tick_rotation: Rotation of the tick labels of the count panels in degrees.
     """
     tables_by_model = {model: load_tables(intensity=(), versions=MODEL_VERSIONS[model]) for model in models}
     for model, tables in tables_by_model.items():
@@ -1171,7 +1196,10 @@ def _plot_supplement(out, plot: bool, models, labels=None, wanted=lambda name: T
 
     for name, remove_outliers in (("supp_01a_counts_by_model", False), ("supp_01a_counts_by_model_outlier", True)):
         if wanted(name):
-            plot_counts_by_model(tables_by_model, out(name), plot=plot, remove_outliers=remove_outliers, labels=labels)
+            plot_counts_by_model(
+                tables_by_model, out(name), plot=plot, remove_outliers=remove_outliers, labels=labels,
+                tick_rotation=count_tick_rotation,
+            )
     if wanted("supp_01b_model_accuracy"):
         accuracy = plot_model_accuracy(out("supp_01b_model_accuracy"), plot=plot, models=models, labels=labels)
         print("\nTest-set accuracy")
@@ -1212,13 +1240,14 @@ def main():
 
     if args.manuscript:
         supplement_models, labels = MANUSCRIPT_MODELS, MANUSCRIPT_LABELS
+        count_tick_rotation = MANUSCRIPT_COUNT_TICK_ROTATION
         versions = MODEL_VERSIONS[MANUSCRIPT_MODELS[-1]]
     else:
-        supplement_models, labels = SUPPLEMENT_MODELS[args.synapse_model], None
+        supplement_models, labels, count_tick_rotation = SUPPLEMENT_MODELS[args.synapse_model], None, 0
         versions = SYNAPSE_MODELS[args.synapse_model]
 
     if "supplement" in args.panels:
-        _plot_supplement(out, args.plot, supplement_models, labels, wanted)
+        _plot_supplement(out, args.plot, supplement_models, labels, wanted, count_tick_rotation)
     if "main" not in args.panels:
         return
 
