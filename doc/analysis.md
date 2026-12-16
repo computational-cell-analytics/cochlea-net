@@ -719,17 +719,28 @@ Thus the synapse values are not comparable with the SGN and IHC values.
 - `v12`: the v12-ens detections `synapse_v12_ihc_v11b`. They count for the IHCs of `IHC_v11b`, so the IHC counts also come from `IHC_v11b`. The supplement then shows the v12 synapses as a third model generation.
 - `v12_pp1`: `v12` on the post-processed IHC segmentation `IHC_v11b_pp1`, with the synapses `synapse_v12_ihc_v11b_pp1`. The post-processing corrects merged and split IHCs in the row, see [the IHC post-processing documentation](ihc_postprocessing.md#whole-cochleae-and-versioned-sources). The supplement shows the post-processed row and its synapses next to their base, with the tick label `+pp1`. The IHC accuracy is the score of the 12 IHC test planes. The synapse accuracy has no `+pp1` position, because the synapse test crops do not test the IHC post-processing.
 
-`IHC_v11b` has VGlut3 object measures on S3. `IHC_v11b_pp1` has none yet.
-Thus run `v12_pp1` with `--intensity SGN synapse` until its measures are on S3.
-The IHC intensity cells of Table 3 then stay empty.
+`IHC_v11b` and `IHC_v11b_pp1` have VGlut3 object measures on S3.
 Write the output to a separate folder, so that it does not replace the v3 panels:
 ```bash
 python plot_mwfls.py -f <plots_synapse_v12> --synapse_model v12
-python plot_mwfls.py -f <plots_ihc_pp1> --synapse_model v12_pp1 --intensity SGN synapse
+python plot_mwfls.py -f <plots_ihc_pp1> --synapse_model v12_pp1
 ```
 
-Each run also writes the 03b variants `_all_cochleae`.
+Each run without `--manuscript` also writes the 03b variants `_all_cochleae`.
 They have no outlier, so every cochlea is part of the cohort mean.
+
+### Manuscript panels
+
+`--manuscript` plots only the panels of the manuscript draft and Table 3, see `MANUSCRIPT_OUTPUTS`.
+Do not use it together with `--synapse_model`.
+The main panels use the current models for both cohorts: `SGN_v3`, `IHC_v11b_pp1` and `synapse_v12_ihc_v11b_pp1`.
+Thus the iDISCO+ cohort also uses `SGN_v3`, and not the `SGN_v2` of `SGN_VERSION`.
+The supplement compares the CochleaNet models with the current models, see `MANUSCRIPT_MODELS`.
+The tick labels are `I` and `II`, because the model names do not fit between the ticks.
+The synapse accuracy of `II` is the score of v12-ens, because the synapse test crops do not test the IHC post-processing.
+```bash
+python plot_mwfls.py -f <plots_manuscript> --manuscript
+```
 
 ### Synapse model comparison
 
