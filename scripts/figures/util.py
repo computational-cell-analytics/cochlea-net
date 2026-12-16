@@ -1022,6 +1022,8 @@ def cochleae_for(cochlea_names, structure, version):
     return view
 
 
-# Cochleae per structure that a figure draws apart from their cohort. M_AMD_000137_L has less than
-# one synapse per IHC, and every other MWfLS cochlea has 3.5 or more.
+# Cochleae per structure that a figure draws apart from their cohort. M_AMD_000137_L has a weak CtBP2
+# stain. With synapse v3 it has less than one synapse per IHC, and every other MWfLS cochlea has 3.5 or
+# more. With v12 on IHC_v11b_pp1 it has 5.7, and the other MWfLS cochleae have 9.7 to 13.6. Crops of
+# M_AMD_000137_L are in the v12 training data.
 OUTLIER_DICT = {"SGN": [], "synapse": ["M_AMD_000137_L"]}
