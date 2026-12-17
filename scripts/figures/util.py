@@ -740,12 +740,12 @@ def literature_reference_values(structure, animal="mouse"):
 # blue of panel_style.COLORS. This module does not import panel_style, because the tests load it
 # by its file path.
 # reproducibility/cohorts.json documents the membership of every cochlea, including the cohorts
-# that no figure draws. test/test_cohorts.py fails if the two disagree.
+# that no figure draws. test/test_cohorts.py fails if the members or the labels of the two disagree.
 # TODO: populate "cochleae" from reproducibility/cohorts.json, which is repo local and therefore
 # readable from here, and keep only the presentation keys in this dict.
 COHORT_DICT = {
     "idisco": {
-        "label": "iDISCO", "animal": "mouse", "color": "#33A02C",
+        "label": "iDISCO+", "animal": "mouse", "color": "#33A02C",
         "cochleae": ["M_LR_000226_L", "M_LR_000226_R", "M_LR_000227_L", "M_LR_000227_R"],
     },
     "mwfls": {
@@ -1022,6 +1022,8 @@ def cochleae_for(cochlea_names, structure, version):
     return view
 
 
-# Cochleae per structure that a figure draws apart from their cohort. M_AMD_000137_L has less than
-# one synapse per IHC, and every other MWfLS cochlea has 3.5 or more.
+# Cochleae per structure that a figure draws apart from their cohort. M_AMD_000137_L has a weak CtBP2
+# stain. With synapse v3 it has less than one synapse per IHC, and every other MWfLS cochlea has 3.5 or
+# more. With v12 on IHC_v11b_pp1 it has 5.7, and the other MWfLS cochleae have 9.7 to 13.6. Crops of
+# M_AMD_000137_L are in the v12 training data.
 OUTLIER_DICT = {"SGN": [], "synapse": ["M_AMD_000137_L"]}

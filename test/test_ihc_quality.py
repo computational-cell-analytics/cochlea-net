@@ -130,6 +130,26 @@ class TestIhcRowQuality(unittest.TestCase):
             self.assertIn("rate", crops)
             self.assertEqual(crops["path_fraction"].tolist(), [] if classes[0] == "extra" else [0.0])
 
+    def test_local_synapse_ratio(self):
+        from flamingo_tools.postprocessing.ihc_quality import local_synapse_ratio
+
+        ihcs = pd.DataFrame({"length_fraction": np.linspace(0, 1, 30), "syn_per_IHC": np.full(30, 2)})
+        ihcs.loc[15, "syn_per_IHC"] = 10
+        # A shuffled table with another index keeps the value of each IHC.
+        shuffled = ihcs.sample(frac=1, random_state=0).set_axis(np.arange(100, 130))
+        ratio = local_synapse_ratio(shuffled)
+        self.assertTrue(ratio.index.equals(shuffled.index))
+        self.assertEqual(ratio[shuffled["syn_per_IHC"] == 10].tolist(), [5.0])
+        self.assertTrue((ratio[shuffled["syn_per_IHC"] == 2] == 1.0).all())
+        # A duplicate index also keeps the value of each IHC.
+        duplicate = shuffled.set_axis(np.zeros(30, dtype=int))
+        np.testing.assert_array_equal(local_synapse_ratio(duplicate).values, ratio.values)
+        # The count can have another column name.
+        renamed = shuffled.rename(columns={"syn_per_IHC": "syn"})
+        self.assertTrue(local_synapse_ratio(renamed, column="syn").equals(ratio))
+        # A median of 0 gives NaN.
+        self.assertTrue(local_synapse_ratio(ihcs.assign(syn_per_IHC=0)).isna().all())
+
 
 if __name__ == "__main__":
     unittest.main()

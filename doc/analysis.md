@@ -717,18 +717,31 @@ Thus the synapse values are not comparable with the SGN and IHC values.
 `--synapse_model` of `plot_mwfls.py` selects the synapse detections of the main panels:
 - `v3` (default): the sources of `SYNAPSE_DICT`, `synapse_v3_ihc_v11` on `IHC_v11`.
 - `v12`: the v12-ens detections `synapse_v12_ihc_v11b`. They count for the IHCs of `IHC_v11b`, so the IHC counts also come from `IHC_v11b`. The supplement then shows the v12 synapses as a third model generation.
-- `v12_pp1`: `v12` on the post-processed IHC segmentation `IHC_v11b_pp1`, with the synapses `synapse_v12_ihc_v11b_pp1`. The post-processing corrects merged and split IHCs in the row, see [the IHC post-processing documentation](ihc_postprocessing.md#whole-cochleae-and-versioned-sources). The supplement is that of `v12`, because a post-processing is no model.
+- `v12_pp1`: `v12` on the post-processed IHC segmentation `IHC_v11b_pp1`, with the synapses `synapse_v12_ihc_v11b_pp1`. The post-processing corrects merged and split IHCs in the row, see [the IHC post-processing documentation](ihc_postprocessing.md#whole-cochleae-and-versioned-sources). The supplement shows the post-processed row and its synapses next to their base, with the tick label `+pp1`. The IHC accuracy is the score of the 12 IHC test planes. The synapse accuracy has no `+pp1` position, because the synapse test crops do not test the IHC post-processing.
 
-`IHC_v11b` and `IHC_v11b_pp1` have no VGlut3 object measures on S3.
-Thus run `v12` and `v12_pp1` with `--intensity SGN synapse`.
-The IHC intensity cells of Table 3 then stay empty.
+`IHC_v11b` and `IHC_v11b_pp1` have VGlut3 object measures on S3.
 Write the output to a separate folder, so that it does not replace the v3 panels:
 ```bash
-python plot_mwfls.py -f <plots_synapse_v12> --synapse_model v12 --intensity SGN synapse
+python plot_mwfls.py -f <plots_synapse_v12> --synapse_model v12
+python plot_mwfls.py -f <plots_ihc_pp1> --synapse_model v12_pp1
 ```
 
-Each run also writes the 03b variants `_all_cochleae`.
+Each run without `--manuscript` also writes the 03b variants `_all_cochleae`.
 They have no outlier, so every cochlea is part of the cohort mean.
+
+### Manuscript panels
+
+`--manuscript` plots only the panels of the manuscript draft and Table 3, see `MANUSCRIPT_OUTPUTS`.
+Do not use it together with `--synapse_model`.
+The main panels use the current models for both cohorts: `SGN_v3`, `IHC_v11b_pp1` and `synapse_v12_ihc_v11b_pp1`.
+Thus the iDISCO+ cohort also uses `SGN_v3`, and not the `SGN_v2` of `SGN_VERSION`.
+The supplement compares the CochleaNet models with the current models, see `MANUSCRIPT_MODELS`.
+The tick labels are `published` and `adapted`, the names of the manuscript text, because the version names do not fit between the ticks.
+The count panel rotates them by 45 degrees (`MANUSCRIPT_COUNT_TICK_ROTATION`), because they do not fit there horizontally.
+The synapse accuracy of `adapted` is the score of v12-ens, because the synapse test crops do not test the IHC post-processing.
+```bash
+python plot_mwfls.py -f <plots_manuscript> --manuscript
+```
 
 ### Synapse model comparison
 
@@ -747,6 +760,30 @@ The new-spot SNR needs the CtBP2 spot-intensity tables of `synapse_v12_ihc_v11b`
 
 ```bash
 python plot_synapse_models.py -f <plots_synapse_v12>
+```
+
+### IHC post-processing comparison
+
+`scripts/figures/plot_ihc_postprocessing.py` compares the IHC rows and the synapses per IHC before and after the IHC post-processing pp1 on the whole MWfLS and iDISCO cochleae.
+The base is `IHC_v11b` with the v12 synapses, and the post-processed row is `IHC_v11b_pp1` with the same v12 detections, matched again.
+The CochleaNet models (`IHC_v11`, synapses v3) are the third generation of the count panel.
+A whole cochlea has no ground truth, so the comparison shows differences and plausibility.
+The accuracy on the IHC test planes is in `supp_01b` of `plot_mwfls.py --synapse_model v12_pp1`.
+
+| Output file | Content |
+|---|---|
+| `ihc_pp1_counts_by_version` | IHC count of v11, v11b and `+pp1` (`IHC_v11b_pp1`) and synapses per IHC of v3, v12 and `+pp1` (`synapse_v12_ihc_v11b_pp1`), with a gray line per cochlea. The open symbols are the counts of the post-processing records: the row plus the gap cells, for v11b and `+pp1`. `_outlier` marks the cochleae of `OUTLIER_DICT`. |
+| `ihc_pp1_size_classes` | The share of the row IHCs with the size of a merge (`merged`) and of a fragment (`fragment`), from `ihc_row_quality` with its default ranges and row path. |
+| `ihc_pp1_synapse_spread` | The sample SD of the synapses per IHC, the share of IHCs without a synapse, and the share of IHCs with more than 2 times the median of the 21 nearest IHCs by length fraction. |
+| `ihc_pp1_synapse_coverage` | One axis per cochlea: the rolling mean of the synapses per IHC (11 IHCs) along the cochlea, v11b in gray and v11b-pp1 in the cohort color, see `synapse_coverage`. |
+| `ihc_pp1_corrections` | The action of the correction for each base row IHC (`changes.tsv`), and the share of the base row IHCs in doubtful windows (`windows.tsv`), with the number of doubtful windows. |
+| `ihc_pp1_comparison.tsv` | One row per cochlea with all values of the panels and the counts of the records. |
+
+The gap cells are model misses: they are in the count of a cochlea, but not in the denominator of the synapses per IHC.
+The count panels of `plot_mwfls.py` use the row IHCs of every version.
+
+```bash
+python plot_ihc_postprocessing.py -f <plots_ihc_pp1>
 ```
 
 ## Synapse crops

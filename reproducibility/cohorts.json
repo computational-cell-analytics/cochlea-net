@@ -1,6 +1,6 @@
 {
 	"schema_version": 1,
-	"description": "Cohort membership of every cochlea in the reproducibility parameter files. Cohorts are grouped into named axes: 'protocol' is the sample preparation and clearing protocol, 'group' is the experimental grouping. A cochlea has at most one cohort per axis and appears in at least one axis. A cochlea that no axis can classify is listed under the 'undefined' group. This file records membership only; plot labels and colors stay in scripts/figures/util.py, and component lists stay with the per-cochlea parameters.",
+	"description": "Cohort membership of every cochlea in the reproducibility parameter files. Cohorts are grouped into named axes: 'protocol' is the sample preparation and clearing protocol, 'group' is the experimental grouping. A cochlea has at most one cohort per axis and appears in at least one axis. A cochlea that no axis can classify is listed under the 'undefined' group. This file records the membership and the labels. The label of a 'group' cohort must equal its label in COHORT_DICT of scripts/figures/util.py. Colors stay in scripts/figures/util.py, and component lists stay with the per-cochlea parameters.",
 	"rerun_of": {
 		"M_AMD_N163_L_v2": "M_AMD_N163_L",
 		"M_AMD_N163_R_v2": "M_AMD_N163_R",
@@ -9,9 +9,9 @@
 	"axes": {
 		"protocol": {
 			"iDISCO": {
-				"label": "iDISCO",
+				"label": "iDISCO+",
 				"animal": "mouse",
-				"description": "iDISCO-cleared reference cochleae.",
+				"description": "iDISCO+-cleared reference cochleae.",
 				"cochleae": [
 					"M_LR_000226_L",
 					"M_LR_000226_R",
@@ -135,9 +135,9 @@
 		},
 		"group": {
 			"idisco": {
-				"label": "iDISCO",
+				"label": "iDISCO+",
 				"animal": "mouse",
-				"description": "iDISCO reference cochleae of the segmentation benchmark.",
+				"description": "iDISCO+ reference cochleae of the segmentation benchmark.",
 				"cochleae": [
 					"M_LR_000226_L",
 					"M_LR_000226_R",

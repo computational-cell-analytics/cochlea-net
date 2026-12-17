@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -137,6 +138,17 @@ class TestPlotSynapseModels(unittest.TestCase):
                 self.assertTrue(os.path.isfile(f"{path}.pdf"), name)
                 self.assertTrue(os.path.isfile(f"{path}.png"), name)
         self.assertEqual(plt.get_fignums(), [])
+
+        # The labels name the reference and the new model in the key.
+        figures = []
+        labels = {module.REFERENCE: "reference", module.NEW: "new"}
+        with mock.patch.object(module, "save_panel", side_effect=lambda fig, *args: figures.append(fig)):
+            module.plot_synapse_coverage(tables_by_model, "unused", labels=labels)
+        fig, = figures
+        key = fig.axes[-1].get_legend()
+        self.assertEqual([text.get_text() for text in key.get_texts()],
+                         ["reference", *(f"new {module.COHORT_DICT[cohort]['label']}" for cohort in module.COHORTS)])
+        plt.close(fig)
 
 
 if __name__ == "__main__":

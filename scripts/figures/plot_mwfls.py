@@ -3,7 +3,9 @@ import os
 
 import numpy as np
 import pandas as pd
+from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
+from matplotlib.textpath import TextPath
 
 from flamingo_tools.analysis.central_path_utils import mean_by_offset
 from flamingo_tools.postprocessing.synapse_per_ihc_utils import SYNAPSE_DICT
@@ -24,8 +26,8 @@ from segmentation_accuracy import COLOR_F, COLOR_P, COLOR_R, METRICS, read_accur
 from tonotopic_mapping import add_frequency_axis, meyer_synapse_profile
 
 COHORTS = ["mwfls", "idisco"]
-# The SGN segmentation of each cohort. The IHC segmentation and the synapse detection of a
-# cochlea come from SYNAPSE_DICT.
+# The default SGN segmentation of each cohort. The IHC segmentation and the synapse detection of a
+# cochlea come from SYNAPSE_DICT. --manuscript uses SGN_v3 for both cohorts, see MANUSCRIPT_MODELS.
 SGN_VERSION = {"idisco": "SGN_v2", "mwfls": "SGN_v3"}
 # The synapse model of the main panels (--synapse_model): the synapse source and the IHC segmentation
 # that its synapses are matched to. "v3" gives the sources of SYNAPSE_DICT for the cochleae of COHORTS.
@@ -38,36 +40,68 @@ SYNAPSE_MODELS = {
 # The model generations of the supplementary comparison: the source of each structure. The
 # synapse source names the IHC segmentation that its synapses are matched to. IHC_v11b has the
 # weights of IHC_v11. It differs in the mask rule, the halo and the row refinement. "mwfls_v12"
-# differs from "mwfls" only in the synapse model, v12-ens.
+# differs from "mwfls" only in the synapse model, v12-ens. "mwfls_v12_pp1" is "mwfls_v12" with the
+# post-processed IHC row: the same v12 detections, matched again to IHC_v11b_pp1.
 MODEL_VERSIONS = {
     "cochleanet": {"SGN": "SGN_v2", "IHC": "IHC_v11", "synapse": "synapse_v3_ihc_v11"},
     "mwfls": {"SGN": "SGN_v3", "IHC": "IHC_v11b", "synapse": "synapse_v11_ihc_v11b"},
     "mwfls_v12": {"SGN": "SGN_v3", "IHC": "IHC_v11b", "synapse": "synapse_v12_ihc_v11b"},
+    "mwfls_v12_pp1": {"SGN": "SGN_v3", "IHC": "IHC_v11b_pp1", "synapse": "synapse_v12_ihc_v11b_pp1"},
 }
-MODEL_LABELS = {"cochleanet": "CochleaNet models", "mwfls": "MWfLS models", "mwfls_v12": "MWfLS models, synapses v12"}
-# The model generations of the supplement for each synapse model of the main panels. The supplement
-# compares models, and a post-processing is no model, so "v12_pp1" has the generations of "v12".
+MODEL_LABELS = {
+    "cochleanet": "CochleaNet models", "mwfls": "MWfLS models", "mwfls_v12": "MWfLS models, synapses v12",
+    "mwfls_v12_pp1": "MWfLS models, synapses v12, IHC post-processing pp1",
+}
+# The model generations of the supplement for each synapse model of the main panels. The supplement of
+# "v12_pp1" shows the post-processed IHC row and its synapses next to their base, "mwfls_v12".
 SUPPLEMENT_MODELS = {
     "v3": ["cochleanet", "mwfls"], "v12": ["cochleanet", "mwfls", "mwfls_v12"],
-    "v12_pp1": ["cochleanet", "mwfls", "mwfls_v12"],
+    "v12_pp1": ["cochleanet", "mwfls", "mwfls_v12", "mwfls_v12_pp1"],
 }
-# The tick label of each source: the version of its model.
+# The tick label of each source: the version of its model. "+pp1" is the post-processing pp1 of the IHC row of
+# the position before it: IHC_v11b_pp1, and the v12 synapses matched again to it. A longer label does not fit
+# between the ticks.
 VERSION_LABELS = {
-    "SGN_v2": "v2", "SGN_v3": "v3", "IHC_v11": "v11", "IHC_v11b": "v11b",
+    "SGN_v2": "v2", "SGN_v3": "v3", "IHC_v11": "v11", "IHC_v11b": "v11b", "IHC_v11b_pp1": "+pp1",
     "synapse_v3_ihc_v11": "v3", "synapse_v11_ihc_v11b": "v11", "synapse_v12_ihc_v11b": "v12",
+    "synapse_v12_ihc_v11b_pp1": "+pp1",
 }
 # The test-set accuracy of each structure: the accuracy file and the key of each model generation.
-# A generation without a key for a structure shares the model of an earlier generation.
+# A generation without a key for a structure shares the model of an earlier generation in every list
+# of SUPPLEMENT_MODELS. "mwfls_v12_pp1" has every key, because it follows "cochleanet" in MANUSCRIPT_MODELS.
 # Each model is at its production setting. The synapse keys differ in the threshold and in
 # min_distance, the minimal distance in voxels between two detected peaks: v3 (0.5, 2), v11 (0.5, 1)
 # and v12-ens (0.15, 1). They are scored on the 4 test crops that were not v11 validation crops.
+# The IHC key "v11b_pp1" scores the post-processed rows on the 12 IHC test planes. The synapses of
+# "mwfls_v12_pp1" are the v12 detections, and the synapse test crops do not test the IHC post-processing.
+# Thus they have the key of "mwfls_v12", and model_accuracy shows a repeated key only once.
 ACCURACY_ENTRIES = {
-    "SGN": ("SGN_3D.json", {"cochleanet": "v2", "mwfls": "v3"}),
-    "IHC": ("IHC_3D.json", {"cochleanet": "v11", "mwfls": "v11b"}),
+    "SGN": ("SGN_3D.json", {"cochleanet": "v2", "mwfls": "v3", "mwfls_v12_pp1": "v3"}),
+    "IHC": ("IHC_3D.json", {"cochleanet": "v11", "mwfls": "v11b", "mwfls_v12_pp1": "v11b_pp1"}),
     "synapse": (
-        "synapses.json", {"cochleanet": "v3-ihc11-md2", "mwfls": "v11-2-latest-md1", "mwfls_v12": "v12-ens-t015-md1"},
+        "synapses.json", {
+            "cochleanet": "v3-ihc11-md2", "mwfls": "v11-2-latest-md1", "mwfls_v12": "v12-ens-t015-md1",
+            "mwfls_v12_pp1": "v12-ens-t015-md1",
+        },
     ),
 }
+# The model generations of the manuscript panels (--manuscript): the published CochleaNet models and the
+# current models. The main panels use the current models for both cohorts. The supplement labels the
+# generations with the names of the manuscript text, "published" and "adapted". The version names do not
+# fit between the ticks, and "MWfLS" is also a cohort label.
+MANUSCRIPT_MODELS = ("cochleanet", "mwfls_v12_pp1")
+MANUSCRIPT_LABELS = {"cochleanet": "published", "mwfls_v12_pp1": "adapted"}
+# The rotation in degrees of the MANUSCRIPT_LABELS tick labels of the count panel (Supp Fig 1B). Its ticks are
+# about 9.5 mm apart, too close for the horizontal labels. The accuracy panel has the space.
+MANUSCRIPT_COUNT_TICK_ROTATION = 45
+# The outputs of --manuscript. These are the panels of the manuscript draft and Table 3. The variants of the
+# internal comparison are left out.
+MANUSCRIPT_OUTPUTS = (
+    "fig_02d_sgn_intensity_by_cohort", "fig_02e_sgn_intensity_by_rc_offset",
+    "fig_02f_ihc_intensity_by_cohort", "fig_02g_ihc_intensity_by_tonotopy",
+    "fig_03a_counts_by_cohort_outlier", "fig_03b_synapses_by_tonotopy_trendline",
+    "supp_01a_counts_by_model_outlier", "supp_01b_model_accuracy", "table_03_measurements",
+)
 ACCURACY_DIR = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "reproducibility", "model_accuracy")
 )
@@ -76,7 +110,7 @@ ACCURACY_METRICS = dict(zip(METRICS, ("Precision", "Recall", "F1-score")))
 METRIC_COLORS = dict(zip(METRICS, (COLOR_P, COLOR_R, COLOR_F)))
 STAINS = {"SGN": "PV", "IHC": "Vglut3", "synapse": "CTBP2"}
 # The stain names of the axis titles.
-STAIN_LABELS = {"SGN": "PV", "IHC": "VGlut3", "synapse": "CtBP2"}
+STAIN_LABELS = {"SGN": "PV", "IHC": "VGLUT3", "synapse": "CtBP2"}
 # The SGN and IHC intensity is the median of the object minus the median of the regional background
 # mask: the tissue outside the segmented cells within 75 um of the object.
 #
@@ -148,7 +182,7 @@ PANEL_SIZES = {
 }
 
 
-def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=None):
+def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=None, sgn: bool = True, cache=None):
     """Load the SGNs, the IHCs and the synapses of every cochlea of the cohorts.
 
     The SGN and IHC tables are mapped again in memory, see data.get_mapped_table. The synapses are
@@ -163,11 +197,16 @@ def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=N
         versions: Sources that replace the default source of a structure ("SGN", "IHC", "synapse") for
             every cochlea, e.g. a value of MODEL_VERSIONS or SYNAPSE_MODELS. The default SGN source
             comes from SGN_VERSION, and the default IHC and synapse sources come from SYNAPSE_DICT.
+        sgn: Load the SGN tables. Without them, the mapping of "SGN" is empty.
+        cache: Optional mapping of (cochlea, source, stain) to a mapped SGN or IHC table. A table in it is
+            not loaded again, and a loaded table is added. Share it between calls with common sources.
+            The tables are shared, so do not change them in place.
 
     Returns:
         Mapping of structure ("SGN" / "IHC" / "synapse") to a mapping of cochlea name to table.
     """
     s3 = create_s3_target()
+    cache = {} if cache is None else cache
     tables = {"SGN": {}, "IHC": {}, "synapse": {}}
     for cohort in cohorts:
         for cochlea in cohort_cochleae(cohort):
@@ -175,17 +214,20 @@ def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=N
                 "SGN": SGN_VERSION[cohort], "IHC": SYNAPSE_DICT[cochlea]["ihc_table_name"],
                 "synapse": SYNAPSE_DICT[cochlea]["synapse_table_name"], **(versions or {}),
             }
-            for structure in ("SGN", "IHC"):
+            for structure in ("SGN", "IHC") if sgn else ("IHC",):
                 version = sources[structure]
-                print("Loading", cochlea, version)
                 stain = STAINS[structure] if structure in intensity else None
-                table = get_mapped_table(s3, cochlea, structure, version, stain)
-                expected = VALUE_DICT[cochlea][structure][version]["count"]
-                if len(table) != expected:
-                    raise ValueError(
-                        f"{cochlea} {version}: {len(table)} mapped instances, VALUE_DICT documents {expected}."
-                    )
-                tables[structure][cochlea] = table
+                key = (cochlea, version, stain)
+                if key not in cache:
+                    print("Loading", cochlea, version)
+                    table = get_mapped_table(s3, cochlea, structure, version, stain)
+                    expected = VALUE_DICT[cochlea][structure][version]["count"]
+                    if len(table) != expected:
+                        raise ValueError(
+                            f"{cochlea} {version}: {len(table)} mapped instances, VALUE_DICT documents {expected}."
+                        )
+                    cache[key] = table
+                tables[structure][cochlea] = cache[key]
 
             synapse_source = sources["synapse"]
             print("Loading", cochlea, synapse_source)
@@ -198,6 +240,27 @@ def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=N
             tables["synapse"][cochlea] = synapses
             tables["IHC"][cochlea] = add_synapses_per_ihc(tables["IHC"][cochlea], synapses)
     return tables
+
+
+def load_tables_by_model(models, sgn: bool = True, intensity=None) -> dict:
+    """Load the tables of each model generation with its sources, see load_tables.
+
+    A segmentation table that an earlier generation shares is loaded and mapped only once.
+
+    Args:
+        models: Keys of MODEL_VERSIONS.
+        sgn: Load the SGN tables.
+        intensity: Optional mapping of a model generation to the structures that get the column 'intensity'.
+            By default, no table gets it.
+
+    Returns:
+        Mapping of each model generation to the output of load_tables.
+    """
+    cache, intensity = {}, intensity or {}
+    return {
+        model: load_tables(intensity=intensity.get(model, ()), versions=MODEL_VERSIONS[model], sgn=sgn, cache=cache)
+        for model in models
+    }
 
 
 def print_cohort_averages(tables: dict):
@@ -255,13 +318,14 @@ def _cohort_marker(cohort: str) -> str:
     return COHORT_MARKERS.get(cohort, "o")
 
 
-def _cohort_legend(fig, cohorts, n_cochleae=None):
+def cohort_legend(fig, cohorts, n_cochleae=None, extra=()):
     """Add one legend below all axes with the symbol and the color of each cohort.
 
     Args:
         fig: The figure, with constrained layout.
         cohorts: Keys of COHORT_DICT.
         n_cochleae: The number of cochleae per cohort. If given, the labels show it.
+        extra: Pairs of a legend handle and its label, after the cohorts.
 
     Returns:
         The legend.
@@ -271,15 +335,16 @@ def _cohort_legend(fig, cohorts, n_cochleae=None):
         labels = [f"{label} (n = {n})" for label, n in zip(labels, n_cochleae)]
     return _symbol_legend(fig, [
         (_cohort_marker(cohort), COHORT_DICT[cohort]["color"], label) for cohort, label in zip(cohorts, labels)
-    ])
+    ], extra)
 
 
-def _symbol_legend(fig, entries):
+def _symbol_legend(fig, entries, extra=()):
     """Add one legend below all axes with one symbol per entry, in one row.
 
     Args:
         fig: The figure, with constrained layout.
         entries: Triples of the marker, the color and the label.
+        extra: Pairs of a legend handle and its label, after the entries.
 
     Returns:
         The legend.
@@ -288,7 +353,9 @@ def _symbol_legend(fig, entries):
         Line2D([], [], linestyle="none", marker=marker, color=color, markersize=MARKER_SIZE, markeredgewidth=0)
         for marker, color, _ in entries
     ]
-    return fig.legend(handles, [label for _, _, label in entries], loc="outside lower center", ncol=len(entries))
+    handles += [handle for handle, _ in extra]
+    labels = [label for _, _, label in entries] + [label for _, label in extra]
+    return fig.legend(handles, labels, loc="outside lower center", ncol=len(handles))
 
 
 def _draw_cohort_points(ax, values, position: float, cohort: str, outliers=()):
@@ -302,13 +369,43 @@ def _draw_cohort_points(ax, values, position: float, cohort: str, outliers=()):
     return dot_plot(ax, values, position, COHORT_DICT[cohort]["color"], _cohort_marker(cohort), outliers)
 
 
+def _upper_value(values, outliers=()) -> float:
+    """Return the largest of the values and the outliers, or the mean + sample SD of the values if it is larger."""
+    upper = np.max([*values, *outliers])
+    if len(values) > 1:
+        upper = max(upper, np.mean(values) + np.std(values, ddof=1))
+    return upper
+
+
 def _set_cohort_ylim(ax, value_sets, min_upper: float = 0.0):
     """Set the y range from 0 to the next tick above the largest value or mean + SD of the value sets.
 
     The range reaches at least min_upper, e.g. the upper end of a reference band.
     """
-    upper = max(max(np.max(values), np.mean(values) + np.std(values, ddof=1)) for values in value_sets)
+    upper = max(_upper_value(values) for values in value_sets)
     ax.set_ylim(0, nice_upper(max(upper, min_upper)))
+
+
+def _set_count_ylim(ax, ylim, y_ticks, groups):
+    """Set the fixed y range and ticks of a count axis, see COUNT_PANELS.
+
+    The range ends on its last tick. If a value or a mean + SD of the groups is above the range, the range
+    grows by whole tick steps until it holds them. Thus the range stays the same for the data that it was
+    made for.
+
+    Args:
+        ax: The axis.
+        ylim: The lower and upper end of the range.
+        y_ticks: The ticks, at equal steps up to the upper end.
+        groups: Pairs of the values and the outlier values of each dot plot on the axis.
+    """
+    highest = max([ylim[1], *(_upper_value(values, outliers) for values, outliers in groups)])
+    ticks = list(y_ticks)
+    step = ticks[1] - ticks[0]
+    while ticks[-1] < highest:
+        ticks.append(ticks[-1] + step)
+    ax.set_yticks(ticks)
+    ax.set_ylim(ylim[0], max(ylim[1], ticks[-1]))
 
 
 def cochlea_value(tables: dict, structure: str, cochlea: str):
@@ -405,15 +502,16 @@ def measurements_table(tables: dict) -> pd.DataFrame:
 def _format_cell(mean, sd, decimals: int) -> str:
     if pd.isna(mean):
         return ""
-    text = f"{mean:.{decimals}f}"
-    return text if pd.isna(sd) else f"{text} ± {sd:.{decimals}f}"
+    # The number style of the manuscript: a thousands separator and no spaces around the plus-minus sign.
+    text = f"{mean:,.{decimals}f}"
+    return text if pd.isna(sd) else f"{text}±{sd:,.{decimals}f}"
 
 
 def format_measurements_table(table: pd.DataFrame) -> pd.DataFrame:
     """Format the output of measurements_table in the layout of the manuscript table.
 
-    A cell shows "mean +/- SD" (with the plus-minus sign) and the decimals of TABLE_COLUMNS. A cell
-    without an SD shows only the mean. A cell without a mean is empty.
+    A cell shows "mean+/-SD" (with the plus-minus sign, e.g. "10,140±1,705") and the decimals of
+    TABLE_COLUMNS. A cell without an SD shows only the mean. A cell without a mean is empty.
     """
     formatted = {"Sample": table["sample"]}
     for key, (header, decimals) in TABLE_COLUMNS.items():
@@ -471,18 +569,17 @@ def plot_counts_by_cohort(
     fig, axes = new_panel(*PANEL_SIZES["cohort_counts"], ncols=len(COUNT_PANELS))
     for ax, (structure, (title, ylim, y_ticks)) in zip(axes, COUNT_PANELS.items()):
         _set_cohort_xaxis(ax, COHORTS, n_cochleae, show_labels=cohort_labels == "axis")
-        ax.set_yticks(list(y_ticks))
-        ax.set_ylim(*ylim)
+        groups = [cohort_values(tables, structure, cohort, remove_outliers) for cohort in COHORTS]
+        _set_count_ylim(ax, ylim, y_ticks, groups)
         ax.set_title(title)
-        for position, cohort in zip(_cohort_positions(COHORTS), COHORTS):
-            values, outliers = cohort_values(tables, structure, cohort, remove_outliers)
+        for position, cohort, (values, outliers) in zip(_cohort_positions(COHORTS), COHORTS, groups):
             _draw_cohort_points(ax, values, position, cohort, outliers)
         # The SGN label sits below the band at the right, where no SGN count is.
         reference_band(ax, *literature_reference_values(structure), label="literature" if structure == "SGN" else None)
 
     _set_count_ylabels(axes, COUNT_PANELS)
     if cohort_labels == "legend":
-        _cohort_legend(fig, COHORTS, n_cochleae)
+        cohort_legend(fig, COHORTS, n_cochleae)
     save_panel(fig, save_path, plot)
 
 
@@ -508,18 +605,51 @@ def _model_positions(models) -> dict:
     }
 
 
-def _set_model_xaxis(ax, positions: dict, structure: str):
-    """Label each position with the model version, and each cohort below its positions."""
-    ax.set_xlim(min(positions.values()) - 0.6, max(positions.values()) + 0.6)
+def _model_xlim(positions) -> tuple:
+    """Return the x range of a model axis: the first and the last position with a margin."""
+    return min(positions) - 0.6, max(positions) + 0.6
+
+
+def _model_xspan(models) -> float:
+    """Return the length of the x range of _set_model_xaxis for the positions of the models."""
+    lower, upper = _model_xlim(_model_positions(models).values())
+    return upper - lower
+
+
+def _model_label(model: str, structure: str, labels=None) -> str:
+    """Return the tick label of a model generation: its value in labels, or the version of its source."""
+    return labels[model] if labels is not None else VERSION_LABELS[MODEL_VERSIONS[model][structure]]
+
+
+def _set_model_xaxis(ax, positions: dict, structure: str, labels=None, rotation: float = 0):
+    """Label each position with the model version or its value in labels, and each cohort below its positions.
+
+    A rotation in degrees turns the model labels counterclockwise, with their end at the tick. The cohort labels
+    then move down by the extra height of the rotated labels.
+    """
+    ax.set_xlim(*_model_xlim(positions.values()))
     ax.set_xticks(list(positions.values()))
-    ax.set_xticklabels([VERSION_LABELS[MODEL_VERSIONS[model][structure]] for _, model in positions])
+    tick_labels = [_model_label(model, structure, labels) for _, model in positions]
+    ax.set_xticklabels(tick_labels)
+    pad = FONT_SIZE + 5
+    if rotation:
+        for text in ax.get_xticklabels():
+            text.set_rotation(rotation)
+            text.set_horizontalalignment("right")
+            text.set_rotation_mode("anchor")
+        # The width in points of the longest label in the current font. After the rotation, the label is
+        # width * sin + FONT_SIZE * cos high instead of FONT_SIZE.
+        width = max(TextPath((0, 0), text, prop=FontProperties(size=FONT_SIZE)).get_extents().width
+                    for text in tick_labels)
+        angle = np.deg2rad(rotation)
+        pad += width * np.sin(angle) + FONT_SIZE * np.cos(angle) - FONT_SIZE
     centers = {
         cohort: np.mean([x for (name, _), x in positions.items() if name == cohort]) for cohort in COHORTS
     }
     groups = ax.secondary_xaxis("bottom")
     groups.set_xticks(list(centers.values()))
     groups.set_xticklabels([COHORT_DICT[cohort]["label"] for cohort in centers])
-    groups.tick_params(length=0, pad=FONT_SIZE + 5)
+    groups.tick_params(length=0, pad=pad)
     groups.spines["bottom"].set_visible(False)
 
 
@@ -540,13 +670,15 @@ def plot_counts_by_model(
     plot: bool = False,
     remove_outliers: bool = False,
     structures=tuple(COUNT_PANELS),
+    labels=None,
+    tick_rotation: float = 0,
 ):
     """Compare the model generations in the SGN count, the IHC count and the mean number of synapses per IHC.
 
-    Each cohort has one x position per model of the structure, labeled with the model version. A generation
-    that shares the model of an earlier generation gets no position, see _axis_models. Each point is one
-    cochlea, with the mean and the sample SD of the cohort as in plot_counts_by_cohort. A gray line joins
-    the values of one cochlea.
+    Each cohort has one x position per model of the structure, labeled with the model version or with its value
+    in labels. A generation that shares the model of an earlier generation gets no position, see _axis_models.
+    Each point is one cochlea, with the mean and the sample SD of the cohort as in plot_counts_by_cohort. A gray
+    line joins the values of one cochlea.
 
     Args:
         tables_by_model: Mapping of a key of MODEL_VERSIONS to the output of load_tables with its versions.
@@ -556,45 +688,115 @@ def plot_counts_by_model(
         remove_outliers: Draw the cochleae of OUTLIER_DICT as an outlier cross and leave them out of the
             mean and the SD.
         structures: Keys of COUNT_PANELS, one axis each.
+        labels: Optional mapping of a model generation to its tick label, e.g. MANUSCRIPT_LABELS. By default,
+            the tick label is the version of the source.
+        tick_rotation: Rotation of the model tick labels in degrees, e.g. MANUSCRIPT_COUNT_TICK_ROTATION.
     """
     size = PANEL_SIZES["model_counts" if len(structures) > 1 else "model_counts_single"]
-    fig, axes = new_panel(*size, ncols=len(structures), squeeze=False)
+    # The width of an axis follows its x range, so that the version labels of every axis have the same space.
+    widths = [_model_xspan(_axis_models(tables_by_model, structure)) for structure in structures]
+    fig, axes = new_panel(*size, ncols=len(structures), squeeze=False, gridspec_kw={"width_ratios": widths})
     axes = axes[0]
     for ax, structure in zip(axes, structures):
-        title, ylim, y_ticks = COUNT_PANELS[structure]
-        positions = _model_positions(_axis_models(tables_by_model, structure))
-        _set_model_xaxis(ax, positions, structure)
-        literature = literature_reference_values(structure)
-        groups = {
-            (cohort, model): _cohort_values_by_name(tables_by_model[model], structure, cohort, remove_outliers)
-            for cohort, model in positions
-        }
-        if structure == "SGN":
-            # The SGN axis starts at 0, because SGN_v2 finds only 1494 SGNs in M_AMD_000127_L.
-            outlier_values = [value for _, outliers in groups.values() for value in outliers.values()]
-            _set_cohort_ylim(ax, [list(values.values()) for values, _ in groups.values()],
-                             min_upper=max([literature[1], *outlier_values]))
-        else:
-            ax.set_yticks(list(y_ticks))
-            ax.set_ylim(*ylim)
-        ax.set_title(title)
-
-        points = {}
-        for (cohort, model), position in positions.items():
-            values, outliers = groups[(cohort, model)]
-            _, _, x, x_outliers = _draw_cohort_points(
-                ax, list(values.values()), position, cohort, list(outliers.values()),
-            )
-            for (name, y_point), x_point in zip({**values, **outliers}.items(), [*x, *x_outliers]):
-                points.setdefault(name, []).append((x_point, y_point))
-        for cochlea_points in points.values():
-            x_line, y_line = zip(*cochlea_points)
-            ax.plot(x_line, y_line, color=COLORS["gray"], linewidth=0.5, zorder=1, gid="cochlea_pair")
-        reference_band(ax, *literature, label="literature" if structure == "SGN" else None)
+        draw_counts_by_model(ax, tables_by_model, structure, remove_outliers, labels, tick_rotation)
 
     _set_count_ylabels(axes, structures)
-    _cohort_legend(fig, COHORTS, [len(cohort_cochleae(cohort)) for cohort in COHORTS])
+    cohort_legend(fig, COHORTS, [len(cohort_cochleae(cohort)) for cohort in COHORTS])
     save_panel(fig, save_path, plot)
+
+
+def draw_paired_groups(ax, groups: dict, positions: dict) -> dict:
+    """Draw one dot plot per position and a gray line through the values of each cochlea.
+
+    Set the axis limits first, see _draw_cohort_points.
+
+    Args:
+        ax: The axis.
+        groups: Mapping of a (cohort, key) pair to two mappings of cochlea name to value: the values of
+            the cochleae and the values of the outliers, as _cohort_values_by_name returns them.
+        positions: Mapping of the same (cohort, key) pairs to the x position.
+
+    Returns:
+        Mapping of the (cohort, key) pair to a mapping of cochlea name to the (x, y) of its point.
+    """
+    points = {}
+    for (cohort, key), position in positions.items():
+        values, outliers = groups[(cohort, key)]
+        _, _, x, x_outliers = _draw_cohort_points(ax, list(values.values()), position, cohort, list(outliers.values()))
+        points[(cohort, key)] = {
+            name: (x_point, y_point)
+            for (name, y_point), x_point in zip({**values, **outliers}.items(), [*x, *x_outliers])
+        }
+    lines = {}
+    for group_points in points.values():
+        for name, point in group_points.items():
+            lines.setdefault(name, []).append(point)
+    for cochlea_points in lines.values():
+        x_line, y_line = zip(*cochlea_points)
+        ax.plot(x_line, y_line, color=COLORS["gray"], linewidth=0.5, zorder=1, gid="cochlea_pair")
+    return points
+
+
+def draw_counts_by_model(
+    ax, tables_by_model: dict, structure: str, remove_outliers: bool = False, labels=None, tick_rotation: float = 0,
+) -> dict:
+    """Draw one axis of plot_counts_by_model: the values of one structure for each model generation.
+
+    Args:
+        ax: The axis.
+        tables_by_model: Mapping of a key of MODEL_VERSIONS to the output of load_tables with its versions.
+        structure: Key of COUNT_PANELS.
+        remove_outliers: Draw the cochleae of OUTLIER_DICT as an outlier cross and leave them out of the
+            mean and the SD.
+        labels: Optional mapping of a model generation to its tick label, see plot_counts_by_model.
+        tick_rotation: Rotation of the model tick labels in degrees, see plot_counts_by_model.
+
+    Returns:
+        The output of draw_paired_groups, with the (cohort, model) pairs of the positions.
+    """
+    title, ylim, y_ticks = COUNT_PANELS[structure]
+    positions = _model_positions(_axis_models(tables_by_model, structure))
+    _set_model_xaxis(ax, positions, structure, labels, tick_rotation)
+    literature = literature_reference_values(structure)
+    groups = {
+        (cohort, model): _cohort_values_by_name(tables_by_model[model], structure, cohort, remove_outliers)
+        for cohort, model in positions
+    }
+    value_sets = [(list(values.values()), list(outliers.values())) for values, outliers in groups.values()]
+    if structure == "SGN":
+        # The SGN axis starts at 0, because SGN_v2 finds only 1494 SGNs in M_AMD_000127_L.
+        outlier_values = [value for _, outliers in value_sets for value in outliers]
+        _set_cohort_ylim(ax, [values for values, _ in value_sets], min_upper=max([literature[1], *outlier_values]))
+    else:
+        _set_count_ylim(ax, ylim, y_ticks, value_sets)
+    ax.set_title(title)
+    points = draw_paired_groups(ax, groups, positions)
+    reference_band(ax, *literature, label="literature" if structure == "SGN" else None)
+    return points
+
+
+def draw_values_by_model(ax, values_by_model: dict, structure: str) -> dict:
+    """Draw one value per cochlea for each model generation, with the layout of draw_counts_by_model.
+
+    The y axis starts at 0, see _set_cohort_ylim. No cochlea is an outlier.
+
+    Args:
+        ax: The axis.
+        values_by_model: Mapping of a key of MODEL_VERSIONS to a mapping of cochlea name to value. The order of
+            the mapping is the order on the x axis.
+        structure: The structure whose source versions label the positions, e.g. "IHC".
+
+    Returns:
+        The output of draw_paired_groups, with the (cohort, model) pairs of the positions.
+    """
+    positions = _model_positions(list(values_by_model))
+    _set_model_xaxis(ax, positions, structure)
+    groups = {
+        (cohort, model): ({name: values_by_model[model][name] for name in cohort_cochleae(cohort)}, {})
+        for cohort, model in positions
+    }
+    _set_cohort_ylim(ax, [list(values.values()) for values, _ in groups.values()])
+    return draw_paired_groups(ax, groups, positions)
 
 
 def model_accuracy(
@@ -610,11 +812,12 @@ def model_accuracy(
         structure: Key of ACCURACY_ENTRIES.
         data_dir: Folder of the accuracy files.
         models: Keys of MODEL_VERSIONS. A generation that shares the model of an earlier generation is
-            left out, see _axis_models.
+            left out, see _axis_models. A generation whose key is the key of an earlier generation is
+            also left out, because its score is the same.
 
     Returns:
-        One row per model generation, with the columns 'structure', 'model', 'key', 'n_crops', 'tp', 'fp',
-        'fn' and one column per key of ACCURACY_METRICS.
+        One row per model generation that is not left out, with the columns 'structure', 'model', 'key',
+        'n_crops', 'tp', 'fp', 'fn' and one column per key of ACCURACY_METRICS.
 
     Raises:
         KeyError: If ACCURACY_ENTRIES has no key for a model, or if the accuracy file has no entry for a key.
@@ -627,7 +830,10 @@ def model_accuracy(
     missing = [model for model in axis_models if model not in all_keys]
     if missing:
         raise KeyError(f"ACCURACY_ENTRIES has no {structure} key for the models {missing}.")
-    keys = {model: all_keys[model] for model in axis_models}
+    keys = {}
+    for model in axis_models:
+        if all_keys[model] not in keys.values():
+            keys[model] = all_keys[model]
     entries = {model: read_accuracy_entry(data_dir, file_name, key) for model, key in keys.items()}
 
     crops = sorted(next(iter(entries.values()))["crops"])
@@ -651,16 +857,19 @@ def model_accuracy(
 @style()
 def plot_model_accuracy(
     save_path: str, data_dir: str = ACCURACY_DIR, plot: bool = False, models=tuple(SUPPLEMENT_MODELS["v3"]),
+    labels=None,
 ) -> pd.DataFrame:
     """Plot the test-set precision, recall and F1-score of the model generations, see model_accuracy.
 
-    Each structure has one axis, with one x position per model, labeled with the model version.
+    Each structure has one axis, with one x position per model, labeled with the model version or with its value
+    in labels.
 
     Args:
         save_path: Output path without an extension.
         data_dir: Folder of the accuracy files.
         plot: Show interactive plot.
         models: Keys of MODEL_VERSIONS, see model_accuracy.
+        labels: Optional mapping of a model generation to its tick label, see plot_counts_by_model.
 
     Returns:
         The output of model_accuracy for all structures.
@@ -677,9 +886,9 @@ def plot_model_accuracy(
             for metric, offset in offsets.items():
                 ax.scatter(position + offset, row[metric], s=MARKER_SIZE ** 2, color=METRIC_COLORS[metric],
                            linewidths=0, zorder=2)
-        ax.set_xlim(positions[0] - 0.6, positions[-1] + 0.6)
+        ax.set_xlim(*_model_xlim(positions))
         ax.set_xticks(positions)
-        ax.set_xticklabels([VERSION_LABELS[MODEL_VERSIONS[model][structure]] for model in table["model"]])
+        ax.set_xticklabels([_model_label(model, structure, labels) for model in table["model"]])
         ax.set_title(titles[structure])
 
     axes[0].set_ylim(0.7, 1.0)
@@ -999,15 +1208,18 @@ def plot_intensity_by_tonotopy(structure_tables: dict, save_path: str, n_bins: i
     save_panel(fig, save_path, plot)
 
 
-def _plot_supplement(out, plot: bool, models):
+def _plot_supplement(out, plot: bool, models, labels=None, wanted=lambda name: True, count_tick_rotation: float = 0):
     """Plot the supplementary comparison of model generations and print its values.
 
     Args:
         out: Function that gives the output path of a panel name.
         plot: Show interactive plots.
         models: Keys of MODEL_VERSIONS, in the order of the x axes.
+        labels: Optional mapping of a model generation to its tick label, see plot_counts_by_model.
+        wanted: Function that tells if an output name is written.
+        count_tick_rotation: Rotation of the tick labels of the count panels in degrees.
     """
-    tables_by_model = {model: load_tables(intensity=(), versions=MODEL_VERSIONS[model]) for model in models}
+    tables_by_model = load_tables_by_model(models)
     for model, tables in tables_by_model.items():
         print(f"\n{MODEL_LABELS[model]}: {', '.join(MODEL_VERSIONS[model].values())}")
         print_cohort_averages(tables)
@@ -1018,17 +1230,22 @@ def _plot_supplement(out, plot: bool, models):
             row = {"cohort": COHORT_DICT[cohort]["label"], "alias": cochlea_label(name, COCHLEA_DICT[name])}
             for structure in ("SGN", "IHC", "synapse"):
                 for model in _axis_models(models, structure):
-                    row[f"{structure} {VERSION_LABELS[MODEL_VERSIONS[model][structure]]}"] = \
+                    row[f"{structure} {_model_label(model, structure, labels)}"] = \
                         cochlea_value(tables_by_model[model], structure, name)
             rows.append(row)
     print("\nCount per cochlea, synapses as the mean per IHC")
     print(pd.DataFrame(rows).to_string(index=False, float_format="{:.2f}".format))
 
-    plot_counts_by_model(tables_by_model, out("supp_01a_counts_by_model"), plot=plot)
-    plot_counts_by_model(tables_by_model, out("supp_01a_counts_by_model_outlier"), plot=plot, remove_outliers=True)
-    accuracy = plot_model_accuracy(out("supp_01b_model_accuracy"), plot=plot, models=models)
-    print("\nTest-set accuracy")
-    print(accuracy.to_string(index=False, float_format="{:.3f}".format))
+    for name, remove_outliers in (("supp_01a_counts_by_model", False), ("supp_01a_counts_by_model_outlier", True)):
+        if wanted(name):
+            plot_counts_by_model(
+                tables_by_model, out(name), plot=plot, remove_outliers=remove_outliers, labels=labels,
+                tick_rotation=count_tick_rotation,
+            )
+    if wanted("supp_01b_model_accuracy"):
+        accuracy = plot_model_accuracy(out("supp_01b_model_accuracy"), plot=plot, models=models, labels=labels)
+        print("\nTest-set accuracy")
+        print(accuracy.to_string(index=False, float_format="{:.3f}".format))
 
 
 def main():
@@ -1042,10 +1259,16 @@ def main():
     parser.add_argument("--panels", nargs="+", choices=["main", "supplement"], default=["main", "supplement"],
                         help="'main' plots the panels of Fig 2 and 3 and Table 3. 'supplement' plots the "
                              "comparison of the CochleaNet models with the MWfLS models.")
-    parser.add_argument("--synapse_model", choices=list(SYNAPSE_MODELS), default="v3",
+    models = parser.add_mutually_exclusive_group()
+    models.add_argument("--synapse_model", choices=list(SYNAPSE_MODELS), default="v3",
                         help="Synapse model of the main panels, see SYNAPSE_MODELS. It also selects the IHC "
-                             "segmentation: 'v12_pp1' uses the post-processed IHC_v11b. 'v12' and 'v12_pp1' add "
-                             "the v12 synapses to the supplement. Default: v3")
+                             "segmentation: 'v12_pp1' uses the post-processed IHC_v11b. 'v12' adds the v12 "
+                             "synapses to the supplement, and 'v12_pp1' adds them and the post-processed IHC "
+                             "row with its synapses. Default: v3")
+    models.add_argument("--manuscript", action="store_true",
+                        help="Plot only the manuscript panels, MANUSCRIPT_OUTPUTS. The main panels use the current "
+                             "models for both cohorts, and the supplement compares them with the CochleaNet "
+                             "models, see MANUSCRIPT_MODELS.")
     args = parser.parse_args()
 
     os.makedirs(args.figure_dir, exist_ok=True)
@@ -1054,21 +1277,32 @@ def main():
         # save_panel writes a PDF and a PNG preview.
         return os.path.join(args.figure_dir, name)
 
+    def wanted(name):
+        return not args.manuscript or name in MANUSCRIPT_OUTPUTS
+
+    if args.manuscript:
+        supplement_models, labels = MANUSCRIPT_MODELS, MANUSCRIPT_LABELS
+        count_tick_rotation = MANUSCRIPT_COUNT_TICK_ROTATION
+        versions = MODEL_VERSIONS[MANUSCRIPT_MODELS[-1]]
+    else:
+        supplement_models, labels, count_tick_rotation = SUPPLEMENT_MODELS[args.synapse_model], None, 0
+        versions = SYNAPSE_MODELS[args.synapse_model]
+
     if "supplement" in args.panels:
-        _plot_supplement(out, args.plot, SUPPLEMENT_MODELS[args.synapse_model])
+        _plot_supplement(out, args.plot, supplement_models, labels, wanted, count_tick_rotation)
     if "main" not in args.panels:
         return
 
-    versions = SYNAPSE_MODELS[args.synapse_model]
-    print(f"Synapse model {args.synapse_model}: {versions['synapse']} on {versions['IHC']}")
+    print("Main panels:", ", ".join(f"{structure} {source}" for structure, source in versions.items()))
     tables = load_tables(intensity=args.intensity, versions=versions)
     print_cohort_averages(tables)
-    formatted = write_measurements(tables, out("table_03_measurements"))
-    print("\nTable 3, MWfLS cochleae (mean +/- SD)")
-    missing = [structure for structure in ("SGN", "IHC", "synapse") if structure not in args.intensity]
-    if missing:
-        print(f"The intensity cells of {', '.join(missing)} are empty, because --intensity leaves them out.")
-    print(formatted.to_string(index=False))
+    if wanted("table_03_measurements"):
+        formatted = write_measurements(tables, out("table_03_measurements"))
+        print("\nTable 3, MWfLS cochleae (mean +/- SD)")
+        missing = [structure for structure in ("SGN", "IHC", "synapse") if structure not in args.intensity]
+        if missing:
+            print(f"The intensity cells of {', '.join(missing)} are empty, because --intensity leaves them out.")
+        print(formatted.to_string(index=False))
     # The SGN and IHC intensity panels leave out the instances without a measure. The count and
     # synapse panels keep them.
     measured = {
@@ -1076,58 +1310,53 @@ def main():
         for structure in args.intensity if structure != "synapse"
     }
 
-    if "SGN" in args.intensity:
-        plot_intensity_by_cohort(measured["SGN"], "PV@SGNs", out("fig_02d_sgn_intensity_by_cohort"), plot=args.plot)
-        plot_intensity_by_cohort(
-            measured["SGN"], "PV@SGNs", out("fig_02d_sgn_intensity_by_cohort_all_instances"), per_cochlea=False,
-            plot=args.plot,
-        )
+    cohort_panels = {"SGN": "fig_02d_sgn_intensity_by_cohort", "IHC": "fig_02f_ihc_intensity_by_cohort"}
+    for structure in measured:
+        name, title = cohort_panels[structure], f"{STAIN_LABELS[structure]}@{structure}s"
+        if wanted(name):
+            plot_intensity_by_cohort(measured[structure], title, out(name), plot=args.plot)
+        if wanted(f"{name}_all_instances"):
+            plot_intensity_by_cohort(
+                measured[structure], title, out(f"{name}_all_instances"), per_cochlea=False, plot=args.plot,
+            )
+    if "SGN" in measured and wanted("fig_02e_sgn_intensity_by_rc_offset"):
         plot_intensity_by_rc_offset(measured["SGN"], out("fig_02e_sgn_intensity_by_rc_offset"), plot=args.plot)
-    if "IHC" in args.intensity:
-        plot_intensity_by_cohort(
-            measured["IHC"], "VGlut3@IHCs", out("fig_02f_ihc_intensity_by_cohort"), plot=args.plot,
-        )
-        plot_intensity_by_cohort(
-            measured["IHC"], "VGlut3@IHCs", out("fig_02f_ihc_intensity_by_cohort_all_instances"), per_cochlea=False,
-            plot=args.plot,
-        )
+    if "IHC" in measured and wanted("fig_02g_ihc_intensity_by_tonotopy"):
         plot_intensity_by_tonotopy(measured["IHC"], out("fig_02g_ihc_intensity_by_tonotopy"), plot=args.plot)
 
     for structure in args.intensity:
         if structure != "synapse":
-            summary = plot_intensity_check(
-                tables, structure, out(f"{structure.lower()}_intensity_check"), plot=args.plot,
-            )
+            name = f"{structure.lower()}_intensity_check"
+            if not wanted(name):
+                continue
+            summary = plot_intensity_check(tables, structure, out(name), plot=args.plot)
             print(f"\n{COUNT_LABELS[structure]} and {STAIN_LABELS[structure]} intensity per cochlea")
             print(summary.to_string(index=False, float_format="{:.2f}".format))
             continue
         means = {}
         for measure in SYNAPSE_CHECKS:
-            summary = plot_intensity_check(
-                tables, structure, out(f"synapse_intensity_check_{measure}"), column=measure, plot=args.plot,
-            )
-            means[measure] = summary["mean_intensity"]
-        print(f"\n{COUNT_LABELS[structure]} and mean {STAIN_LABELS[structure]} spot measures per cochlea")
-        print(summary[["alias", "count"]].assign(**means).to_string(index=False, float_format="{:.2f}".format))
+            name = f"synapse_intensity_check_{measure}"
+            if wanted(name):
+                summary = plot_intensity_check(tables, structure, out(name), column=measure, plot=args.plot)
+                means[measure] = summary["mean_intensity"]
+        if means:
+            print(f"\n{COUNT_LABELS[structure]} and mean {STAIN_LABELS[structure]} spot measures per cochlea")
+            print(summary[["alias", "count"]].assign(**means).to_string(index=False, float_format="{:.2f}".format))
 
-    plot_counts_by_cohort(tables, out("fig_03a_counts_by_cohort"), plot=args.plot)
-    plot_counts_by_cohort(tables, out("fig_03a_counts_by_cohort_outlier"), plot=args.plot, remove_outliers=True)
-    plot_synapses_by_tonotopy(tables, out("fig_03b_synapses_by_tonotopy"), plot=args.plot)
-    plot_synapses_by_tonotopy(tables, out("fig_03b_synapses_by_tonotopy_trendline"), plot=args.plot, trendline=True)
-    plot_synapses_by_tonotopy(
-        tables, out("fig_03b_synapses_by_tonotopy_trendline_legend"), plot=args.plot, trendline=True,
-        show_legend=True,
-    )
+    for name, remove_outliers in (("fig_03a_counts_by_cohort", False), ("fig_03a_counts_by_cohort_outlier", True)):
+        if wanted(name):
+            plot_counts_by_cohort(tables, out(name), plot=args.plot, remove_outliers=remove_outliers)
     # The variants "_all_cochleae" have no outlier: every cochlea is part of the cohort mean.
-    plot_synapses_by_tonotopy(tables, out("fig_03b_synapses_by_tonotopy_all_cochleae"), plot=args.plot, outliers=())
-    plot_synapses_by_tonotopy(
-        tables, out("fig_03b_synapses_by_tonotopy_trendline_all_cochleae"), plot=args.plot, trendline=True,
-        outliers=(),
-    )
-    plot_synapses_by_tonotopy(
-        tables, out("fig_03b_synapses_by_tonotopy_trendline_legend_all_cochleae"), plot=args.plot, trendline=True,
-        show_legend=True, outliers=(),
-    )
+    for suffix, trendline, show_legend in (
+        ("", False, False), ("_trendline", True, False), ("_trendline_legend", True, True),
+    ):
+        for variant, outliers in (("", tuple(OUTLIER_DICT["synapse"])), ("_all_cochleae", ())):
+            name = f"fig_03b_synapses_by_tonotopy{suffix}{variant}"
+            if wanted(name):
+                plot_synapses_by_tonotopy(
+                    tables, out(name), plot=args.plot, trendline=trendline, show_legend=show_legend,
+                    outliers=outliers,
+                )
 
 
 if __name__ == "__main__":

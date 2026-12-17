@@ -537,8 +537,6 @@ A registered version scores with `prediction.py -v <version>` and `run_evaluatio
   paths of `PREDICTION_DICT`.
 - Record the runtime of the whole-cochlea v12 runs of 2026-12-04, and compare it with the 10 min
   limit of `apply_synapses` for mouse.
-- `IHC_v11b` has no VGlut3 object measures on S3. Measure them for the MWfLS cochleae, so that
-  `plot_mwfls.py --synapse_model v12` can also plot the IHC intensity.
 - A detection-level validation metric. The voxelwise MSE does not rank detectors (Spearman rho
   0.39), but with the cosine schedule `latest.pt` does not depend on it.
 - `v6-1` has no IHC v11 score. That the `v7` data equals the `v5` data is not shown.

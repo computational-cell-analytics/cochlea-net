@@ -23,7 +23,7 @@ from panel_style import (
     AXIS_LINE_WIDTH, COLORS, DATA_LINE_WIDTH, FONT_SIZE, MARKER_SIZE, box_plot, new_panel, nice_upper, save_panel,
     style, text_key,
 )
-from plot_mwfls import COHORTS, MODEL_VERSIONS, VERSION_LABELS, load_tables, plot_counts_by_model
+from plot_mwfls import COHORTS, MODEL_VERSIONS, VERSION_LABELS, load_tables_by_model, plot_counts_by_model
 from util import COCHLEA_DICT, COHORT_DICT, cochlea_label, cohort_cochleae
 
 # The model generations of the comparison, keys of plot_mwfls.MODEL_VERSIONS. The reference model is
@@ -46,20 +46,6 @@ PANEL_SIZES = {"coverage": (180, 80), "overlap": (120, 55), "snr": (180, 60)}
 def model_label(model: str) -> str:
     """Return the version label of the synapse model of a model generation, e.g. "v12"."""
     return VERSION_LABELS[MODEL_VERSIONS[model]["synapse"]]
-
-
-def load_model_tables(models=MODELS) -> dict:
-    """Load the tables of each model generation, see plot_mwfls.load_tables.
-
-    The synapses of the NEW model get the CtBP2 spot measures, see data.get_synapse_table.
-
-    Returns:
-        Mapping of a key of MODEL_VERSIONS to the output of load_tables.
-    """
-    return {
-        model: load_tables(intensity=("synapse",) if model == NEW else (), versions=MODEL_VERSIONS[model])
-        for model in models
-    }
 
 
 def load_detections(models=(REFERENCE, NEW)) -> dict:
@@ -216,7 +202,7 @@ def _rolling_profile(ihcs: pd.DataFrame, window: int):
 @style()
 def plot_synapse_coverage(
     tables_by_model: dict, save_path: str, reference: str = REFERENCE, new: str = NEW,
-    window: int = ROLLING_WINDOW, plot: bool = False,
+    window: int = ROLLING_WINDOW, plot: bool = False, labels: dict = None,
 ):
     """Plot the synapses per IHC along the cochlea for the reference and the new model, one axis per cochlea.
 
@@ -231,7 +217,10 @@ def plot_synapse_coverage(
         new: Key of the new model.
         window: Number of IHCs of the rolling mean.
         plot: Show interactive plot.
+        labels: Mapping of the reference and the new model to their labels in the key. Default: the version
+            labels of their synapse models, see model_label.
     """
+    labels = labels or {model: model_label(model) for model in (reference, new)}
     n_columns = max(len(cohort_cochleae(cohort)) for cohort in COHORTS)
     # The x axes are not shared, so that an axis without an axis below it keeps its tick labels.
     fig, axes = new_panel(*PANEL_SIZES["coverage"], nrows=len(COHORTS), ncols=n_columns, sharey=True, squeeze=False)
@@ -263,10 +252,8 @@ def plot_synapse_coverage(
     for row in axes:
         row[0].set_ylabel("Synapses per IHC")
     fig.supxlabel("Length fraction", fontsize=FONT_SIZE, fontweight="bold")
-    entries = [(model_label(reference), COLORS["gray"])]
-    entries += [
-        (f"{model_label(new)} {COHORT_DICT[cohort]['label']}", COHORT_DICT[cohort]["color"]) for cohort in COHORTS
-    ]
+    entries = [(labels[reference], COLORS["gray"])]
+    entries += [(f"{labels[new]} {COHORT_DICT[cohort]['label']}", COHORT_DICT[cohort]["color"]) for cohort in COHORTS]
     # The key sits in the last axis of the last row, which has no cochlea.
     text_key(axes[-1, -1], entries, loc="center")
     save_panel(fig, save_path, plot)
@@ -373,7 +360,8 @@ def main():
     def out(name):
         return os.path.join(args.figure_dir, name)
 
-    tables_by_model = load_model_tables()
+    # The synapses of the NEW model get the CtBP2 spot measures, see data.get_synapse_table.
+    tables_by_model = load_tables_by_model(MODELS, sgn=False, intensity={NEW: ("synapse",)})
     coverage = coverage_table(tables_by_model)
     overlap, classified = overlap_table(tables_by_model, load_detections())
     comparison = comparison_table(coverage, overlap)

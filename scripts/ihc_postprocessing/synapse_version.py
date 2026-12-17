@@ -22,7 +22,7 @@ from scipy.spatial import cKDTree
 from scipy.stats import spearmanr
 
 from flamingo_tools.postprocessing.ihc_cochlea_correction import chunk_slice, pyramid_scales, version_patches
-from flamingo_tools.postprocessing.ihc_quality import ihc_row_quality
+from flamingo_tools.postprocessing.ihc_quality import SYNAPSE_TAIL_FACTOR, ihc_row_quality, local_synapse_ratio
 from flamingo_tools.s3_utils import BUCKET_NAME, create_s3_target, default_table_path, read_table
 from flamingo_tools.segmentation.synapse_detection import map_and_filter_detections
 
@@ -39,12 +39,9 @@ STAIN = "CTBP2"
 MATCH_COLUMNS = ["matched_ihc", "distance_to_ihc"]
 # The tolerance of a distance comparison in um: the tables store 4 decimals.
 DISTANCE_TOLERANCE = 1e-4
-# The synapse limits of the tail report; MANY_SYNAPSES is the limit of the crop endpoint.
+# The synapse limits of the tail report; MANY_SYNAPSES is the limit of the crop endpoint. The relative tail is
+# SYNAPSE_TAIL_FACTOR of ihc_quality.
 LIMITS = (15, 20, MANY_SYNAPSES)
-# The relative tail: a cell with more than LOCAL_FACTOR times the median synapse count of the LOCAL_CELLS nearest row
-# cells along the row (itself included). A merge of two cells doubles the count.
-LOCAL_CELLS = 21
-LOCAL_FACTOR = 2.0
 
 
 def synapse_name(ihc_source):
@@ -262,20 +259,13 @@ def row_cells(output, cochlea, base, variant):
         ["cochlea", "variant", "label_id", "n_pixels", "n_rel", "length_fraction", "window", "doubtful", "syn"]]
 
 
-def local_ratio(cells):
-    """The synapse count over the median of the LOCAL_CELLS nearest cells by length fraction; NaN for a median of 0."""
-    order = cells["length_fraction"].sort_values(kind="stable").index
-    median = cells.loc[order, "syn"].rolling(LOCAL_CELLS, center=True, min_periods=LOCAL_CELLS // 2 + 1).median()
-    return (cells.loc[order, "syn"] / median.replace(0, np.nan)).reindex(cells.index)
-
-
 def describe(cells):
     syn = cells["syn"]
     row = {"cells": len(cells), "synapses": int(syn.sum()), "mean": syn.mean(), "sd": syn.std(),
            "median": syn.median(), "p95": syn.quantile(0.95), "p99": syn.quantile(0.99), "max": int(syn.max()),
            "zero": int((syn == 0).sum())}
     row.update({f"above_{limit}": int((syn > limit).sum()) for limit in LIMITS})
-    row["above_local"] = int((cells["syn_local"] > LOCAL_FACTOR).sum())
+    row["above_local"] = int((cells["syn_local"] > SYNAPSE_TAIL_FACTOR).sum())
     for column in ("n_rel", "n_pixels"):
         valid = cells[column].notna()
         row[f"rho_{column}"] = spearmanr(syn[valid], cells.loc[valid, column]).statistic
@@ -287,7 +277,7 @@ def summary(output, cochlea_list, base):
     cells = pd.concat([row_cells(output, cochlea, base, variant) for cochlea in cochlea_list
                        for variant in ("C0", "pp1")], ignore_index=True)
     cells["syn_local"] = cells.groupby(["cochlea", "variant"], group_keys=False)[["syn", "length_fraction"]].apply(
-        local_ratio)
+        lambda part: local_synapse_ratio(part, column="syn"))
     rows = []
     for (cochlea, variant), part in cells.groupby(["cochlea", "variant"], sort=False):
         row = {"cochlea": cochlea, "variant": variant, **describe(part)}
