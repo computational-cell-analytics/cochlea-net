@@ -26,7 +26,7 @@ from flamingo_tools.s3_utils import create_s3_target
 from data import read_source_table
 from panel_style import AXIS_LINE_WIDTH, COLORS, MARKER_SIZE, new_panel, save_panel, style
 from plot_mwfls import (
-    COHORT_MARKERS, COHORTS, MODEL_VERSIONS, draw_counts_by_model, draw_values_by_model, load_tables,
+    COHORT_MARKERS, COHORTS, MODEL_VERSIONS, draw_counts_by_model, draw_values_by_model, load_tables_by_model,
 )
 from plot_synapse_models import plot_synapse_coverage
 from util import COCHLEA_DICT, COHORT_DICT, VALUE_DICT, cochlea_components, cochlea_label, cohort_cochleae
@@ -425,7 +425,7 @@ def main():
     def out(name):
         return os.path.join(args.figure_dir, name)
 
-    tables_by_model = {model: load_tables(intensity=(), versions=MODEL_VERSIONS[model]) for model in MODELS}
+    tables_by_model = load_tables_by_model(MODELS, sgn=False)
     records = {name: read_count_record(name) for name in _cochleae()}
     spread = spread_table(tables_by_model)
     size_classes = size_class_table(tables_by_model)

@@ -23,7 +23,7 @@ from panel_style import (
     AXIS_LINE_WIDTH, COLORS, DATA_LINE_WIDTH, FONT_SIZE, MARKER_SIZE, box_plot, new_panel, nice_upper, save_panel,
     style, text_key,
 )
-from plot_mwfls import COHORTS, MODEL_VERSIONS, VERSION_LABELS, load_tables, plot_counts_by_model
+from plot_mwfls import COHORTS, MODEL_VERSIONS, VERSION_LABELS, load_tables_by_model, plot_counts_by_model
 from util import COCHLEA_DICT, COHORT_DICT, cochlea_label, cohort_cochleae
 
 # The model generations of the comparison, keys of plot_mwfls.MODEL_VERSIONS. The reference model is
@@ -46,20 +46,6 @@ PANEL_SIZES = {"coverage": (180, 80), "overlap": (120, 55), "snr": (180, 60)}
 def model_label(model: str) -> str:
     """Return the version label of the synapse model of a model generation, e.g. "v12"."""
     return VERSION_LABELS[MODEL_VERSIONS[model]["synapse"]]
-
-
-def load_model_tables(models=MODELS) -> dict:
-    """Load the tables of each model generation, see plot_mwfls.load_tables.
-
-    The synapses of the NEW model get the CtBP2 spot measures, see data.get_synapse_table.
-
-    Returns:
-        Mapping of a key of MODEL_VERSIONS to the output of load_tables.
-    """
-    return {
-        model: load_tables(intensity=("synapse",) if model == NEW else (), versions=MODEL_VERSIONS[model])
-        for model in models
-    }
 
 
 def load_detections(models=(REFERENCE, NEW)) -> dict:
@@ -374,7 +360,8 @@ def main():
     def out(name):
         return os.path.join(args.figure_dir, name)
 
-    tables_by_model = load_model_tables()
+    # The synapses of the NEW model get the CtBP2 spot measures, see data.get_synapse_table.
+    tables_by_model = load_tables_by_model(MODELS, sgn=False, intensity={NEW: ("synapse",)})
     coverage = coverage_table(tables_by_model)
     overlap, classified = overlap_table(tables_by_model, load_detections())
     comparison = comparison_table(coverage, overlap)

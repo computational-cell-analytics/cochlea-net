@@ -182,7 +182,7 @@ PANEL_SIZES = {
 }
 
 
-def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=None):
+def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=None, sgn: bool = True, cache=None):
     """Load the SGNs, the IHCs and the synapses of every cochlea of the cohorts.
 
     The SGN and IHC tables are mapped again in memory, see data.get_mapped_table. The synapses are
@@ -197,11 +197,16 @@ def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=N
         versions: Sources that replace the default source of a structure ("SGN", "IHC", "synapse") for
             every cochlea, e.g. a value of MODEL_VERSIONS or SYNAPSE_MODELS. The default SGN source
             comes from SGN_VERSION, and the default IHC and synapse sources come from SYNAPSE_DICT.
+        sgn: Load the SGN tables. Without them, the mapping of "SGN" is empty.
+        cache: Optional mapping of (cochlea, source, stain) to a mapped SGN or IHC table. A table in it is
+            not loaded again, and a loaded table is added. Share it between calls with common sources.
+            The tables are shared, so do not change them in place.
 
     Returns:
         Mapping of structure ("SGN" / "IHC" / "synapse") to a mapping of cochlea name to table.
     """
     s3 = create_s3_target()
+    cache = {} if cache is None else cache
     tables = {"SGN": {}, "IHC": {}, "synapse": {}}
     for cohort in cohorts:
         for cochlea in cohort_cochleae(cohort):
@@ -209,17 +214,20 @@ def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=N
                 "SGN": SGN_VERSION[cohort], "IHC": SYNAPSE_DICT[cochlea]["ihc_table_name"],
                 "synapse": SYNAPSE_DICT[cochlea]["synapse_table_name"], **(versions or {}),
             }
-            for structure in ("SGN", "IHC"):
+            for structure in ("SGN", "IHC") if sgn else ("IHC",):
                 version = sources[structure]
-                print("Loading", cochlea, version)
                 stain = STAINS[structure] if structure in intensity else None
-                table = get_mapped_table(s3, cochlea, structure, version, stain)
-                expected = VALUE_DICT[cochlea][structure][version]["count"]
-                if len(table) != expected:
-                    raise ValueError(
-                        f"{cochlea} {version}: {len(table)} mapped instances, VALUE_DICT documents {expected}."
-                    )
-                tables[structure][cochlea] = table
+                key = (cochlea, version, stain)
+                if key not in cache:
+                    print("Loading", cochlea, version)
+                    table = get_mapped_table(s3, cochlea, structure, version, stain)
+                    expected = VALUE_DICT[cochlea][structure][version]["count"]
+                    if len(table) != expected:
+                        raise ValueError(
+                            f"{cochlea} {version}: {len(table)} mapped instances, VALUE_DICT documents {expected}."
+                        )
+                    cache[key] = table
+                tables[structure][cochlea] = cache[key]
 
             synapse_source = sources["synapse"]
             print("Loading", cochlea, synapse_source)
@@ -232,6 +240,27 @@ def load_tables(cohorts=COHORTS, intensity=("SGN", "IHC", "synapse"), versions=N
             tables["synapse"][cochlea] = synapses
             tables["IHC"][cochlea] = add_synapses_per_ihc(tables["IHC"][cochlea], synapses)
     return tables
+
+
+def load_tables_by_model(models, sgn: bool = True, intensity=None) -> dict:
+    """Load the tables of each model generation with its sources, see load_tables.
+
+    A segmentation table that an earlier generation shares is loaded and mapped only once.
+
+    Args:
+        models: Keys of MODEL_VERSIONS.
+        sgn: Load the SGN tables.
+        intensity: Optional mapping of a model generation to the structures that get the column 'intensity'.
+            By default, no table gets it.
+
+    Returns:
+        Mapping of each model generation to the output of load_tables.
+    """
+    cache, intensity = {}, intensity or {}
+    return {
+        model: load_tables(intensity=intensity.get(model, ()), versions=MODEL_VERSIONS[model], sgn=sgn, cache=cache)
+        for model in models
+    }
 
 
 def print_cohort_averages(tables: dict):
@@ -1177,7 +1206,7 @@ def _plot_supplement(out, plot: bool, models, labels=None, wanted=lambda name: T
         wanted: Function that tells if an output name is written.
         count_tick_rotation: Rotation of the tick labels of the count panels in degrees.
     """
-    tables_by_model = {model: load_tables(intensity=(), versions=MODEL_VERSIONS[model]) for model in models}
+    tables_by_model = load_tables_by_model(models)
     for model, tables in tables_by_model.items():
         print(f"\n{MODEL_LABELS[model]}: {', '.join(MODEL_VERSIONS[model].values())}")
         print_cohort_averages(tables)

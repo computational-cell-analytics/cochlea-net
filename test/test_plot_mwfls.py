@@ -313,6 +313,50 @@ class TestPlotMwfls(unittest.TestCase):
             (name, "synapse", "synapse_v12_ihc_v11b"),
         ])
 
+    def test_load_tables_by_model(self):
+        plot_mwfls = self.plot_mwfls
+        name = plot_mwfls.cohort_cochleae("mwfls")[0]
+        read = []
+
+        def get_mapped_table(s3, cochlea, structure, version, stain):
+            read.append((version, stain))
+            count = plot_mwfls.VALUE_DICT[cochlea][structure][version]["count"]
+            return pd.DataFrame({"label_id": np.arange(count)})
+
+        def get_synapse_table(s3, cochlea, source, ihc_ids, stain=None):
+            read.append((source, stain))
+            return pd.DataFrame({"matched_ihc": [0, 0, 1], "net_signal": 1.0})
+
+        with mock.patch.object(plot_mwfls, "create_s3_target"), \
+                mock.patch.object(plot_mwfls, "cohort_cochleae",
+                                  side_effect=lambda cohort: [name] if cohort == "mwfls" else []), \
+                mock.patch.object(plot_mwfls, "get_mapped_table", side_effect=get_mapped_table), \
+                mock.patch.object(plot_mwfls, "get_synapse_table", side_effect=get_synapse_table), \
+                contextlib.redirect_stdout(io.StringIO()):
+            tables_by_model = plot_mwfls.load_tables_by_model(plot_mwfls.SUPPLEMENT_MODELS["v12_pp1"])
+            # A segmentation source that an earlier generation shares is read once. Each synapse source is read.
+            self.assertEqual([source for source, _ in read], [
+                "SGN_v2", "IHC_v11", "synapse_v3_ihc_v11", "SGN_v3", "IHC_v11b", "synapse_v11_ihc_v11b",
+                "synapse_v12_ihc_v11b", "IHC_v11b_pp1", "synapse_v12_ihc_v11b_pp1",
+            ])
+            self.assertTrue(all(stain is None for _, stain in read))
+            self.assertIs(tables_by_model["mwfls"]["SGN"][name], tables_by_model["mwfls_v12_pp1"]["SGN"][name])
+            # Each generation has its own synapses per IHC.
+            self.assertIsNot(tables_by_model["mwfls"]["IHC"][name], tables_by_model["mwfls_v12"]["IHC"][name])
+            self.assertEqual(tables_by_model["mwfls_v12"]["IHC"][name]["syn_per_IHC"].iloc[:2].tolist(), [2, 1])
+
+            # Without SGNs, and with the synapse intensity of one generation.
+            read.clear()
+            tables_by_model = plot_mwfls.load_tables_by_model(
+                ["mwfls", "mwfls_v12"], sgn=False, intensity={"mwfls_v12": ("synapse",)},
+            )
+        self.assertEqual(read, [
+            ("IHC_v11b", None), ("synapse_v11_ihc_v11b", None), ("synapse_v12_ihc_v11b", "CTBP2"),
+        ])
+        self.assertEqual(tables_by_model["mwfls"]["SGN"], {})
+        self.assertIn("intensity", tables_by_model["mwfls_v12"]["synapse"][name])
+        self.assertNotIn("intensity", tables_by_model["mwfls"]["synapse"][name])
+
     def test_synapse_models(self):
         plot_mwfls = self.plot_mwfls
         # The default synapse model gives the sources of SYNAPSE_DICT, so the default panels do not change.
