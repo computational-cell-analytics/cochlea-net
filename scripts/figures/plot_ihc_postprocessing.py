@@ -8,6 +8,7 @@ truth. The comparison shows:
   of the post-processing records;
 - the share of the row IHCs with the size of a merge or of a fragment;
 - the spread of the synapses per IHC;
+- the synapses per IHC along the cochlea;
 - the actions of the correction and the doubtful windows of its reference report.
 
 See doc/analysis.md, "IHC post-processing comparison".
@@ -20,30 +21,27 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 
-from flamingo_tools.postprocessing.ihc_quality import ihc_row_quality
+from flamingo_tools.postprocessing.ihc_quality import SYNAPSE_TAIL_FACTOR, ihc_row_quality, local_synapse_ratio
 from flamingo_tools.s3_utils import create_s3_target
 
 from data import read_source_table
 from panel_style import AXIS_LINE_WIDTH, COLORS, MARKER_SIZE, new_panel, save_panel, style
 from plot_mwfls import (
-    COHORT_MARKERS, COHORTS, MODEL_VERSIONS, draw_counts_by_model, draw_values_by_model, load_tables_by_model,
+    COHORT_MARKERS, COHORTS, MODEL_VERSIONS, cochlea_value, cohort_legend, draw_counts_by_model, draw_values_by_model,
+    load_tables_by_model,
 )
 from plot_synapse_models import plot_synapse_coverage
 from util import COCHLEA_DICT, COHORT_DICT, VALUE_DICT, cochlea_components, cochlea_label, cohort_cochleae
 
 # The model generations of the comparison, keys of plot_mwfls.MODEL_VERSIONS: the CochleaNet models (IHC_v11 with
 # the synapses v3), the base of the post-processing (IHC_v11b with the synapses v12) and the post-processed row.
-MODELS = ["cochleanet", "mwfls_v12", "mwfls_v12_pp1"]
 BASE = "mwfls_v12"
 POST = "mwfls_v12_pp1"
+MODELS = ["cochleanet", BASE, POST]
 # The record files of the post-processed sources: '<cochlea>_<source>.json'.
 RECORD_DIR = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "reproducibility", "postprocessing")
 )
-# The relative tail of the synapses per IHC, as in scripts/ihc_postprocessing/synapse_version.py: an IHC with more
-# than LOCAL_FACTOR times the median synapse count of the LOCAL_CELLS nearest IHCs by length fraction.
-LOCAL_CELLS = 21
-LOCAL_FACTOR = 2.0
 # The size classes of ihc_row_quality that mark a probable merge or split.
 SIZE_CLASSES = {"merged": "Merged IHCs", "fragment": "Fragments"}
 # The actions of the correction in changes.tsv, in the order of the bars, with their colors.
@@ -77,38 +75,24 @@ def read_count_record(cochlea: str, source: str = MODEL_VERSIONS[POST]["IHC"], r
         record_dir: Folder of the record files.
 
     Returns:
-        The base source ('base') and the counts 'row_base', 'gap_cells_base', 'count_base', 'row', 'gap_cells'
-        and 'count'.
+        The counts 'row_base', 'gap_cells_base', 'count_base', 'row', 'gap_cells' and 'count'.
 
     Raises:
-        ValueError: If a row count differs from the count of VALUE_DICT, which load_tables checks.
+        ValueError: If the base of the record is not the IHC source of BASE, or if a row count differs from
+            the count of VALUE_DICT, which plot_mwfls.load_tables checks.
     """
     with open(os.path.join(record_dir, f"{cochlea}_{source}.json"), encoding="utf-8") as f:
         record = json.load(f)
     base, result = record["base_segmentation"], record["result"]
+    if base != MODEL_VERSIONS[BASE]["IHC"]:
+        raise ValueError(f"{cochlea} {source}: the record has the base {base}, the comparison has "
+                         f"{MODEL_VERSIONS[BASE]['IHC']}.")
     for version, row in ((base, result["row_base"]), (source, result["row"])):
         expected = VALUE_DICT[cochlea]["IHC"][version]["count"]
         if row != expected:
             raise ValueError(f"{cochlea} {version}: the record has {row} row cells, VALUE_DICT documents {expected}.")
     keys = ["row_base", "gap_cells_base", "count_base", "row", "gap_cells", "count"]
-    return {"base": base, **{key: result[key] for key in keys}}
-
-
-def local_ratio(ihcs: pd.DataFrame, n_cells: int = LOCAL_CELLS) -> pd.Series:
-    """Return the synapses of each IHC over the median of the n_cells nearest IHCs by length fraction.
-
-    The median needs more than half of the window. A median of 0 gives NaN.
-
-    Args:
-        ihcs: IHC table with the columns 'length_fraction' and 'syn_per_IHC'.
-        n_cells: Number of IHCs of the window, the IHC itself included.
-
-    Returns:
-        The ratio, in the order of the table.
-    """
-    ordered = ihcs.reset_index(drop=True).sort_values("length_fraction", kind="stable")
-    median = ordered["syn_per_IHC"].rolling(n_cells, center=True, min_periods=n_cells // 2 + 1).median()
-    return (ordered["syn_per_IHC"] / median.replace(0, np.nan)).sort_index().set_axis(ihcs.index)
+    return {key: result[key] for key in keys}
 
 
 def spread_table(tables_by_model: dict, models=(BASE, POST)) -> pd.DataFrame:
@@ -119,9 +103,9 @@ def spread_table(tables_by_model: dict, models=(BASE, POST)) -> pd.DataFrame:
         models: The model generations.
 
     Returns:
-        One row per cochlea and model with the number of IHCs, the mean and the sample SD of the synapses per
-        IHC, the share of IHCs without a synapse ('zero_share') and the share above LOCAL_FACTOR times the local
-        median ('local_tail_share', see local_ratio).
+        One row per cochlea and model with the sample SD of the synapses per IHC ('synapses_sd'), the share of
+        IHCs without a synapse ('zero_share') and the share above SYNAPSE_TAIL_FACTOR times the local median
+        ('local_tail_share', see ihc_quality.local_synapse_ratio).
     """
     rows = []
     for name in _cochleae():
@@ -129,9 +113,9 @@ def spread_table(tables_by_model: dict, models=(BASE, POST)) -> pd.DataFrame:
             ihcs = tables_by_model[model]["IHC"][name]
             synapses = ihcs["syn_per_IHC"]
             rows.append({
-                "cochlea": name, "model": model, "n_ihcs": len(ihcs), "synapses_per_ihc": synapses.mean(),
-                "synapses_sd": synapses.std(ddof=1), "zero_share": (synapses == 0).mean(),
-                "local_tail_share": (local_ratio(ihcs) > LOCAL_FACTOR).mean(),
+                "cochlea": name, "model": model, "synapses_sd": synapses.std(ddof=1),
+                "zero_share": (synapses == 0).mean(),
+                "local_tail_share": (local_synapse_ratio(ihcs) > SYNAPSE_TAIL_FACTOR).mean(),
             })
     return pd.DataFrame(rows)
 
@@ -141,7 +125,7 @@ def size_class_table(tables_by_model: dict, models=(BASE, POST)) -> pd.DataFrame
 
     The classes come from the size of an IHC relative to the median of its 21 nearest row neighbours, with the
     default ranges and the default row path of ihc_row_quality. Without the ellipsoids, no IHC has the class
-    'shape'.
+    'shape'. The instances of the class 'extra' are not in the row, so they are left out.
 
     Args:
         tables_by_model: Mapping of a key of MODEL_VERSIONS to the output of plot_mwfls.load_tables.
@@ -157,9 +141,10 @@ def size_class_table(tables_by_model: dict, models=(BASE, POST)) -> pd.DataFrame
             source = MODEL_VERSIONS[model]["IHC"]
             table = tables_by_model[model]["IHC"][name]
             objects, _ = ihc_row_quality(table, cochlea_components(name, "IHC", source))
-            classes = objects["class"].value_counts(normalize=True)
+            row = objects[objects["class"] != "extra"]
+            classes = row["class"].value_counts(normalize=True)
             rows.append({
-                "cochlea": name, "model": model, "n_row": len(objects),
+                "cochlea": name, "model": model, "n_row": len(row),
                 **{f"{label}_share": classes.get(label, 0.0) for label in ("normal", "merged", "fragment", "off_row")},
             })
     return pd.DataFrame(rows)
@@ -202,6 +187,9 @@ def correction_table(changes: dict, windows: dict) -> pd.DataFrame:
 def load_correction_tables(source: str = MODEL_VERSIONS[POST]["IHC"]) -> tuple:
     """Read changes.tsv and windows.tsv of the post-processed source of each cochlea from S3.
 
+    Args:
+        source: Name of the post-processed source.
+
     Returns:
         Two mappings of cochlea name to the table: changes and windows.
     """
@@ -226,17 +214,27 @@ def comparison_table(
 
     The IHC counts and the synapses per IHC of every model generation get their source as suffix, e.g.
     'n_ihcs_IHC_v11b_pp1' and 'synapses_per_ihc_synapse_v12_ihc_v11b_pp1'. The spread and the size classes get
-    the IHC source. The records add the row, the gap cells and the count of the base ('_base') and of the
-    post-processed row ('_pp').
+    the IHC source. The records add the gap cells and the count of the base ('_base') and of the post-processed
+    row ('_pp'). The row is the IHC count. The corrections add their columns without a suffix.
+
+    Args:
+        tables_by_model: Mapping of each key of MODELS to the output of plot_mwfls.load_tables.
+        records: Mapping of cochlea name to the output of read_count_record.
+        spread: Output of spread_table.
+        size_classes: Output of size_class_table.
+        corrections: Output of correction_table.
+
+    Returns:
+        One row per cochlea, in the order of the cohorts.
     """
     rows = []
     for name in _cochleae():
         cohort = _cohort_of(name)
         row = {"cohort": cohort, "cochlea": name, "alias": cochlea_label(name, COCHLEA_DICT[name])}
         for model, tables in tables_by_model.items():
-            row[f"n_ihcs_{MODEL_VERSIONS[model]['IHC']}"] = len(tables["IHC"][name])
+            row[f"n_ihcs_{MODEL_VERSIONS[model]['IHC']}"] = cochlea_value(tables, "IHC", name)
         for model, tables in tables_by_model.items():
-            row[f"synapses_per_ihc_{MODEL_VERSIONS[model]['synapse']}"] = tables["IHC"][name]["syn_per_IHC"].mean()
+            row[f"synapses_per_ihc_{MODEL_VERSIONS[model]['synapse']}"] = cochlea_value(tables, "synapse", name)
         record = records[name]
         row.update({
             "gap_cells_base": record["gap_cells_base"], "count_base": record["count_base"],
@@ -253,18 +251,13 @@ def comparison_table(
 
 def _legend(fig, open_label: str = None):
     """Add one legend below all axes with the symbol of each cohort, and an open symbol if open_label is given."""
-    handles = [
-        Line2D([], [], linestyle="none", marker=COHORT_MARKERS[cohort], color=COHORT_DICT[cohort]["color"],
-               markersize=MARKER_SIZE, markeredgewidth=0)
-        for cohort in COHORTS
-    ]
-    labels = [f"{COHORT_DICT[cohort]['label']} (n = {len(cohort_cochleae(cohort))})" for cohort in COHORTS]
+    extra = []
     if open_label is not None:
-        handles.append(Line2D([], [], linestyle="none", marker="o", markerfacecolor="none",
-                              markeredgecolor=COLORS["dark_gray"], markersize=MARKER_SIZE,
-                              markeredgewidth=AXIS_LINE_WIDTH))
-        labels.append(open_label)
-    return fig.legend(handles, labels, loc="outside lower center", ncol=len(handles))
+        open_symbol = Line2D([], [], linestyle="none", marker="o", markerfacecolor="none",
+                             markeredgecolor=COLORS["dark_gray"], markersize=MARKER_SIZE,
+                             markeredgewidth=AXIS_LINE_WIDTH)
+        extra.append((open_symbol, open_label))
+    return cohort_legend(fig, COHORTS, [len(cohort_cochleae(cohort)) for cohort in COHORTS], extra)
 
 
 @style()
@@ -344,7 +337,8 @@ def plot_size_classes(size_classes: pd.DataFrame, save_path: str, plot: bool = F
 @style()
 def plot_synapse_spread(spread: pd.DataFrame, save_path: str, plot: bool = False):
     """Plot the spread of the synapses per IHC at BASE and at POST: the sample SD over the IHCs of a cochlea, the
-    share of IHCs without a synapse and the share above LOCAL_FACTOR times the local median.
+    share of IHCs without a synapse and the share above SYNAPSE_TAIL_FACTOR times the local median, see
+    ihc_quality.local_synapse_ratio.
 
     Args:
         spread: Output of spread_table.
@@ -353,7 +347,7 @@ def plot_synapse_spread(spread: pd.DataFrame, save_path: str, plot: bool = False
     """
     columns = {
         "synapses_sd": "SD of synapses per IHC", "zero_share": "IHCs without synapse",
-        "local_tail_share": f"IHCs > {LOCAL_FACTOR:g}x local median",
+        "local_tail_share": f"IHCs > {SYNAPSE_TAIL_FACTOR:g}x local median",
     }
     ylabels = {"synapses_sd": "SD per cochlea", "zero_share": "IHCs (%)"}
     _plot_paired_metrics(spread, columns, ylabels, PANEL_SIZES["spread"], save_path, plot)

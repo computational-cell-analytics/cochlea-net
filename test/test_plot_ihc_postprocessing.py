@@ -68,8 +68,7 @@ class TestPlotIhcPostprocessing(unittest.TestCase):
 
     def _records(self):
         return {
-            name: {"base": "IHC_v11b", "row_base": 40, "gap_cells_base": 2, "count_base": 42, "row": 40,
-                   "gap_cells": 5, "count": 45}
+            name: {"row_base": 40, "gap_cells_base": 2, "count_base": 42, "row": 40, "gap_cells": 5, "count": 45}
             for name in self._names()
         }
 
@@ -93,12 +92,17 @@ class TestPlotIhcPostprocessing(unittest.TestCase):
             with open(path, "w") as f:
                 json.dump({"base_segmentation": "IHC_v11b", "result": result}, f)
             record = module.read_count_record(name, record_dir=tmp)
-            self.assertEqual(record, {"base": "IHC_v11b", "row_base": 699, "gap_cells_base": 30, "count_base": 729,
-                                      "row": 672, "gap_cells": 66, "count": 738})
+            self.assertEqual(record, {"row_base": 699, "gap_cells_base": 30, "count_base": 729, "row": 672,
+                                      "gap_cells": 66, "count": 738})
             # A row count that load_tables would not find.
             with open(path, "w") as f:
                 json.dump({"base_segmentation": "IHC_v11b", "result": {**result, "row": 671}}, f)
             with self.assertRaisesRegex(ValueError, "VALUE_DICT documents 672"):
+                module.read_count_record(name, record_dir=tmp)
+            # A record on another base than the base of the comparison.
+            with open(path, "w") as f:
+                json.dump({"base_segmentation": "IHC_v11", "result": result}, f)
+            with self.assertRaisesRegex(ValueError, "the comparison has IHC_v11b"):
                 module.read_count_record(name, record_dir=tmp)
 
     def test_repository_records(self):
@@ -109,28 +113,15 @@ class TestPlotIhcPostprocessing(unittest.TestCase):
             self.assertEqual(record["count"], record["row"] + record["gap_cells"], name)
             self.assertEqual(record["count_base"], record["row_base"] + record["gap_cells_base"], name)
 
-    def test_local_ratio(self):
-        local_ratio = self.module.local_ratio
-        ihcs = pd.DataFrame({"length_fraction": np.linspace(0, 1, 30), "syn_per_IHC": np.full(30, 2)})
-        ihcs.loc[15, "syn_per_IHC"] = 10
-        # A shuffled table with another index keeps the value of each IHC.
-        shuffled = ihcs.sample(frac=1, random_state=0).set_axis(np.arange(100, 130))
-        ratio = local_ratio(shuffled)
-        self.assertTrue(ratio.index.equals(shuffled.index))
-        self.assertEqual(ratio[shuffled["syn_per_IHC"] == 10].tolist(), [5.0])
-        self.assertTrue((ratio[shuffled["syn_per_IHC"] == 2] == 1.0).all())
-        # A median of 0 gives NaN.
-        self.assertTrue(local_ratio(ihcs.assign(syn_per_IHC=0)).isna().all())
-
     def test_spread_table(self):
         module = self.module
         spread = module.spread_table(self._tables_by_model())
         self.assertEqual(len(spread), 2 * len(self._names()))
+        self.assertEqual(list(spread.columns), ["cochlea", "model", "synapses_sd", "zero_share", "local_tail_share"])
         base = spread[spread["model"] == module.BASE].iloc[0]
         post = spread[spread["model"] == module.POST].iloc[0]
         self.assertAlmostEqual(base["zero_share"], 4 / 40)
         self.assertAlmostEqual(base["local_tail_share"], 1 / 40)
-        self.assertAlmostEqual(base["synapses_per_ihc"], (36 * 3 + 12 - 3) / 40)
         self.assertEqual((post["zero_share"], post["local_tail_share"], post["synapses_sd"]), (0.0, 0.0, 0.0))
 
     def test_size_class_table(self):

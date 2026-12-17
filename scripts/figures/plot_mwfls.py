@@ -318,13 +318,14 @@ def _cohort_marker(cohort: str) -> str:
     return COHORT_MARKERS.get(cohort, "o")
 
 
-def _cohort_legend(fig, cohorts, n_cochleae=None):
+def cohort_legend(fig, cohorts, n_cochleae=None, extra=()):
     """Add one legend below all axes with the symbol and the color of each cohort.
 
     Args:
         fig: The figure, with constrained layout.
         cohorts: Keys of COHORT_DICT.
         n_cochleae: The number of cochleae per cohort. If given, the labels show it.
+        extra: Pairs of a legend handle and its label, after the cohorts.
 
     Returns:
         The legend.
@@ -334,15 +335,16 @@ def _cohort_legend(fig, cohorts, n_cochleae=None):
         labels = [f"{label} (n = {n})" for label, n in zip(labels, n_cochleae)]
     return _symbol_legend(fig, [
         (_cohort_marker(cohort), COHORT_DICT[cohort]["color"], label) for cohort, label in zip(cohorts, labels)
-    ])
+    ], extra)
 
 
-def _symbol_legend(fig, entries):
+def _symbol_legend(fig, entries, extra=()):
     """Add one legend below all axes with one symbol per entry, in one row.
 
     Args:
         fig: The figure, with constrained layout.
         entries: Triples of the marker, the color and the label.
+        extra: Pairs of a legend handle and its label, after the entries.
 
     Returns:
         The legend.
@@ -351,7 +353,9 @@ def _symbol_legend(fig, entries):
         Line2D([], [], linestyle="none", marker=marker, color=color, markersize=MARKER_SIZE, markeredgewidth=0)
         for marker, color, _ in entries
     ]
-    return fig.legend(handles, [label for _, _, label in entries], loc="outside lower center", ncol=len(entries))
+    handles += [handle for handle, _ in extra]
+    labels = [label for _, _, label in entries] + [label for _, label in extra]
+    return fig.legend(handles, labels, loc="outside lower center", ncol=len(handles))
 
 
 def _draw_cohort_points(ax, values, position: float, cohort: str, outliers=()):
@@ -365,12 +369,20 @@ def _draw_cohort_points(ax, values, position: float, cohort: str, outliers=()):
     return dot_plot(ax, values, position, COHORT_DICT[cohort]["color"], _cohort_marker(cohort), outliers)
 
 
+def _upper_value(values, outliers=()) -> float:
+    """Return the largest of the values and the outliers, or the mean + sample SD of the values if it is larger."""
+    upper = np.max([*values, *outliers])
+    if len(values) > 1:
+        upper = max(upper, np.mean(values) + np.std(values, ddof=1))
+    return upper
+
+
 def _set_cohort_ylim(ax, value_sets, min_upper: float = 0.0):
     """Set the y range from 0 to the next tick above the largest value or mean + SD of the value sets.
 
     The range reaches at least min_upper, e.g. the upper end of a reference band.
     """
-    upper = max(max(np.max(values), np.mean(values) + np.std(values, ddof=1)) for values in value_sets)
+    upper = max(_upper_value(values) for values in value_sets)
     ax.set_ylim(0, nice_upper(max(upper, min_upper)))
 
 
@@ -387,11 +399,7 @@ def _set_count_ylim(ax, ylim, y_ticks, groups):
         y_ticks: The ticks, at equal steps up to the upper end.
         groups: Pairs of the values and the outlier values of each dot plot on the axis.
     """
-    highest = ylim[1]
-    for values, outliers in groups:
-        highest = max([highest, *values, *outliers])
-        if len(values) > 1:
-            highest = max(highest, np.mean(values) + np.std(values, ddof=1))
+    highest = max([ylim[1], *(_upper_value(values, outliers) for values, outliers in groups)])
     ticks = list(y_ticks)
     step = ticks[1] - ticks[0]
     while ticks[-1] < highest:
@@ -571,7 +579,7 @@ def plot_counts_by_cohort(
 
     _set_count_ylabels(axes, COUNT_PANELS)
     if cohort_labels == "legend":
-        _cohort_legend(fig, COHORTS, n_cochleae)
+        cohort_legend(fig, COHORTS, n_cochleae)
     save_panel(fig, save_path, plot)
 
 
@@ -597,10 +605,15 @@ def _model_positions(models) -> dict:
     }
 
 
+def _model_xlim(positions) -> tuple:
+    """Return the x range of a model axis: the first and the last position with a margin."""
+    return min(positions) - 0.6, max(positions) + 0.6
+
+
 def _model_xspan(models) -> float:
     """Return the length of the x range of _set_model_xaxis for the positions of the models."""
-    positions = _model_positions(models).values()
-    return max(positions) - min(positions) + 1.2
+    lower, upper = _model_xlim(_model_positions(models).values())
+    return upper - lower
 
 
 def _model_label(model: str, structure: str, labels=None) -> str:
@@ -614,7 +627,7 @@ def _set_model_xaxis(ax, positions: dict, structure: str, labels=None, rotation:
     A rotation in degrees turns the model labels counterclockwise, with their end at the tick. The cohort labels
     then move down by the extra height of the rotated labels.
     """
-    ax.set_xlim(min(positions.values()) - 0.6, max(positions.values()) + 0.6)
+    ax.set_xlim(*_model_xlim(positions.values()))
     ax.set_xticks(list(positions.values()))
     tick_labels = [_model_label(model, structure, labels) for _, model in positions]
     ax.set_xticklabels(tick_labels)
@@ -624,7 +637,8 @@ def _set_model_xaxis(ax, positions: dict, structure: str, labels=None, rotation:
             text.set_rotation(rotation)
             text.set_horizontalalignment("right")
             text.set_rotation_mode("anchor")
-        # The height in points of the longest label after the rotation, in the current font.
+        # The width in points of the longest label in the current font. After the rotation, the label is
+        # width * sin + FONT_SIZE * cos high instead of FONT_SIZE.
         width = max(TextPath((0, 0), text, prop=FontProperties(size=FONT_SIZE)).get_extents().width
                     for text in tick_labels)
         angle = np.deg2rad(rotation)
@@ -687,7 +701,7 @@ def plot_counts_by_model(
         draw_counts_by_model(ax, tables_by_model, structure, remove_outliers, labels, tick_rotation)
 
     _set_count_ylabels(axes, structures)
-    _cohort_legend(fig, COHORTS, [len(cohort_cochleae(cohort)) for cohort in COHORTS])
+    cohort_legend(fig, COHORTS, [len(cohort_cochleae(cohort)) for cohort in COHORTS])
     save_panel(fig, save_path, plot)
 
 
@@ -748,13 +762,12 @@ def draw_counts_by_model(
         (cohort, model): _cohort_values_by_name(tables_by_model[model], structure, cohort, remove_outliers)
         for cohort, model in positions
     }
+    value_sets = [(list(values.values()), list(outliers.values())) for values, outliers in groups.values()]
     if structure == "SGN":
         # The SGN axis starts at 0, because SGN_v2 finds only 1494 SGNs in M_AMD_000127_L.
-        outlier_values = [value for _, outliers in groups.values() for value in outliers.values()]
-        _set_cohort_ylim(ax, [list(values.values()) for values, _ in groups.values()],
-                         min_upper=max([literature[1], *outlier_values]))
+        outlier_values = [value for _, outliers in value_sets for value in outliers]
+        _set_cohort_ylim(ax, [values for values, _ in value_sets], min_upper=max([literature[1], *outlier_values]))
     else:
-        value_sets = [(list(values.values()), list(outliers.values())) for values, outliers in groups.values()]
         _set_count_ylim(ax, ylim, y_ticks, value_sets)
     ax.set_title(title)
     points = draw_paired_groups(ax, groups, positions)
@@ -873,7 +886,7 @@ def plot_model_accuracy(
             for metric, offset in offsets.items():
                 ax.scatter(position + offset, row[metric], s=MARKER_SIZE ** 2, color=METRIC_COLORS[metric],
                            linewidths=0, zorder=2)
-        ax.set_xlim(positions[0] - 0.6, positions[-1] + 0.6)
+        ax.set_xlim(*_model_xlim(positions))
         ax.set_xticks(positions)
         ax.set_xticklabels([_model_label(model, structure, labels) for model in table["model"]])
         ax.set_title(titles[structure])
@@ -1297,16 +1310,14 @@ def main():
         for structure in args.intensity if structure != "synapse"
     }
 
-    titles = {"SGN": "PV@SGNs", "IHC": f"{STAIN_LABELS['IHC']}@IHCs"}
     cohort_panels = {"SGN": "fig_02d_sgn_intensity_by_cohort", "IHC": "fig_02f_ihc_intensity_by_cohort"}
     for structure in measured:
-        name = cohort_panels[structure]
+        name, title = cohort_panels[structure], f"{STAIN_LABELS[structure]}@{structure}s"
         if wanted(name):
-            plot_intensity_by_cohort(measured[structure], titles[structure], out(name), plot=args.plot)
+            plot_intensity_by_cohort(measured[structure], title, out(name), plot=args.plot)
         if wanted(f"{name}_all_instances"):
             plot_intensity_by_cohort(
-                measured[structure], titles[structure], out(f"{name}_all_instances"), per_cochlea=False,
-                plot=args.plot,
+                measured[structure], title, out(f"{name}_all_instances"), per_cochlea=False, plot=args.plot,
             )
     if "SGN" in measured and wanted("fig_02e_sgn_intensity_by_rc_offset"):
         plot_intensity_by_rc_offset(measured["SGN"], out("fig_02e_sgn_intensity_by_rc_offset"), plot=args.plot)

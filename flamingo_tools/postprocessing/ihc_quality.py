@@ -4,6 +4,7 @@
 places crops at the parts of the row with a moderate number of flagged instances, for example as candidates for new
 training crops. The validation of the measure on the annotated training crops
 (scripts/ihc_postprocessing/row_quality.py) is at the tag ihc-count-postprocessing-record.
+`local_synapse_ratio` finds IHCs with many more synapses than their neighbours, a sign of a merge.
 """
 from typing import List, Optional, Sequence, Tuple
 
@@ -19,6 +20,10 @@ from flamingo_tools.postprocessing.label_components import linked_row_path
 ANCHORS = ["anchor_x", "anchor_y", "anchor_z"]
 # The classes of a suspected merge, split or unusual shape. `find_crop_centers_quality` selects crops by them.
 FLAGGED_CLASSES = ["merged", "fragment", "shape"]
+# The relative synapse tail: an IHC with more than SYNAPSE_TAIL_FACTOR times the median synapse count of the
+# SYNAPSE_TAIL_CELLS nearest IHCs by length fraction (itself included). A merge of two cells doubles the count.
+SYNAPSE_TAIL_CELLS = 21
+SYNAPSE_TAIL_FACTOR = 2.0
 
 
 def _orientation(axes: np.ndarray) -> np.ndarray:
@@ -260,3 +265,24 @@ def find_crop_centers_quality(
         chosen.append(index)
         taken.append(center)
     return crops.loc[chosen].reset_index(drop=True)
+
+
+def local_synapse_ratio(
+    table: pd.DataFrame, column: str = "syn_per_IHC", n_cells: int = SYNAPSE_TAIL_CELLS,
+) -> pd.Series:
+    """Return the synapse count of each IHC over the median of the n_cells nearest IHCs by length fraction.
+
+    The median needs more than half of the window. A median of 0 gives NaN. An IHC is in the relative synapse
+    tail if its ratio is above SYNAPSE_TAIL_FACTOR.
+
+    Args:
+        table: IHC table with the column 'length_fraction' and the synapse count column.
+        column: The column of the synapse count per IHC.
+        n_cells: Number of IHCs of the window, the IHC itself included.
+
+    Returns:
+        The ratio, with the index of the table.
+    """
+    ordered = table.reset_index(drop=True).sort_values("length_fraction", kind="stable")
+    median = ordered[column].rolling(n_cells, center=True, min_periods=n_cells // 2 + 1).median()
+    return (ordered[column] / median.replace(0, np.nan)).sort_index().set_axis(table.index)
